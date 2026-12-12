@@ -6,7 +6,7 @@ import { useAuth } from './auth'
 import { fetchMarketCatalog, installMarketCatalog } from './lib/api'
 import AccountMenu from './components/AccountMenu'
 import CommandPalette, { type CommandAction } from './components/CommandPalette'
-import { NAV_META, bottomNavItems, visibleNavItems, type ModulePage } from './shellNav'
+import { NAV_META, bottomNavItems, visibleNavGroups, visibleNavItems, type ModulePage } from './shellNav'
 
 const DailyTicketsPage = lazy(() => import('./pages/DailyTickets'))
 const MyBetsPage = lazy(() => import('./pages/MyBets'))
@@ -395,6 +395,7 @@ export default function App() {
   }
 
   const visibleNav = visibleNavItems(isInternal)
+  const navGroups = visibleNavGroups(isInternal)
 
   function moduleHref(id: ModulePage): string {
     return id === 'research'
@@ -445,25 +446,40 @@ export default function App() {
           <BrandMark />
         </a>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Primary navigation">
-          {visibleNav.map(item => (
-            <a
-              key={item.id}
-              className={navLinkClass(navPage === item.id)}
-              href={moduleHref(item.id)}
-              title={NAV_META[item.id].hint}
-              aria-current={navPage === item.id ? 'page' : undefined}
-              onClick={navClick(item.id)}
-            >
-              <span aria-hidden="true" className={navPage === item.id ? 'text-emerald-700' : 'text-slate-400'}><NavIcon name={NAV_META[item.id].icon} /></span>
-              <span>{item.label}</span>
-            </a>
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Primary navigation">
+          {navGroups.map(group => (
+            <section key={group.id} aria-label={group.label}>
+              <h2 className="mb-1 px-3 text-xs font-bold tracking-wider text-slate-500">{group.label}</h2>
+              <div className="space-y-1">
+                {group.items.map(item => (
+                  <a
+                    key={item.id}
+                    className={navLinkClass(navPage === item.id)}
+                    href={moduleHref(item.id)}
+                    title={NAV_META[item.id].hint}
+                    aria-current={navPage === item.id ? 'page' : undefined}
+                    onClick={navClick(item.id)}
+                  >
+                    <span aria-hidden="true" className={navPage === item.id ? 'text-emerald-700' : 'text-slate-400'}><NavIcon name={NAV_META[item.id].icon} /></span>
+                    <span>{item.label}</span>
+                  </a>
+                ))}
+              </div>
+            </section>
           ))}
         </nav>
 
         <div className="border-t border-slate-200 px-4 py-4 space-y-3">
           <span className="inline-flex items-center gap-2 text-sm leading-5 font-semibold text-slate-600"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />{workspace === 'betting' ? 'Betting workspace' : isInternal ? 'Strategy workspace' : 'Published record'}</span>
-          <p className="text-sm leading-relaxed text-slate-600">{isInternal || user?.plan === 'pro' ? 'Evidence stays with every published pick.' : 'Pro adds prices and leg evidence.'}</p>
+          <p className="text-sm leading-relaxed text-slate-600">
+            {workspace === 'betting'
+              ? 'Manual entries · self-reported results.'
+              : workspace === 'research'
+                ? 'Model performance is separate from real bets.'
+                : user?.plan === 'pro'
+                  ? 'Prices and leg evidence are available.'
+                  : 'Pro adds prices and leg evidence.'}
+          </p>
           <button type="button" className="flex min-h-11 w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium leading-5 text-slate-600 transition-colors hover:bg-white hover:text-slate-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => setPaletteOpen(true)}>
             <span>Search or jump</span><kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-sm text-slate-600">⌘K</kbd>
           </button>
@@ -522,12 +538,19 @@ export default function App() {
               <BrandMark showTagline={false} />
               <button type="button" className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation"><X className="h-5 w-5" aria-hidden="true" /></button>
             </div>
-            <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Mobile navigation">
-              {visibleNav.map(item => (
-                <a key={item.id} className={navLinkClass(navPage === item.id)} href={moduleHref(item.id)} aria-current={navPage === item.id ? 'page' : undefined} onClick={navClick(item.id)}>
-                  <span aria-hidden="true" className={navPage === item.id ? 'text-emerald-700' : 'text-slate-400'}><NavIcon name={NAV_META[item.id].icon} /></span>
-                  <span>{item.label}</span>
-                </a>
+            <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Mobile navigation">
+              {navGroups.map(group => (
+                <section key={group.id} aria-label={group.label}>
+                  <h2 className="mb-1 px-3 text-xs font-bold tracking-wider text-slate-500">{group.label}</h2>
+                  <div className="space-y-1">
+                    {group.items.map(item => (
+                      <a key={item.id} className={navLinkClass(navPage === item.id)} href={moduleHref(item.id)} aria-current={navPage === item.id ? 'page' : undefined} onClick={navClick(item.id)}>
+                        <span aria-hidden="true" className={navPage === item.id ? 'text-emerald-700' : 'text-slate-400'}><NavIcon name={NAV_META[item.id].icon} /></span>
+                        <span>{item.label}</span>
+                      </a>
+                    ))}
+                  </div>
+                </section>
               ))}
             </nav>
           </div>

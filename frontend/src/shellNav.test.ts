@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { SHELL_NAV, bottomNavItems, visibleNavItems } from './shellNav'
+import { SHELL_NAV, bottomNavItems, visibleNavGroups, visibleNavItems } from './shellNav'
 
 const ids = (items: { id: string }[]) => items.map(item => item.id)
 
 describe('shell navigation', () => {
-  it('keeps Results in the flat list for every signed-in reader', () => {
+  it('keeps Results in the navigation for every signed-in reader', () => {
     const track = SHELL_NAV.find(item => item.id === 'tracker')
     expect(track).toBeDefined()
     expect(track?.adminOnly).toBeUndefined()
@@ -27,18 +27,29 @@ describe('shell navigation', () => {
     expect(ids(visibleNavItems(true))).toEqual(ids(SHELL_NAV))
   })
 
-  it('renders every visible link as a standalone item without section headings', () => {
-    expect(ids(visibleNavItems(false))).toEqual(['tickets', 'live', 'insights', 'tracker'])
-    expect(visibleNavItems(false).map(item => item.label)).toEqual(['Today', 'Live', 'Stats & trends', 'Results'])
+  it('groups links by task without hiding them behind collapsible menus', () => {
+    expect(ids(visibleNavItems(false))).toEqual(['tickets', 'tracker', 'live', 'insights'])
+    expect(visibleNavItems(false).map(item => item.label)).toEqual(['Today', 'Results', 'Live', 'Stats & trends'])
     expect(visibleNavItems(false).map(item => item.label)).not.toContain('Decide')
     expect(visibleNavItems(false).map(item => item.label)).not.toContain('Strategy lab')
     expect(ids(visibleNavItems(true))).toEqual(ids(SHELL_NAV))
     expect(visibleNavItems(true).map(item => item.label)).not.toContain('Decide')
-    expect(visibleNavItems(true).map(item => item.label)).not.toContain('System')
     // The product speaks in betting terms: no paper-trading or research wording
     // survives in any visible navigation label.
-    expect(visibleNavItems(true).map(item => item.label)).toEqual(['Today', 'Live', 'Stats & trends', 'Strategy lab', 'My bets', 'Results', 'Performance', 'Admin'])
+    expect(visibleNavItems(true).map(item => item.label)).toEqual(['Today', 'My bets', 'Results', 'Live', 'Stats & trends', 'Performance', 'Strategy lab', 'Admin'])
     expect(visibleNavItems(true).some(item => /paper|research/i.test(item.label))).toBe(false)
+
+    expect(visibleNavGroups(false).map(group => [group.label, ids(group.items)])).toEqual([
+      ['BETTING', ['tickets']],
+      ['FOOTBALL', ['live', 'insights']],
+      ['MODEL & EVIDENCE', ['tracker']],
+    ])
+    expect(visibleNavGroups(true).map(group => [group.label, ids(group.items)])).toEqual([
+      ['BETTING', ['tickets', 'bets']],
+      ['FOOTBALL', ['live', 'insights']],
+      ['MODEL & EVIDENCE', ['tracker', 'analytics', 'research']],
+      ['SYSTEM', ['admin']],
+    ])
   })
 
   it('keeps the public bottom links and swaps in the active section', () => {
