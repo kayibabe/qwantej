@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { SelectionSummary, BlockPerformance } from "../../lib/api";
 import {
+  formatDate,
   formatKickoff,
   formatMarket,
-  selectionRepeatsMarket,
   formatSelection,
   fetchBlockPerformance,
 } from "../../lib/api";
 import {
-  gradeTone,
   matchDisplayState,
   matchStatusText,
-  selectionStatusLabel,
-  spreadLabel,
-  spreadTone,
   TODAY,
 } from "./helpers";
 import { BlockHeatmap } from "./BlockHeatmap";
@@ -35,6 +31,9 @@ import {
   parseBandSelection,
   probabilityBand,
 } from "./bandMix";
+import { quoteFreshness as sharedQuoteFreshness } from "./allMatchesShared";
+import MatchCard from "../../components/matchboard/MatchCard";
+import { ActiveFilterBar, type ActiveFilterChip } from "../../components/matchboard/ActiveFilterBar";
 
 // Re-exported so existing filter links/tests keep importing from this module.
 export { encodeBandMixPairs, matchesBandMix, parseBandMixPairs } from "./bandMix";
@@ -92,26 +91,11 @@ function matchUrlParam(name: string) {
 }
 
 function quoteFreshness(row: SelectionSummary) {
-  if (!row.source_odds_at) return { label: "Quote time unavailable", state: "unknown" };
-  const capturedAt = Date.parse(row.source_odds_at);
-  const kickoffAt = Date.parse(row.kickoff_at);
-  if (!Number.isFinite(capturedAt)) return { label: "Quote time invalid", state: "unknown" };
-  if (Number.isFinite(kickoffAt) && capturedAt >= kickoffAt) return { label: "After kickoff", state: "blocked" };
-  const ageHours = (Date.now() - capturedAt) / 3_600_000;
-  if (ageHours < 0) return { label: "Future timestamp", state: "unknown" };
-  if (ageHours <= 2) return { label: "Fresh", state: "fresh" };
-  if (ageHours <= 8) return { label: "Aging", state: "aging" };
-  return { label: "Historical", state: "stale" };
+  return sharedQuoteFreshness(row);
 }
 
 function percent(value: number | null | undefined) {
   return value == null || !Number.isFinite(value) ? "Unavailable" : `${(value * 100).toFixed(1)}%`;
-}
-
-function quoteTime(value: string | null | undefined) {
-  if (!value) return "Time unavailable";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Time unavailable" : date.toLocaleString();
 }
 
 type FilterDropdownOption = {
@@ -382,6 +366,7 @@ export function AllMatches({
   loadingMore = false,
   onLoadMore,
   onSelect,
+  onOpenMatch,
   focusMatchId = null,
   focusLabel = null,
   onClearFocus,
@@ -394,6 +379,7 @@ export function AllMatches({
   loadingMore?: boolean;
   onLoadMore?: () => void;
   onSelect: (row: SelectionSummary) => void;
+  onOpenMatch?: (matchId: number, predictionId?: number) => void;
   /** Set from a fixture badge; narrows the list to that one fixture. */
   focusMatchId?: number | null;
   /** Team names for the focused fixture, so the chip shows even before its picks load. */
@@ -625,25 +611,29 @@ export function AllMatches({
     + Number(outcomeFilter !== "")
     + Number(statusFilter !== "all")
     + Number(todayFilter);
-  const activeFilterLabels = [
-    focusMatchId != null && "Fixture focus",
-    query.trim() && `Search “${query.trim()}”`,
-    leagueFilter !== "all" && `Competition: ${leagueFilter}`,
-    marketFilter !== "all" && `Market: ${marketFilter}`,
-    chanceMin && `Model chance ≥ ${chanceMin}%`,
-    impliedMin && `Implied probability ≥ ${impliedMin}%`,
-    modelBands.length > 0 && `QwantEj band: ${modelBands.map(bandPercentLabel).join(", ")}`,
-    marketBands.length > 0 && `Market band: ${marketBands.map(bandPercentLabel).join(", ")}`,
-    bandMixOn && `Band mix: ${selectedBandMixLabel}`,
-    edgeOnly && "Positive edge",
-    freshOnly && "Fresh quotes ≤8 h",
-    tightSpread && "Model aligned ≤5 pp",
-    clvOnly && "Beat the close",
-    recFilter && `Recommendation: ${recFilter}`,
-    outcomeFilter && `Outcome: ${outcomeFilter}`,
-    statusFilter !== "all" && `Status: ${statusFilter}`,
-    todayFilter && `Today: ${todayRowCount} matches`,
-  ].filter((label): label is string => Boolean(label));
+  const activeFilterChips: ActiveFilterChip[] = [
+    focusMatchId != null && {
+      key: "focus",
+      label: "Fixture focus",
+      clear: () => onClearFocus?.(),
+    },
+    query.trim() && { key: "q", label: `Search “${query.trim()}”`, clear: () => setQuery("") },
+    leagueFilter !== "all" && { key: "league", label: `Competition: ${leagueFilter}`, clear: () => setLeagueFilter("all") },
+    marketFilter !== "all" && { key: "market", label: `Market: ${marketFilter}`, clear: () => setMarketFilter("all") },
+    chanceMin && { key: "chance", label: `Model chance ≥ ${chanceMin}%`, clear: () => setChanceMin("") },
+    impliedMin && { key: "implied", label: `Implied probability ≥ ${impliedMin}%`, clear: () => setImpliedMin("") },
+    modelBands.length > 0 && { key: "modelBands", label: `QwantEj band: ${modelBands.map(bandPercentLabel).join(", ")}`, clear: () => setModelBands([]) },
+    marketBands.length > 0 && { key: "marketBands", label: `Market band: ${marketBands.map(bandPercentLabel).join(", ")}`, clear: () => setMarketBands([]) },
+    bandMixOn && { key: "bandMix", label: `Band mix: ${selectedBandMixLabel}`, clear: () => setBandMixSelection([]) },
+    edgeOnly && { key: "edge", label: "Positive edge", clear: () => setEdgeOnly(false) },
+    freshOnly && { key: "fresh", label: "Fresh quotes ≤8 h", clear: () => setFreshOnly(false) },
+    tightSpread && { key: "tight", label: "Model aligned ≤5 pp", clear: () => setTightSpread(false) },
+    clvOnly && { key: "clv", label: "Beat the close", clear: () => setClvOnly(false) },
+    recFilter && { key: "rec", label: `Recommendation: ${recFilter}`, clear: () => setRecFilter("") },
+    outcomeFilter && { key: "outcome", label: `Outcome: ${outcomeFilter}`, clear: () => setOutcomeFilter("") },
+    statusFilter !== "all" && { key: "status", label: `Status: ${statusFilter}`, clear: () => setStatusFilter("all") },
+    todayFilter && { key: "today", label: `Today: ${todayRowCount} matches`, clear: () => setTodayFilter(false) },
+  ].filter((chip): chip is ActiveFilterChip => Boolean(chip));
   const sortedRows = [...filteredRows].sort(([, a], [, b]) => {
     const left = a[0];
     const right = b[0];
@@ -791,6 +781,7 @@ export function AllMatches({
     saveSavedPresets(next);
   };
   const [perfOpen, setPerfOpen] = useState(false);
+  const [compactCards, setCompactCards] = useState(false);
   const [perfDays, setPerfDays] = useState(60);
   const [performance, setPerformance] = useState<BlockPerformance | null>(null);
   const [perfLoading, setPerfLoading] = useState(false);
@@ -1061,10 +1052,8 @@ export function AllMatches({
               <span><b className="font-mono tabular-nums text-slate-900">{matchedPickCount}</b> of <b className="font-mono tabular-nums text-slate-900">{loadedSelections}</b> loaded picks matched</span>
               <span><b className="font-mono tabular-nums text-slate-900">{loadedSelections}</b> of <b className="font-mono tabular-nums text-slate-900">{totalSelections}</b> candidates loaded</span>
             </div>
-            {activeFilterLabels.length > 0 && (
-              <p className="picks-active-filters text-base leading-relaxed text-slate-600">
-                <b className="font-semibold text-slate-900">Active filters ({activeFilterLabels.length}):</b> {activeFilterLabels.join(" · ")}
-              </p>
+            {activeFilterChips.length > 0 && (
+              <ActiveFilterBar chips={activeFilterChips} onReset={clearFilters} />
             )}
             {loadedSelections < totalSelections && (
               <p className="picks-truncated-note rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-base leading-relaxed text-amber-900" role="status">
@@ -1152,15 +1141,29 @@ export function AllMatches({
                 : "No qualified matches match these filters."}
             </p>
           ) : (
-            <div className="match-card-grid divide-y divide-slate-200 border-t border-slate-200">
-              {sortedRows.map(([matchId, selections]) => (
-                <MatchMarketGroup
-                  key={matchId}
-                  selections={selections}
-                  onSelect={onSelect}
-                />
-              ))}
-            </div>
+            <>
+              <div className="flex justify-end px-4 pt-3 sm:px-5">
+                <button
+                  type="button"
+                  onClick={() => setCompactCards((value) => !value)}
+                  aria-pressed={compactCards}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                >
+                  {compactCards ? "Comfortable cards" : "Compact cards"}
+                </button>
+              </div>
+              <div className="match-card-grid grid gap-3 border-t border-slate-200 p-3 sm:p-4">
+                {sortedRows.map(([matchId, selections]) => (
+                  <MatchMarketGroup
+                    key={matchId}
+                    selections={selections}
+                    onSelect={onSelect}
+                    onOpenMatch={onOpenMatch}
+                    compact={compactCards}
+                  />
+                ))}
+              </div>
+            </>
           )}
           {onLoadMore && loadedSelections < totalSelections && (
             <div className="border-t border-slate-200 px-4 py-4 sm:px-5">
@@ -1178,171 +1181,150 @@ export function AllMatches({
 function MatchMarketGroup({
   selections,
   onSelect,
+  onOpenMatch,
+  compact = false,
 }: {
   selections: SelectionSummary[];
   onSelect: (row: SelectionSummary) => void;
+  onOpenMatch?: (matchId: number, predictionId?: number) => void;
+  compact?: boolean;
 }) {
-  const [sort, setSort] = useState<{
-    key: "market" | "q" | "odds" | "spread" | "edge";
-    direction: "asc" | "desc";
-  }>({ key: "q", direction: "desc" });
-  const first = selections[0];
-  const displayState = matchDisplayState(first);
-  const best = selections.reduce((a, b) => (a.q_score > b.q_score ? a : b));
-  const pickOutcomes = selections.reduce<Record<"won" | "lost" | "void" | "pending", number>>(
-    (counts, row) => {
-      const outcome = row.result === "won" || row.result === "lost" || row.result === "void" ? row.result : "pending";
-      counts[outcome] += 1;
-      return counts;
-    },
-    { won: 0, lost: 0, void: 0, pending: 0 },
-  );
-  const statusTone = displayState === "live" ? "text-emerald-700 bg-emerald-50 border-emerald-200"
-    : displayState === "finished" ? "text-slate-700 bg-slate-100 border-slate-200"
-    : displayState === "scheduled" ? "text-sky-700 bg-sky-50 border-sky-200"
-    : displayState === "postponed" || displayState === "cancelled" ? "text-amber-700 bg-amber-50 border-amber-200"
-    : "text-slate-600 bg-slate-100 border-slate-200";
-  const sorted = [...selections].sort((a, b) => {
-    const values: Record<typeof sort.key, [string | number, string | number]> =
-      {
-        market: [formatMarket(a.market), formatMarket(b.market)],
-        q: [a.q_score, b.q_score],
-        odds: [a.best_odds ?? 0, b.best_odds ?? 0],
-        spread: [a.model_agreement ?? 999, b.model_agreement ?? 999],
-        edge: [a.edge ?? -999, b.edge ?? -999],
-      };
-    const [left, right] = values[sort.key];
-    const result = left < right ? -1 : left > right ? 1 : 0;
-    return sort.direction === "asc" ? result : -result;
-  });
-  const changeSort = (key: typeof sort.key) =>
-    setSort((current) =>
-      current.key === key
-        ? { key, direction: current.direction === "asc" ? "desc" : "asc" }
-        : { key, direction: key === "market" ? "asc" : "desc" },
-    );
-  const button = (key: typeof sort.key, label: string) => (
-    <button
-      type="button"
-      className={`inline-flex min-h-11 items-center rounded-md px-2 py-1 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${sort.key === key ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"}`}
-      onClick={(event) => {
-        event.preventDefault();
-        changeSort(key);
-      }}
-    >
-      {label}
-      {sort.key === key && (
-        <span aria-hidden="true"> {sort.direction === "asc" ? "↑" : "↓"}</span>
-      )}
-    </button>
-  );
-
-  const outcomeClass = (outcome: "won" | "lost" | "void" | "pending") =>
-    outcome === "won" ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-    : outcome === "lost" ? "bg-red-50 text-red-700 border-red-200"
-    : outcome === "void" ? "bg-amber-50 text-amber-700 border-amber-200"
-    : "bg-slate-100 text-slate-600 border-slate-200";
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const sorted = [...selections].sort((a, b) => b.q_score - a.q_score);
 
   return (
-    <details className={`match-accordion match-card group ${displayState}`}>
-      <summary className="match-card-summary match-row-summary grid cursor-pointer list-none gap-3 px-4 py-4 hover:bg-slate-50/70 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,0.8fr)_auto_auto] lg:items-center sm:px-5 [&::-webkit-details-marker]:hidden">
-        <div className="match-row-match min-w-0">
-          <span className="match-row-league block text-sm font-semibold text-slate-600">{first.competition}</span>
-          <strong className="match-row-teams block truncate text-sm font-semibold text-slate-900 sm:text-base" title={`${first.home_team} vs ${first.away_team}`}>
-            {first.home_team} <span className="leg-match-vs font-normal text-slate-600">vs</span>{" "}
-            {first.away_team}
-          </strong>
-        </div>
-        <div className="match-row-stats grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
-          <span className="flex flex-col"><small className="text-sm text-slate-600">Kickoff</small><b className="kickoff-time font-mono font-semibold tabular-nums text-slate-800">{formatKickoff(first.kickoff_at)}</b></span>
-          <span className="flex flex-col"><small className="text-sm text-slate-600">Q-score</small><b className="font-mono font-semibold tabular-nums text-slate-900">Q {best.q_score.toFixed(1)}</b></span>
-          <span className="flex flex-col"><small className="text-sm text-slate-600">Markets</small><b className="font-mono font-semibold tabular-nums text-slate-900">{selections.length}</b></span>
-          <span className="flex flex-col" title={`Top pick: ${formatMarket(best.market)} · ${formatSelection(best.selection)}${best.source_bookmaker ? ` · ${best.source_bookmaker}` : ""}`}><small className="text-sm text-slate-600">Odds</small><b className="match-row-odds font-mono font-semibold tabular-nums text-slate-900">{best.best_odds ? `${best.best_odds.toFixed(2)}×` : "—"}</b></span>
-          <span className="flex flex-col"><small className="text-sm text-slate-600">Spread</small><b className={`spread-badge inline-flex w-fit rounded-full border px-2 py-0.5 text-sm font-semibold ${(() => { const tone = spreadTone(best.model_agreement); return tone === "strong" || tone === "acceptable" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : tone === "caution" || tone === "high" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-slate-200 bg-slate-50 text-slate-600"; })()}`}>{best.model_agreement == null ? "—" : `${(best.model_agreement * 100).toFixed(1)} pp`}</b></span>
-        </div>
-        <div className="match-row-picks">
-          <small className="block text-sm text-slate-600">Pick result</small>
-          <span className="match-row-picks-badges mt-1 flex flex-wrap gap-1">
-            {(["won", "lost", "void", "pending"] as const)
-              .filter((outcome) => pickOutcomes[outcome] > 0)
-              .map((outcome) => (
-                <b key={outcome} className={`market-result inline-flex items-center rounded-full border px-2 py-0.5 text-sm font-semibold ${outcomeClass(outcome)} ${outcome}`}>
-                  {selectionStatusLabel(outcome)}
-                  {pickOutcomes[outcome] > 1 ? ` ×${pickOutcomes[outcome]}` : ""}
-                </b>
-              ))}
-          </span>
-        </div>
-        <div className="match-row-status">
-          <b className={`match-result-badge inline-flex items-center rounded-full border px-2 py-0.5 text-sm font-semibold ${statusTone} ${statusTone}`}>{matchStatusText(first)}</b>
-        </div>
-        <div className="match-row-actions">
-          <span className="match-card-expand inline-flex items-center gap-1 text-sm font-semibold text-emerald-800">View markets <b aria-hidden="true" className="transition-transform group-open:rotate-180">⌄</b></span>
-        </div>
-      </summary>
-      <div className="market-table border-t border-slate-200 bg-slate-50/40 px-4 py-4 sm:px-5">
-        <div className="market-table-head mb-3 flex flex-wrap items-center gap-1.5">
-          <span className="market-sort-label mr-1 text-sm font-semibold text-slate-600">Sort markets</span>
-          {button("market", "Market")}
-          {button("q", "Q-score")}
-          {button("odds", "Captured odds")}
-          {button("spread", "Spread")}
-          {button("edge", "Edge")}
-        </div>
-        <div className="space-y-3">
-          {sorted.map((row) => {
-            const freshness = quoteFreshness(row);
-            const freshnessTone = freshness.state === "fresh" ? "text-emerald-700" : freshness.state === "aging" ? "text-amber-700" : freshness.state === "blocked" || freshness.state === "stale" ? "text-red-600" : "text-slate-600";
-            return <div className="market-row rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4" key={row.prediction_id}>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="market-row-identity min-w-0">
-                  {!selectionRepeatsMarket(row.market, row.selection) && <span className="market-row-market block text-sm font-semibold text-slate-600">{formatMarket(row.market)}</span>}
-                  <strong className="market-row-selection block text-sm font-semibold text-slate-900">{formatSelection(row.selection)}</strong>
-                  <span className="market-row-badges mt-1.5 flex flex-wrap gap-1.5">
-                    <b className={`grade-badge inline-flex items-center rounded-full border px-2 py-0.5 text-sm font-semibold ${gradeTone(row.q_grade) === "A" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : gradeTone(row.q_grade) === "B" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-slate-200 bg-slate-100 text-slate-700"} grade-${gradeTone(row.q_grade)}`}>
-                      {row.q_grade ?? "Qualified"}
-                    </b>
-                    <b className={`market-result inline-flex items-center rounded-full border px-2 py-0.5 text-sm font-semibold ${outcomeClass((row.result as "won" | "lost" | "void" | null) ?? "pending")} ${row.result ?? "pending"}`}>{row.result === "won" ? "Won" : row.result === "lost" ? "Lost" : row.result === "void" ? "Void" : "Pending"}</b>
+    <section className={`match-card ${matchDisplayState(selections[0])} p-3 sm:p-4`}>
+      <MatchCard
+        selections={selections}
+        onSelect={onSelect}
+        onOpenMatch={onOpenMatch}
+        onOpenDetails={() => setDetailsOpen(true)}
+        compact={compact}
+      />
+      {detailsOpen && (
+        <MatchDetailsDialog
+          selections={sorted}
+          onClose={() => setDetailsOpen(false)}
+          onSelect={row => { setDetailsOpen(false); onSelect(row) }}
+          onOpenMatch={onOpenMatch}
+        />
+      )}
+    </section>
+  );
+}
+
+
+function MatchDetailsDialog({
+  selections,
+  onClose,
+  onSelect,
+  onOpenMatch,
+}: {
+  selections: SelectionSummary[];
+  onClose: () => void;
+  onSelect: (row: SelectionSummary) => void;
+  onOpenMatch?: (matchId: number, predictionId?: number) => void;
+}) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef(true);
+  const first = selections[0];
+  const score = first.home_goals != null && first.away_goals != null
+    ? `${first.home_goals}–${first.away_goals}`
+    : null;
+
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ) ?? []);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === focusable[0]) {
+        event.preventDefault();
+        focusable[focusable.length - 1].focus();
+      } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+        event.preventDefault();
+        focusable[0].focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+      if (restoreFocusRef.current) previousFocus?.focus();
+    };
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 p-3 sm:p-6">
+      <button type="button" className="absolute inset-0 cursor-default" aria-label="Close match details" onClick={onClose} />
+      <section
+        ref={dialogRef}
+        className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="match-details-title"
+        tabIndex={-1}
+      >
+        <header className="flex items-start justify-between gap-4 border-b border-emerald-100 bg-emerald-50/80 px-4 py-4 sm:px-6">
+          <div className="min-w-0">
+            <span className="block text-sm font-semibold text-slate-600">{first.competition} · {matchStatusText(first)}</span>
+            <h2 id="match-details-title" className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              {first.home_team} <span className="font-normal text-slate-600">vs</span> {first.away_team}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {formatDate(first.kickoff_at)} · {formatKickoff(first.kickoff_at)}
+              {score && <> · <span className="font-mono font-semibold tabular-nums text-slate-900">{score}</span></>}
+            </p>
+          </div>
+          <button ref={closeRef} type="button" className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={onClose}>
+            Close
+          </button>
+        </header>
+        <div className="overflow-y-auto px-4 py-4 sm:px-6">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Qualified picks</h3>
+              <p className="text-sm text-slate-600">Sorted by highest Q-score · {selections.length} {selections.length === 1 ? "pick" : "picks"}</p>
+            </div>
+            {onOpenMatch && <button type="button" className="min-h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => { restoreFocusRef.current = false; onOpenMatch(first.match_id, selections[0]?.prediction_id); }}>
+              Full match analysis
+            </button>}
+          </div>
+          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+            {selections.map(row => (
+              <article key={row.prediction_id} className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                <div className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-600">{formatMarket(row.market)}</span>
+                  <strong className="block text-base font-semibold text-slate-900">{formatSelection(row.selection)}</strong>
+                  <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
+                    <span>Q <b className="font-mono tabular-nums text-slate-900">{row.q_score.toFixed(1)}{row.q_grade ? ` · ${row.q_grade}` : ""}</b></span>
+                    <span>Model chance <b className="font-mono tabular-nums text-slate-900">{percent(row.model_probability)}</b></span>
+                    <span>Odds <b className="font-mono tabular-nums text-slate-900">{row.best_odds?.toFixed(2) ?? "—"}</b></span>
                   </span>
-                  <div className="market-chance-evidence mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
-                    <span>Model chance <b className="font-mono font-semibold tabular-nums text-slate-900">{percent(row.model_probability)}</b></span>
-                    <span>Bookmaker implied <b className="font-mono font-semibold tabular-nums text-slate-900">{percent(row.source_implied_probability ?? row.avg_implied)}</b> <em className="not-italic text-slate-600">margin included</em></span>
-                  </div>
                 </div>
-                <div className="market-row-actions shrink-0">
-                  <button type="button" className="btn-ghost btn-sm inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => onSelect(row)}>
-                    Details
-                  </button>
-                </div>
-              </div>
-              <dl className="market-row-facts mt-3 grid gap-3 border-t border-slate-100 pt-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
-                <div>
-                  <dt className="text-sm font-semibold text-slate-600">Q-score</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-slate-900">Q {row.q_score.toFixed(1)}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-semibold text-slate-600">Captured odds</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-slate-900">{row.best_odds ? `${row.best_odds.toFixed(2)}×` : "—"}</dd>
-                  <small className="market-quote-meta block text-sm text-slate-600">{row.source_bookmaker ?? "Bookmaker unavailable"} · <span className="font-mono tabular-nums">{quoteTime(row.source_odds_at)}</span> · <b className={freshnessTone}>{freshness.label}</b></small>
-                </div>
-                <div className={(() => { const tone = spreadTone(row.model_agreement); return tone === "strong" || tone === "acceptable" ? "text-emerald-700" : tone === "caution" || tone === "high" ? "text-amber-700" : undefined; })()} title={`Model spread: ${spreadLabel(row.model_agreement)}`}>
-                  <dt className="text-sm font-semibold text-slate-600">Spread</dt>
-                  <dd className="font-mono font-semibold tabular-nums">{row.model_agreement == null ? "—" : `${(row.model_agreement * 100).toFixed(1)} pp`}</dd>
-                </div>
-                <div className={row.edge != null && row.edge > 0 ? "positive text-emerald-700" : undefined}>
-                  <dt className="text-sm font-semibold text-slate-600">Edge</dt>
-                  <dd className="font-mono font-semibold tabular-nums">{row.edge != null ? `${(row.edge * 100).toFixed(1)}%` : "—"}</dd>
-                </div>
-                <div className={row.clv_percentage != null && row.clv_percentage > 0 ? "positive text-emerald-700" : undefined}>
-                  <dt className="text-sm font-semibold text-slate-600">CLV</dt>
-                  <dd className="font-mono font-semibold tabular-nums">{row.clv_percentage != null ? `${(row.clv_percentage * 100).toFixed(1)}%` : "—"}</dd>
-                  <small className="market-quote-meta block text-sm text-slate-600">{row.closing_decimal_odds ? `Close ${row.closing_decimal_odds.toFixed(2)}×` : "No closing price yet"}</small>
-                </div>
-              </dl>
-            </div>;
-          })}
+                <button type="button" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => { restoreFocusRef.current = false; onSelect(row); }}>
+                  View pick details
+                </button>
+              </article>
+            ))}
+          </div>
         </div>
-      </div>
-    </details>
+      </section>
+    </div>
   );
 }

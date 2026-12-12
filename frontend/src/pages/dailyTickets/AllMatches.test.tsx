@@ -49,6 +49,47 @@ describe('system picks fixture focus', () => {
     expect(html).toContain('Once Caldas')
   })
 
+  it('shows qualified markets inline for every match without an expand click', () => {
+    const html = renderToStaticMarkup(<AllMatches rows={rows} onSelect={() => {}} />)
+
+    expect(html).toContain('aria-label="Millonarios vs Alianza Valledupar"')
+    expect(html).toContain('aria-label="Atletico Nacional vs Once Caldas"')
+    expect(html).toContain('bg-emerald-50/80')
+    expect(html).toContain('Qualified markets')
+    expect(html).toContain('Sorted by highest Q-score')
+    expect(html).not.toContain('match-accordion')
+    expect(html).not.toContain('View markets')
+  })
+
+  it('opens a match details dialog from the clickable match name', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const onSelect = vi.fn()
+    act(() => root.render(<AllMatches rows={rows} onSelect={onSelect} />))
+
+    const matchButton = [...container.querySelectorAll<HTMLButtonElement>('.match-row-teams')]
+      .find(button => button.textContent?.includes('Millonarios'))
+    expect(matchButton).toBeDefined()
+    act(() => matchButton?.click())
+
+    const dialog = container.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Colombian Primera A')
+    expect(dialog?.textContent).toContain('Qualified picks')
+    expect(dialog?.textContent).toContain('Double Chance (1X)')
+
+    const pickDetails = [...dialog!.querySelectorAll<HTMLButtonElement>('button')]
+      .find(button => button.textContent?.includes('View pick details'))
+    expect(pickDetails).toBeDefined()
+    act(() => pickDetails?.click())
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ prediction_id: 1 }))
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+
+    act(() => root.unmount())
+    container.remove()
+  })
+
   it('says a focused fixture is not loaded yet instead of denying it has picks', () => {
     const html = renderToStaticMarkup(
       <AllMatches

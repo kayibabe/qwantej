@@ -99,6 +99,8 @@ describe('fixture pick count badge', () => {
     const badge = rendered.querySelector('button.fixture-picks') as HTMLButtonElement
     expect(badge.textContent).toBe('3 picks')
     expect(badge.getAttribute('aria-label')).toContain('Open 3 picks for Millonarios vs Alianza Valledupar')
+    expect(rendered.querySelector('.fixture-pro-note')?.textContent).toContain('qualified picks and model evidence')
+    expect(rendered.textContent).not.toContain('available with Pro')
 
     act(() => badge.click())
 
@@ -114,6 +116,7 @@ describe('fixture pick count badge', () => {
     const badge = rendered.querySelector('span.fixture-picks') as HTMLSpanElement
     expect(badge.textContent).toBe('3 picks')
     expect(badge.title).toContain('open with Pro')
+    expect(rendered.querySelector('.fixture-pro-note')?.textContent).toContain('available with Pro')
   })
 
   it('does not claim zero picks when the count request has not succeeded', () => {

@@ -1,6 +1,7 @@
 import { useMemo, useState, type MouseEvent } from 'react'
 import { formatDate, formatKickoff, type MatchFixture } from '../../lib/api'
 import { useFavoriteMatches } from './useFavoriteMatches'
+import { ActiveFilterBar, type ActiveFilterChip } from '../../components/matchboard/ActiveFilterBar'
 
 type FixtureStatus = MatchFixture['status'] | 'all'
 type FixtureSort = 'kickoff' | 'match' | 'league'
@@ -88,12 +89,12 @@ export function FixtureExplorer({ fixtures, pickCounts, onOpenPicks, countsStale
     direction: current.key === key ? (current.direction === 'asc' ? 'desc' : 'asc') : 'asc',
   }))
   const activeFilterCount = Number(Boolean(query.trim())) + Number(league !== 'all') + Number(status !== 'all') + Number(favoriteOnly)
-  const activeFilterLabels = [
-    query.trim() && `Search “${query.trim()}”`,
-    league !== 'all' && `Competition: ${league}`,
-    status !== 'all' && `Status: ${status === 'scheduled' ? 'upcoming' : status === 'live' ? 'in play' : status}`,
-    favoriteOnly && 'Favourites only',
-  ].filter((label): label is string => Boolean(label))
+  const activeFilterChips: ActiveFilterChip[] = [
+    query.trim() && { key: 'q', label: `Search “${query.trim()}”`, clear: () => setQuery('') },
+    league !== 'all' && { key: 'league', label: `Competition: ${league}`, clear: () => setLeague('all') },
+    status !== 'all' && { key: 'status', label: `Status: ${status === 'scheduled' ? 'upcoming' : status === 'live' ? 'in play' : status}`, clear: () => setStatus('all') },
+    favoriteOnly && { key: 'favorites', label: 'Favourites only', clear: () => setFavoriteOnly(false) },
+  ].filter((chip): chip is ActiveFilterChip => Boolean(chip))
   const clearFilters = () => {
     setQuery('')
     setLeague('all')
@@ -158,25 +159,23 @@ export function FixtureExplorer({ fixtures, pickCounts, onOpenPicks, countsStale
             </button>
           </div>
         </div>
-        {activeFilterLabels.length > 0 && (
-          <p className="fixture-active-filters text-base leading-relaxed text-slate-600">
-            <b className="font-semibold text-slate-900">Active filters ({activeFilterLabels.length}):</b> {activeFilterLabels.join(' · ')}
-          </p>
+        {activeFilterChips.length > 0 && (
+          <ActiveFilterBar chips={activeFilterChips} onReset={clearFilters} />
         )}
       </div>
       {filtered.length === 0 ? <p className="panel-empty px-4 py-10 text-center text-base text-slate-600 sm:px-5">{favoriteOnly && favorites.length === 0 ? 'No favourites yet. Select a star beside a match to save it here.' : 'No fixtures match these filters.'}</p> : (
-        <div className="fixture-list divide-y divide-slate-200">
+        <div className="fixture-list grid gap-3 px-4 py-4 sm:px-5">
           {competitionGroups.map(([competition, groupFixtures]) => {
             const collapsed = collapsedCompetitions.includes(competition)
             return <section className="fixture-league-group" key={competition} aria-label={competition}>
               <h3 className="fixture-league-title m-0">
-                <button className="fixture-league-heading inline-flex min-h-11 w-full items-center gap-2 bg-slate-50/70 px-4 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:px-5" onClick={() => toggleCompetition(competition)} aria-expanded={!collapsed}>
+                <button className="fixture-league-heading inline-flex min-h-11 w-full items-center gap-2 rounded-lg bg-slate-50/70 px-4 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:px-5" onClick={() => toggleCompetition(competition)} aria-expanded={!collapsed}>
                   <span className="min-w-0 flex-1 truncate">{competition}</span>
                   <b className="font-mono text-sm font-semibold tabular-nums text-slate-600">{groupFixtures.length} {groupFixtures.length === 1 ? 'match' : 'matches'}</b>
                   <span className="fixture-group-chevron text-slate-600" aria-hidden="true">{collapsed ? '›' : '⌄'}</span>
                 </button>
               </h3>
-              {!collapsed && <div className="fixture-league-rows divide-y divide-slate-100">{groupFixtures.map(fixture => {
+              {!collapsed && <div className="fixture-league-rows mt-2 grid gap-2">{groupFixtures.map(fixture => {
                 const score = fixtureScore(fixture)
                 const countsKnown = pickCounts != null
                 const picks = pickCounts?.[fixture.match_id] ?? 0
@@ -192,7 +191,7 @@ export function FixtureExplorer({ fixtures, pickCounts, onOpenPicks, countsStale
                   : fixture.status === 'scheduled' ? 'text-sky-700 bg-sky-50 border-sky-200'
                   : 'text-amber-800 bg-amber-50 border-amber-200'
                 return (
-                <div className="fixture-row-wrap flex items-stretch" key={fixture.match_id}>
+                <div className="fixture-row-wrap overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-colors" key={fixture.match_id}>
                   <button
                     className={`fixture-favorite inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center px-3 text-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-700 sm:px-4 ${favoriteIds.has(fixture.match_id) ? 'active text-amber-600 hover:text-amber-700' : 'text-slate-600 hover:text-amber-600'}`}
                     onClick={() => toggleFavorite(fixture.match_id)}
@@ -228,7 +227,9 @@ export function FixtureExplorer({ fixtures, pickCounts, onOpenPicks, countsStale
                       <span className="flex flex-col gap-0.5"><small className="text-sm font-semibold text-slate-600">Kickoff</small><b className="font-medium text-slate-900"><span className="event-date">{formatDate(fixture.kickoff_at)}</span> <span className="kickoff-time font-mono tabular-nums">{formatKickoff(fixture.kickoff_at)}</span></b></span>
                       <span className="flex flex-col gap-0.5"><small className="text-sm font-semibold text-slate-600">Status</small><b className="font-medium text-slate-900">{fixture.status === 'live' && fixture.elapsed_minutes != null ? `In play · ${fixture.elapsed_minutes}'` : fixture.status === 'live' && fixture.live_phase ? `In play · ${fixture.live_phase}` : fixtureStatusLabel(fixture.status)}</b></span>
                       {score && <span className="flex flex-col gap-0.5"><small className="text-sm font-semibold text-slate-600">Result</small><b className="font-mono font-semibold tabular-nums text-slate-900">{score}</b></span>}
-                      <span className="fixture-pro-note col-span-full text-base leading-relaxed text-slate-600">Market selections and model analysis are available with Pro.</span>
+                      {onOpenPicks
+                        ? <span className="fixture-pro-note col-span-full text-base leading-relaxed text-slate-600">Select the pick count above to inspect this match’s qualified picks and model evidence.</span>
+                        : <span className="fixture-pro-note col-span-full text-base leading-relaxed text-slate-600">Market selections and model analysis are available with Pro.</span>}
                     </div>
                   </details>
                 </div>

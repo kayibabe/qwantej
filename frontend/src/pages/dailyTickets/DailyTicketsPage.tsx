@@ -18,6 +18,8 @@ import {
 import TicketCard from "../../components/TicketCard";
 import RejectionReasons from "../../components/RejectionReasons";
 import { useSortableRows } from "../../components/SortableTable";
+import { AccaSlipProvider, SlipReconciler } from "../../components/matchboard/AccaSlipContext";
+import AccaSlip from "../../components/matchboard/AccaSlip";
 import SelectionDetail, {
   type DetailSelection,
 } from "../../components/SelectionDetail";
@@ -448,8 +450,11 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
   const focusFixture = focusMatchId == null ? null : fixtures.find((fixture) => fixture.match_id === focusMatchId) ?? null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <AccaSlipProvider>
+      <AccaSlip />
+      <SlipReconciler rows={matches} />
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
             {mode === "overview"
@@ -583,7 +588,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           {tab === "tickets" && <ViewIntro eyebrow="Accumulator tickets" title="Tickets assembled from this date’s picks" body={canExploreMarkets ? "Each published tier is a fixed combination of qualified picks. Open a leg to review its evidence. The stake field is a what-if calculation only." : "Each published tier is a fixed combination of qualified picks. Free shows the match legs and settlement status; Pro unlocks selections, prices, and evidence."} />}
 
           {tab === "fixtures" && <Suspense fallback={<RouteLoading label="Loading fixtures…" />}><FixtureExplorer fixtures={fixtures} pickCounts={pickCounts} countsStale={pickCountsStale || Boolean(error)} onOpenPicks={canExploreMarkets ? openFixturePicks : undefined} /></Suspense>}
-          {tab === "picks" && canExploreMarkets && <Suspense fallback={<RouteLoading label="Loading system picks…" />}><AllMatches rows={matchGroups} totalSelections={matchesTotal} loadedSelections={matches.length} loadingMore={loadingMoreMatches} onLoadMore={loadMoreMatches} onSelect={openSelection} focusMatchId={focusMatchId} focusLabel={focusFixture ? `${focusFixture.home_team} vs ${focusFixture.away_team}` : null} onClearFocus={() => setFocusMatchId(null)} onBandMixChange={setBandMixPairs} onBandFilterChange={setBandFiltersActive} /></Suspense>}
+          {tab === "picks" && canExploreMarkets && <Suspense fallback={<RouteLoading label="Loading system picks…" />}><AllMatches rows={matchGroups} totalSelections={matchesTotal} loadedSelections={matches.length} loadingMore={loadingMoreMatches} onLoadMore={loadMoreMatches} onSelect={openSelection} onOpenMatch={onOpenMatch} focusMatchId={focusMatchId} focusLabel={focusFixture ? `${focusFixture.home_team} vs ${focusFixture.away_team}` : null} onClearFocus={() => setFocusMatchId(null)} onBandMixChange={setBandMixPairs} onBandFilterChange={setBandFiltersActive} /></Suspense>}
           {tab === "picks" && !canExploreMarkets && (
             <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-labelledby="plan-locked-picks-title">
               <div className="p-5 sm:p-6 space-y-5">
@@ -790,7 +795,8 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           onOpenMatch={canExploreMarkets ? onOpenMatch : undefined}
         />
       )}
-    </div>
+        </div>
+    </AccaSlipProvider>
   );
 }
 
