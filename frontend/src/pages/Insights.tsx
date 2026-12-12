@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { fetchLeagueInsights, searchCompletedMatches, type CompletedMatchSearchResult, type LeagueInsights } from '../lib/api'
+import { useSortableRows } from '../components/SortableTable'
 
 function percent(value: number | null | undefined) {
   return value == null ? 'Unavailable' : `${value.toFixed(1)}%`
@@ -164,16 +165,50 @@ export default function InsightsPage() {
           </div>
           <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-labelledby="insights-team-table-title">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3"><h2 id="insights-team-table-title" className="text-sm font-bold text-slate-600">Team table</h2><span className="text-sm text-slate-600">Sorted by points, goal difference, then goals scored</span></div>
-            <div className="overflow-x-auto"><table className="w-full min-w-[960px] border-collapse text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600"><tr><th scope="col" className="px-3 py-3">#</th><th scope="col" className="px-3 py-3">Team</th><th scope="col" className="px-3 py-3">Pl</th><th scope="col" className="px-3 py-3">W</th><th scope="col" className="px-3 py-3">D</th><th scope="col" className="px-3 py-3">L</th><th scope="col" className="px-3 py-3">GF</th><th scope="col" className="px-3 py-3">GA</th><th scope="col" className="px-3 py-3">GD</th><th scope="col" className="px-3 py-3">Pts</th><th scope="col" className="px-3 py-3">Form</th><th scope="col" className="px-3 py-3">Avg xG</th></tr></thead>
-              <tbody className="divide-y divide-slate-100">{data.teams.map((team, index) => <tr key={team.team_id} className="hover:bg-slate-50/70">
-                <td className="px-3 py-3 font-mono tabular-nums text-slate-600">{index + 1}</td><th scope="row" className="px-3 py-3 text-left font-semibold text-slate-900">{team.team}</th><td className="px-3 py-3 font-mono tabular-nums">{team.played}</td><td className="px-3 py-3 font-mono tabular-nums">{team.won}</td><td className="px-3 py-3 font-mono tabular-nums">{team.drawn}</td><td className="px-3 py-3 font-mono tabular-nums">{team.lost}</td><td className="px-3 py-3 font-mono tabular-nums">{team.goals_for}</td><td className="px-3 py-3 font-mono tabular-nums">{team.goals_against}</td><td className="px-3 py-3 font-mono tabular-nums">{team.goal_difference > 0 ? `+${team.goal_difference}` : team.goal_difference}</td><td className="px-3 py-3 font-mono tabular-nums font-bold text-slate-900">{team.points}</td><td className="px-3 py-3" aria-label={`Recent form ${team.recent_form ? [...team.recent_form].join('-') : 'unavailable'}`}><RecentForm form={team.recent_form} /></td><td className="px-3 py-3"><span className="block font-mono tabular-nums text-slate-900">{team.avg_xg == null ? '—' : team.avg_xg.toFixed(2)}</span><span className="block text-sm text-slate-600">{team.xg_matches}/{team.played} matches</span></td>
-              </tr>)}</tbody>
-            </table></div>
+            <div className="overflow-x-auto"><TeamTable teams={data.teams} /></div>
           </section>
           <p className="text-base leading-relaxed text-slate-600">Avg xG uses only matches where the provider recorded xG; the count beside each average shows its sample size. Percentages describe this completed-match sample and are not forecasts.</p>
         </>
       )}
     </section>
   )
+}
+
+type TeamRow = LeagueInsights['teams'][number]
+
+function TeamTable({ teams }: { teams: TeamRow[] }) {
+  const ranked = teams.map((team, index) => ({ ...team, rank: index + 1 }))
+  const table = useSortableRows(ranked, {
+    rank: row => row.rank,
+    team: row => row.team,
+    played: row => row.played,
+    won: row => row.won,
+    drawn: row => row.drawn,
+    lost: row => row.lost,
+    goals_for: row => row.goals_for,
+    goals_against: row => row.goals_against,
+    goal_difference: row => row.goal_difference,
+    points: row => row.points,
+    form: row => row.recent_form,
+    avg_xg: row => row.avg_xg,
+  })
+  return <table className="w-full min-w-[960px] border-collapse text-left text-sm">
+    <thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600"><tr>
+      {table.header('rank', '#', 'px-3 py-3')}
+      {table.header('team', 'Team', 'px-3 py-3')}
+      {table.header('played', 'Pl', 'px-3 py-3')}
+      {table.header('won', 'W', 'px-3 py-3')}
+      {table.header('drawn', 'D', 'px-3 py-3')}
+      {table.header('lost', 'L', 'px-3 py-3')}
+      {table.header('goals_for', 'GF', 'px-3 py-3')}
+      {table.header('goals_against', 'GA', 'px-3 py-3')}
+      {table.header('goal_difference', 'GD', 'px-3 py-3')}
+      {table.header('points', 'Pts', 'px-3 py-3')}
+      {table.header('form', 'Form', 'px-3 py-3')}
+      {table.header('avg_xg', 'Avg xG', 'px-3 py-3')}
+    </tr></thead>
+    <tbody className="divide-y divide-slate-100">{table.sorted.map(team => <tr key={team.team_id} className="hover:bg-slate-50/70">
+      <td className="px-3 py-3 font-mono tabular-nums text-slate-600">{team.rank}</td><th scope="row" className="px-3 py-3 text-left font-semibold text-slate-900">{team.team}</th><td className="px-3 py-3 font-mono tabular-nums">{team.played}</td><td className="px-3 py-3 font-mono tabular-nums">{team.won}</td><td className="px-3 py-3 font-mono tabular-nums">{team.drawn}</td><td className="px-3 py-3 font-mono tabular-nums">{team.lost}</td><td className="px-3 py-3 font-mono tabular-nums">{team.goals_for}</td><td className="px-3 py-3 font-mono tabular-nums">{team.goals_against}</td><td className="px-3 py-3 font-mono tabular-nums">{team.goal_difference > 0 ? `+${team.goal_difference}` : team.goal_difference}</td><td className="px-3 py-3 font-mono tabular-nums font-bold text-slate-900">{team.points}</td><td className="px-3 py-3" aria-label={`Recent form ${team.recent_form ? [...team.recent_form].join('-') : 'unavailable'}`}><RecentForm form={team.recent_form} /></td><td className="px-3 py-3"><span className="block font-mono tabular-nums text-slate-900">{team.avg_xg == null ? '—' : team.avg_xg.toFixed(2)}</span><span className="block text-sm text-slate-600">{team.xg_matches}/{team.played} matches</span></td>
+    </tr>)}</tbody>
+  </table>
 }

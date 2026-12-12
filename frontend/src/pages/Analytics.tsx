@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import './Analytics.css'
-import { fmt, fmtPnl } from '../utils/currency'
+import { fmtUnits, fmtUnitPnl } from '../utils/currency'
 import { handleArrowTab } from '../utils/tabs'
 import { formatMarket, formatResult, formatSelection, formatTicketType, selectionRepeatsMarket, ticketTierBadgeClass } from '../lib/api'
 import GradeBadge from '../components/GradeBadge'
-import { SortableTh, bandSortValue, useSortableRows } from '../components/SortableTable'
+import { SortableTh, bandSortValue, compareSortValues, useSortableRows } from '../components/SortableTable'
 
 
 interface ResearchBreakdown { ticket_type: string; tickets: number; wins: number; hit_rate: number; roi: number; profit_loss: number; counted_in_portfolio?: boolean; observation_only?: boolean }
@@ -163,22 +163,22 @@ export default function AnalyticsPage() {
   return (
     <div className="page-content space-y-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div><span className="text-sm font-semibold text-slate-600">Evidence, not promises</span><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Model validation</h1><p className="mt-1 max-w-3xl text-base leading-relaxed text-slate-600">Paper-trading performance, calibration, drawdown, and strict closing-odds backtests. Published-ticket performance uses the selected scope below; other research views use their own filters.</p></div>
-        <span className="inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-600 shadow-sm"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Immutable research ledger</span>
+        <div><span className="text-sm font-semibold text-slate-600">Evidence, not promises</span><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Performance</h1><p className="mt-1 max-w-3xl text-base leading-relaxed text-slate-600">Model performance, calibration, drawdown, and strict closing-odds backtests. Published-ticket performance uses the selected scope below; the methods views use their own filters.</p></div>
+        <span className="inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-600 shadow-sm"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Immutable pick record</span>
       </div>
       <DataFreshness run={latestRun} />
       {view === 'performance' && <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-base leading-relaxed text-slate-600" aria-live="polite" role={error ? 'status' : undefined}>{researchStatus}</p>}
       <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Analytics views">
-        {([['daily', 'Ledger picks'], ['performance', 'Performance'], ['ledger', 'Recommendation ledger'], ['methods', 'Research methods']] as [View, string][]).map(([id, label]) => <button type="button" key={id} id={`analytics-tab-${id}`} aria-controls="analytics-panel" tabIndex={view === id ? 0 : -1} role="tab" aria-selected={view === id} className={tabClass(view === id)} onKeyDown={event => handleArrowTab(event, ['daily', 'performance', 'ledger', 'methods'] as const, view, setView, 'analytics-tab-')} onClick={() => setView(id)}>{label}</button>)}
+        {([['daily', 'Ledger picks'], ['performance', 'Performance'], ['ledger', 'Recommendation ledger'], ['methods', 'Methods']] as [View, string][]).map(([id, label]) => <button type="button" key={id} id={`analytics-tab-${id}`} aria-controls="analytics-panel" tabIndex={view === id ? 0 : -1} role="tab" aria-selected={view === id} className={tabClass(view === id)} onKeyDown={event => handleArrowTab(event, ['daily', 'performance', 'ledger', 'methods'] as const, view, setView, 'analytics-tab-')} onClick={() => setView(id)}>{label}</button>)}
       </div>
       <section id="analytics-panel" role="tabpanel" aria-labelledby={`analytics-tab-${view}`} tabIndex={0} className="space-y-4">
       {view === 'daily' && <DailyQualifyingMatches />}
-      {view === 'methods' && <div className="inline-flex flex-wrap gap-1 rounded-lg border border-dashed border-slate-200 bg-white p-1" role="tablist" aria-label="Research methods">
-        {([['calibration', 'Probability calibration'], ['market', 'Market research'], ['backtest', 'Backtest lab']] as [ResearchView, string][]).map(([id, label]) => <button type="button" key={id} id={`analytics-method-tab-${id}`} aria-controls="analytics-method-panel" tabIndex={researchView === id ? 0 : -1} role="tab" aria-selected={researchView === id} className={tabClass(researchView === id)} onKeyDown={event => handleArrowTab(event, ['calibration', 'market', 'backtest'] as const, researchView, setResearchView, 'analytics-method-tab-')} onClick={() => setResearchView(id)}>{label}</button>)}
+      {view === 'methods' && <div className="inline-flex flex-wrap gap-1 rounded-lg border border-dashed border-slate-200 bg-white p-1" role="tablist" aria-label="Methods">
+        {([['calibration', 'Probability calibration'], ['market', 'Market scan'], ['backtest', 'Backtest lab']] as [ResearchView, string][]).map(([id, label]) => <button type="button" key={id} id={`analytics-method-tab-${id}`} aria-controls="analytics-method-panel" tabIndex={researchView === id ? 0 : -1} role="tab" aria-selected={researchView === id} className={tabClass(researchView === id)} onKeyDown={event => handleArrowTab(event, ['calibration', 'market', 'backtest'] as const, researchView, setResearchView, 'analytics-method-tab-')} onClick={() => setResearchView(id)}>{label}</button>)}
       </div>}
       {view === 'performance' && <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3" role="group" aria-label="Analytics scope filters"><span className="text-sm font-semibold text-slate-600">Scope</span><label className={filterLabelClass}>From<input className={filterInputClass} type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} /></label><label className={filterLabelClass}>To<input className={filterInputClass} type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} /></label><label className={filterLabelClass}>Model version<input className={`${filterInputClass} min-w-[220px]`} aria-describedby="analytics-model-scope" placeholder={`Current model${research?.current_model_version ? ` · ${research.current_model_version}` : ''}`} value={modelVersion} onChange={e => setModelVersion(e.target.value)} /></label>{(dateFrom || dateTo || modelVersion) && <button type="button" className={analyticsButtonClass} onClick={() => { setDateFrom(''); setDateTo(''); setModelVersion('') }}>Reset scope</button>}<span id="analytics-model-scope" className="basis-full text-base leading-relaxed text-slate-600">Applied scope: {scopeLabel}. Blank model uses the current model; enter “all” for every version. Scope applies to immutable published-ticket performance.</span></div>}
       {loading && !research && <AnalyticsSkeleton />}
-      {!loading && error && view === 'performance' && <AnalyticsEmpty title={research ? 'Performance refresh failed' : 'Performance data is unavailable'} body={research ? 'Showing the last successful snapshot. Check the connection and adjust the scope to retry.' : 'Check the API connection. Other research views may still be available.'} />}
+      {!loading && error && view === 'performance' && <AnalyticsEmpty title={research ? 'Performance refresh failed' : 'Performance data is unavailable'} body={research ? 'Showing the last successful snapshot. Check the connection and adjust the scope to retry.' : 'Check the API connection. Other views may still be available.'} />}
       {!loading && view === 'performance' && <ResearchPerformance data={research} />}
       {!loading && view === 'ledger' && <PickLedger />}
       {view === 'methods' && <section id="analytics-method-panel" role="tabpanel" aria-labelledby={`analytics-method-tab-${researchView}`} tabIndex={0} className="space-y-4">
@@ -214,15 +214,15 @@ function AutoMarketResearch() {
   }, [dateFrom, dateTo, retry])
   const stale = failed && data != null
   const status = stale
-    ? 'Market research refresh failed. Showing the last successful snapshot; retry to update.'
-    : failed ? 'Market research is unavailable. No snapshot has loaded yet.'
-      : loading ? 'Loading all-market research…'
-        : `All-market research loaded · ${dateFrom ? `from ${dateFrom}` : 'all dates'}${dateTo ? ` to ${dateTo}` : ''}.`
+    ? 'Market scan refresh failed. Showing the last successful snapshot; retry to update.'
+    : failed ? 'Market scan is unavailable. No snapshot has loaded yet.'
+      : loading ? 'Loading all-market scan…'
+        : `All-market scan loaded · ${dateFrom ? `from ${dateFrom}` : 'all dates'}${dateTo ? ` to ${dateTo}` : ''}.`
   if (loading && !data) return <AnalyticsSkeleton />
-  if (failed && !data) return <div aria-live="polite"><AnalyticsEmpty title="Market research unavailable" body="The all-market research request failed. No snapshot is available. Check the API connection and retry." /><button type="button" className={analyticsButtonClass} onClick={() => setRetry(value => value + 1)}>Retry market research</button></div>
-  if (!data) return <AnalyticsEmpty title="No automatic research data" body="Eligible predictions with frozen odds will appear after model and result ingestion." />
+  if (failed && !data) return <div aria-live="polite"><AnalyticsEmpty title="Market scan unavailable" body="The all-market scan request failed. No snapshot is available. Check the API connection and retry." /><button type="button" className={analyticsButtonClass} onClick={() => setRetry(value => value + 1)}>Retry market scan</button></div>
+  if (!data) return <AnalyticsEmpty title="No automatic scan data" body="Eligible predictions with frozen odds will appear after model and result ingestion." />
   const excluded = (data.excluded_missing_odds ?? 0) + (data.excluded_post_kickoff_information ?? 0) + (data.excluded_post_kickoff_odds ?? 0)
-  return <><p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-base leading-relaxed text-slate-600" aria-live="polite">{status}</p><div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-base leading-relaxed text-sky-900"><strong>Automatic all-market research</strong><span>Every latest prediction with a valid pre-kickoff information timestamp and odds snapshot is evaluated. This does not create bets or alter the paper ledger.</span></div><div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3" role="group" aria-label="Automatic research date scope"><span className="text-sm font-semibold text-slate-600">Scope</span><label className="flex flex-col gap-1 text-sm font-semibold text-slate-600">From<input className={analyticsInputClass} type="date" value={dateFrom} onChange={event => setDateFrom(event.target.value)} /></label><label className="flex flex-col gap-1 text-sm font-semibold text-slate-600">To<input className={analyticsInputClass} type="date" value={dateTo} onChange={event => setDateTo(event.target.value)} /></label>{(dateFrom || dateTo) && <button type="button" className={analyticsButtonClass} onClick={() => { setDateFrom(''); setDateTo('') }}>Reset scope</button>}<span className="basis-full text-base leading-relaxed text-slate-600">Only predictions and prices available before kickoff are eligible.</span>{stale && <button type="button" className={analyticsButtonClass} onClick={() => setRetry(value => value + 1)}>Retry market research</button>}</div><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"><MetricCard label="Eligible predictions" value={data.eligible_predictions?.toString() ?? '—'} /><MetricCard label="Settled" value={data.settled_predictions?.toString() ?? '—'} /><MetricCard label="Net P&amp;L" value={fmtPnl(data.overall.pnl)} tone={data.overall.pnl >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} /><MetricCard label="ROI" value={pct(data.overall.roi)} tone={data.overall.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} /></div>{excluded > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-base leading-relaxed text-amber-800">Evidence exclusions: {excluded} rows omitted ({data.excluded_post_kickoff_information ?? 0} post-kickoff predictions, {data.excluded_post_kickoff_odds ?? 0} post-kickoff quotes, {data.excluded_missing_odds ?? 0} missing/invalid odds).</div>}<SortableIndividualTable title="By day" rows={data.by_date} /><SortableIndividualTable title="By month" rows={data.by_month} /><SortableIndividualTable title="By year" rows={data.by_year} /><SortableIndividualTable title="By market" rows={data.by_market} market /><SortableIndividualTable title="By league" rows={data.by_competition} /><SortableIndividualTable title="By odds band" rows={data.by_odds_band ?? []} /><SortableIndividualTable title="By probability band" rows={data.by_probability_band ?? []} /><SortableIndividualTable title="By grade" rows={data.by_grade ?? []} /><ClvPanel /></>
+  return <><p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-base leading-relaxed text-slate-600" aria-live="polite">{status}</p><div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-base leading-relaxed text-sky-900"><strong>Automatic all-market scan</strong><span>Every latest prediction with a valid pre-kickoff information timestamp and odds snapshot is evaluated. This does not create bets or alter the published record.</span></div><div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3" role="group" aria-label="Automatic scan date scope"><span className="text-sm font-semibold text-slate-600">Scope</span><label className="flex flex-col gap-1 text-sm font-semibold text-slate-600">From<input className={analyticsInputClass} type="date" value={dateFrom} onChange={event => setDateFrom(event.target.value)} /></label><label className="flex flex-col gap-1 text-sm font-semibold text-slate-600">To<input className={analyticsInputClass} type="date" value={dateTo} onChange={event => setDateTo(event.target.value)} /></label>{(dateFrom || dateTo) && <button type="button" className={analyticsButtonClass} onClick={() => { setDateFrom(''); setDateTo('') }}>Reset scope</button>}<span className="basis-full text-base leading-relaxed text-slate-600">Only predictions and prices available before kickoff are eligible.</span>{stale && <button type="button" className={analyticsButtonClass} onClick={() => setRetry(value => value + 1)}>Retry market scan</button>}</div><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"><MetricCard label="Eligible predictions" value={data.eligible_predictions?.toString() ?? '—'} /><MetricCard label="Settled" value={data.settled_predictions?.toString() ?? '—'} /><MetricCard label="Model P&amp;L (units)" value={fmtUnitPnl(data.overall.pnl)} tone={data.overall.pnl >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} /><MetricCard label="ROI" value={pct(data.overall.roi)} tone={data.overall.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} /></div>{excluded > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-base leading-relaxed text-amber-800">Evidence exclusions: {excluded} rows omitted ({data.excluded_post_kickoff_information ?? 0} post-kickoff predictions, {data.excluded_post_kickoff_odds ?? 0} post-kickoff quotes, {data.excluded_missing_odds ?? 0} missing/invalid odds).</div>}<SortableIndividualTable title="By day" rows={data.by_date} /><SortableIndividualTable title="By month" rows={data.by_month} /><SortableIndividualTable title="By year" rows={data.by_year} /><SortableIndividualTable title="By market" rows={data.by_market} market /><SortableIndividualTable title="By league" rows={data.by_competition} /><SortableIndividualTable title="By odds band" rows={data.by_odds_band ?? []} /><SortableIndividualTable title="By probability band" rows={data.by_probability_band ?? []} /><SortableIndividualTable title="By grade" rows={data.by_grade ?? []} /><ClvPanel /></>
 }
 
 function ClvPanel() {
@@ -501,7 +501,7 @@ function PickLedger() {
   const status = stale
     ? 'Recommendation ledger refresh failed. Showing the last successful snapshot; settled results may be stale.'
     : loading ? 'Loading recommendation ledger…'
-      : `Showing ${visibleRows.length} of ${data.total_rows} deduplicated picks · ${source === 'all' ? 'all sources' : source === 'overlap' ? 'Published + Strongest overlap' : source} · ${fmt(data.stake)} flat stake.`
+      : `Showing ${visibleRows.length} of ${data.total_rows} deduplicated picks · ${source === 'all' ? 'all sources' : source === 'overlap' ? 'Published + Strongest overlap' : source} · ${fmtUnits(data.stake)} flat stake.`
 
   return <>
     <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-base leading-relaxed text-slate-600" aria-live="polite">{status}</p>
@@ -530,7 +530,7 @@ function PickLedger() {
       <MetricCard label="Settlement coverage" value={pct(focused.settlement_coverage)} note="Final results attached" />
       <MetricCard label="Won / lost / void" value={`${focused.wins} / ${focused.losses} / ${focused.voids}`} note={`${focused.priced_settled} priced outcomes`} />
       <MetricCard label="Hit rate" value={pct(focused.hit_rate)} note="Voids excluded" />
-      <MetricCard label="Net P&L" value={fmtPnl(focused.profit_loss)} note={`${fmt(focused.staked)} simulated stake`} tone={focused.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} />
+      <MetricCard label="Model P&L (units)" value={fmtUnitPnl(focused.profit_loss)} note={`${fmtUnits(focused.staked)} simulated stake`} tone={focused.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} />
       <MetricCard label="ROI" value={pct(focused.roi)} note={focused.missing_odds ? `${focused.missing_odds} outcomes excluded: no frozen odds` : 'Frozen pick-time odds'} tone={(focused.roi ?? 0) >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} />
     </div>
     {focused.priced_settled < 30 && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-base leading-relaxed text-amber-800">Small sample: only {focused.priced_settled} priced settled picks in this scope. Treat hit rate and ROI as directional evidence.</div>}
@@ -700,9 +700,17 @@ function DailyQualifyingMatches() {
 }
 
 function DailyQualifyingMatchTable({ rows }: { rows: RecommendationPick[] }) {
-  const sorted = [...rows].sort((a, b) => a.kickoff_at.localeCompare(b.kickoff_at))
+  const { sorted, header } = useSortableRows(rows, {
+    kickoff: row => new Date(row.kickoff_at).getTime(),
+    match: row => `${row.home_team} ${row.away_team} ${row.competition}`,
+    market: row => `${formatMarket(row.market)} ${formatSelection(row.selection)}`,
+    sources: row => row.sources.join(' + '),
+    odds: row => row.odds,
+    result: row => row.result,
+    pnl: row => row.profit_loss,
+  }, { key: 'kickoff', direction: 'asc' })
   if (sorted.length === 0) return <AnalyticsEmpty title="No qualifying matches" body="The daily pick and ROI criteria are met, but there are no match rows to display." compact />
-  return <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70 daily-qualifying-table"><thead><tr><th scope="col">Kickoff</th><th scope="col">Match</th><th scope="col">Market / pick</th><th scope="col">Sources</th><th scope="col" className="num-col">Odds</th><th scope="col">Result</th><th scope="col" className="num-col">P&amp;L</th></tr></thead><tbody>{sorted.map(row => <tr key={row.pick_id}><td>{new Date(row.kickoff_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Blantyre' })}</td><td><strong>{row.home_team} vs {row.away_team}</strong><small>{row.competition}</small></td><td><strong>{formatMarket(row.market)}</strong><small>{formatSelection(row.selection)}</small></td><td>{row.sources.map(item => item === 'published' ? 'Published' : 'Strongest').join(' + ')}</td><td className="num-col">{row.odds == null ? '—' : row.odds.toFixed(2)}</td><td><strong>{row.home_goals != null && row.away_goals != null ? `${row.home_goals}–${row.away_goals}` : '—'}</strong><small className={`selection-outcome ${row.result}`}>{formatResult(row.result)}</small></td><td className={`num-col ${row.profit_loss == null ? '' : row.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}`}>{row.profit_loss == null ? '—' : fmtPnl(row.profit_loss)}</td></tr>)}</tbody></table></div>
+  return <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70 daily-qualifying-table"><thead><tr>{header('kickoff', 'Kickoff')}{header('match', 'Match')}{header('market', 'Market / pick')}{header('sources', 'Sources')}{header('odds', 'Odds', 'num-col')}{header('result', 'Result')}{header('pnl', 'P&L (units)', 'num-col')}</tr></thead><tbody>{sorted.map(row => <tr key={row.pick_id}><td>{new Date(row.kickoff_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Blantyre' })}</td><td><strong>{row.home_team} vs {row.away_team}</strong><small>{row.competition}</small></td><td><strong>{formatMarket(row.market)}</strong><small>{formatSelection(row.selection)}</small></td><td>{row.sources.map(item => item === 'published' ? 'Published' : 'Strongest').join(' + ')}</td><td className="num-col">{row.odds == null ? '—' : row.odds.toFixed(2)}</td><td><strong>{row.home_goals != null && row.away_goals != null ? `${row.home_goals}–${row.away_goals}` : '—'}</strong><small className={`selection-outcome ${row.result}`}>{formatResult(row.result)}</small></td><td className={`num-col ${row.profit_loss == null ? '' : row.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}`}>{row.profit_loss == null ? '—' : fmtUnitPnl(row.profit_loss)}</td></tr>)}</tbody></table></div>
 }
 
 const GATE_LABELS: Record<MarketGateStatus['status'], string> = {
@@ -720,9 +728,22 @@ function gateDetail(entry: MarketGateStatus | undefined): string {
 
 export function UngatedDailyPicks({ daily }: { daily: DailyUniquePicks }) {
   const ungated = daily.ungated
+  const rows = ungated?.rows ?? []
+  const statusByMarket = new Map((ungated?.market_status ?? []).map(item => [item.market, item]))
+  const gateOrder = (row: RecommendationPick) => {
+    const status = statusByMarket.get(row.market)?.status ?? 'below_threshold'
+    return status === 'qualifying' ? 0 : status === 'decayed' ? 1 : 2
+  }
+  const { sorted, header } = useSortableRows(rows, {
+    kickoff: row => new Date(row.kickoff_at).getTime(),
+    match: row => `${row.home_team} ${row.away_team} ${row.competition}`,
+    market: row => `${formatMarket(row.market)} ${formatSelection(row.selection)}`,
+    sources: row => row.sources.join(' + '),
+    odds: row => row.odds,
+    result: row => row.result,
+    gate: gateOrder,
+  }, { key: 'kickoff', direction: 'asc' })
   if (!ungated) return null
-  const rows = [...ungated.rows].sort((a, b) => a.kickoff_at.localeCompare(b.kickoff_at))
-  const statusByMarket = new Map(ungated.market_status.map(item => [item.market, item]))
   const dateLabel = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'full', timeZone: 'Africa/Blantyre',
   }).format(dateAtBlantyreNoon(daily.date))
@@ -737,7 +758,7 @@ export function UngatedDailyPicks({ daily }: { daily: DailyUniquePicks }) {
     </div>
     {rows.length === 0
       ? <AnalyticsEmpty title="No system picks for this date" body="Fixtures exist for this date, but the pipeline recorded no Published or Strongest pick yet." compact />
-      : <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70 daily-qualifying-table"><thead><tr><th scope="col">Kickoff</th><th scope="col">Match</th><th scope="col">Market / pick</th><th scope="col">Sources</th><th scope="col" className="num-col">Odds</th><th scope="col">Result</th><th scope="col">All-time gate</th></tr></thead><tbody>{rows.map(row => {
+      : <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70 daily-qualifying-table"><thead><tr>{header('kickoff', 'Kickoff')}{header('match', 'Match')}{header('market', 'Market / pick')}{header('sources', 'Sources')}{header('odds', 'Odds', 'num-col')}{header('result', 'Result')}{header('gate', 'All-time gate')}</tr></thead><tbody>{sorted.map(row => {
         const entry = statusByMarket.get(row.market)
         const status = entry?.status ?? 'below_threshold'
         return <tr key={row.pick_id}>
@@ -836,6 +857,22 @@ function DailyAccumulatorSummary({ snapshot, stake, onStakeChange, throughDate, 
   const dateLabel = throughDate < '2026-10-01'
     ? 'No completed dates yet'
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'Africa/Blantyre' }).format(dateAtBlantyreNoon(throughDate))
+  const summaryRows = [
+    { id: 'walk-forward-all-unique', label: 'Ledger picks — All Unique / 10% rule (walk-forward)', detail: walkForwardMarketDetail, totals: walkForwardAllUnique },
+    { id: 'walk-forward-published', label: 'Published simulation — 5% rule (walk-forward)', detail: walkForwardComboDetail, totals: walkForwardPublished },
+    { id: 'in-sample-all-unique', label: 'Ledger picks — All Unique / 10% rule (in-sample)', detail: 'Thresholds fitted on the full ledger, including this period', totals: allUnique },
+    { id: 'in-sample-published', label: 'Published simulation — 5% rule (in-sample)', detail: 'Thresholds fitted on the full ledger, including this period', totals: published },
+  ]
+  const { sorted: sortedSummaries, header: summaryHeader } = useSortableRows(summaryRows, {
+    label: row => row.label,
+    settled: row => row.totals.settled,
+    won: row => row.totals.won,
+    lost: row => row.totals.lost,
+    pending: row => row.totals.pending,
+    hit: row => row.totals.hitRate,
+    pnl: row => row.totals.profitLoss,
+    roi: row => row.totals.roi,
+  })
 
   return <section className="rounded-xl border border-slate-200 bg-white overflow-hidden daily-acca-summary-card" aria-labelledby="daily-acca-summary-title">
     <div className="daily-acca-summary-header">
@@ -849,11 +886,8 @@ function DailyAccumulatorSummary({ snapshot, stake, onStakeChange, throughDate, 
       ? <div className="daily-qualifying-status">Updating accumulator results...</div>
       : failed && !snapshot
         ? <AnalyticsEmpty title="Accumulator summary unavailable" body="Could not load the Recommended Ledger results." compact />
-        : <div className="analytics-table-wrap daily-acca-summary-table-wrap"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70 daily-acca-summary-table"><thead><tr><th scope="col">Accumulator set</th><th scope="col" className="num-col">Settled tickets</th><th scope="col" className="num-col">Won</th><th scope="col" className="num-col">Lost</th><th scope="col" className="num-col">Pending</th><th scope="col" className="num-col">Hit rate</th><th scope="col" className="num-col">Settled P&amp;L</th><th scope="col" className="num-col">ROI</th></tr></thead><tbody>
-          <AccumulatorSummaryRow label="Ledger picks — All Unique / 10% rule (walk-forward)" detail={walkForwardMarketDetail} totals={walkForwardAllUnique} />
-          <AccumulatorSummaryRow label="Published simulation — 5% rule (walk-forward)" detail={walkForwardComboDetail} totals={walkForwardPublished} />
-          <AccumulatorSummaryRow label="Ledger picks — All Unique / 10% rule (in-sample)" detail="Thresholds fitted on the full ledger, including this period" totals={allUnique} />
-          <AccumulatorSummaryRow label="Published simulation — 5% rule (in-sample)" detail="Thresholds fitted on the full ledger, including this period" totals={published} />
+        : <div className="analytics-table-wrap daily-acca-summary-table-wrap"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70 daily-acca-summary-table"><thead><tr>{summaryHeader('label', 'Accumulator set')}{summaryHeader('settled', 'Settled tickets', 'num-col')}{summaryHeader('won', 'Won', 'num-col')}{summaryHeader('lost', 'Lost', 'num-col')}{summaryHeader('pending', 'Pending', 'num-col')}{summaryHeader('hit', 'Hit rate', 'num-col')}{summaryHeader('pnl', 'Settled P&L (units)', 'num-col')}{summaryHeader('roi', 'ROI', 'num-col')}</tr></thead><tbody>
+          {sortedSummaries.map(row => <AccumulatorSummaryRow key={row.id} label={row.label} detail={row.detail} totals={row.totals} />)}
         </tbody></table></div>}
     <p className="daily-acca-summary-note text-base leading-relaxed text-slate-600">Walk-forward rows recompute the qualifying markets and combinations for each date using only picks strictly before that date, so a ticket cannot select its own winners. In-sample rows use thresholds fitted on the full ledger, including the period shown, and are kept for comparison. One flat stake per daily ticket. Hit rate is won / settled tickets; pending tickets are excluded from P&amp;L and ROI. P&amp;L and ROI use multiplied frozen pick odds; same-match combinations may receive a different bookmaker price.</p>
   </section>
@@ -861,7 +895,7 @@ function DailyAccumulatorSummary({ snapshot, stake, onStakeChange, throughDate, 
 
 function AccumulatorSummaryRow({ label, detail, totals }: { label: string; detail?: string; totals: AccumulatorTotals }) {
   const summaryPct = (value: number | null) => value == null ? '—' : `${(Math.round((value * 100 + 0.00000001) * 10) / 10).toFixed(1)}%`
-  return <tr><td><strong>{label}</strong>{detail && <small>{detail}</small>}</td><td className="num-col">{totals.settled}</td><td className="num-col">{totals.won}</td><td className="num-col">{totals.lost}</td><td className="num-col">{totals.pending}</td><td className="num-col">{totals.hitRate == null ? '—' : summaryPct(totals.hitRate)}</td><td className={`num-col ${totals.profitLoss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}`}>{fmtPnl(totals.profitLoss)}</td><td className={`num-col ${totals.roi != null && totals.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}`}>{totals.roi == null ? '—' : summaryPct(totals.roi)}</td></tr>
+  return <tr><td><strong>{label}</strong>{detail && <small>{detail}</small>}</td><td className="num-col">{totals.settled}</td><td className="num-col">{totals.won}</td><td className="num-col">{totals.lost}</td><td className="num-col">{totals.pending}</td><td className="num-col">{totals.hitRate == null ? '—' : summaryPct(totals.hitRate)}</td><td className={`num-col ${totals.profitLoss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}`}>{fmtUnitPnl(totals.profitLoss)}</td><td className={`num-col ${totals.roi != null && totals.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}`}>{totals.roi == null ? '—' : summaryPct(totals.roi)}</td></tr>
 }
 
 function DailyAccumulatorPreview({ title, rows, stake }: { title: string; rows: RecommendationPick[]; stake: number }) {
@@ -888,29 +922,34 @@ function DailyAccumulatorPreview({ title, rows, stake }: { title: string; rows: 
 
   return <section className="daily-acca-preview" aria-label={`${title} accumulator preview`}>
     <div className="daily-acca-header">
-      <div><span className="eyebrow">Paper ticket · {rows.length} {rows.length === 1 ? 'leg' : 'legs'}</span><h3>{title} accumulator</h3></div>
+      <div><span className="eyebrow">Model ticket · {rows.length} {rows.length === 1 ? 'leg' : 'legs'}</span><h3>{title} accumulator</h3></div>
       <span className={`daily-acca-status ${status.toLowerCase()}`}>{status}</span>
     </div>
-    <div className="daily-acca-stake-display"><span>Flat stake per ticket</span><strong>{fmt(stake)}</strong></div>
+    <div className="daily-acca-stake-display"><span>Flat stake per ticket</span><strong>{fmtUnits(stake)}</strong></div>
     {repeatedFixtures
       ? <p className="daily-acca-warning">This set has multiple picks from the same match. Choose one pick per match or enter a bookmaker’s same-match combined price before pricing this ticket.</p>
       : missingOdds
         ? <p className="daily-acca-warning">At least one leg has no frozen odds, so combined odds and returns are unavailable.</p>
         : <div className="daily-acca-metrics">
           <div><span>Combined odds</span><strong>{combinedOdds.toFixed(2)}</strong></div>
-          <div><span>{status === 'Open' ? 'Potential return' : 'Ticket return'}</span><strong>{displayedReturn == null ? '—' : fmt(displayedReturn)}</strong></div>
-          <div><span>{status === 'Open' ? 'Potential P&L' : 'Ticket P&L'}</span><strong className={net == null ? '' : net >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{net == null ? '—' : fmtPnl(net)}</strong></div>
+          <div><span>{status === 'Open' ? 'Potential return' : 'Ticket return'}</span><strong>{displayedReturn == null ? '—' : fmtUnits(displayedReturn)}</strong></div>
+          <div><span>{status === 'Open' ? 'Potential P&L' : 'Ticket P&L'}</span><strong className={net == null ? '' : net >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{net == null ? '—' : fmtUnitPnl(net)}</strong></div>
         </div>}
     <details className="daily-acca-legs"><summary className="min-h-11 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Review ticket legs</summary><ul className="text-base text-slate-600">{rows.map(row => <li key={row.pick_id}>
       <span><strong>{row.home_team} vs {row.away_team}</strong><small>{formatMarket(row.market)} · {formatSelection(row.selection)}</small></span>
       <span>{row.odds == null ? 'Odds unavailable' : row.odds.toFixed(2)} · {formatResult(row.result)}</span>
     </li>)}</ul></details>
-    <p className="daily-acca-note">Uses each pick’s frozen ledger odds. Paper preview only; confirm the combined price with your bookmaker.</p>
+    <p className="daily-acca-note">Uses each pick’s frozen ledger odds. Model preview only — confirm the combined price with your bookmaker before staking.</p>
   </section>
 }
 
 function PickRoiCombinationTable({ rows }: { rows: PickRoiCombination[] }) {
-  const { sorted, header } = useSortableRows(rows, {
+  const rankedRows = rows
+    .map(row => ({ row, sortValue: row.roi }))
+    .sort((a, b) => compareSortValues(b.sortValue, a.sortValue))
+    .map(({ row }, index) => ({ ...row, rank: index + 1 }))
+  const { sorted, header } = useSortableRows(rankedRows, {
+    rank: row => row.rank,
     source: row => row.source,
     market: row => formatMarket(row.market),
     model: row => row.model_version,
@@ -919,7 +958,7 @@ function PickRoiCombinationTable({ rows }: { rows: PickRoiCombination[] }) {
     roi: row => row.roi,
   }, { key: 'roi', direction: 'desc' })
   if (rows.length === 0) return <AnalyticsEmpty title="No ROI combinations yet" body="Priced settled picks will appear here for the selected dates." compact />
-  return <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70"><thead><tr><th scope="col">Rank</th>{header('source', 'Source')}{header('market', 'Market')}{header('model', 'Model')}{header('picks', 'Picks', 'num-col')}{header('settled', 'Priced settled', 'num-col')}{header('roi', 'ROI', 'num-col')}</tr></thead><tbody>{sorted.map((row, index) => <tr key={`${row.source}-${row.market}-${row.model_version}`}><td>{index + 1}</td><td>{row.source === 'all' ? 'All unique' : row.source === 'overlap' ? 'Published + Strongest' : row.source === 'published' ? 'Published' : 'Strongest'}</td><td><strong>{formatMarket(row.market)}</strong></td><td>{row.model_version}</td><td className="num-col">{row.unique_picks}</td><td className="num-col">{row.priced_settled}</td><td className={`num-col ${row.roi != null && row.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}`}>{row.roi == null ? '—' : pct(row.roi)}</td></tr>)}</tbody></table></div>
+  return <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70"><thead><tr>{header('rank', 'Rank')}{header('source', 'Source')}{header('market', 'Market')}{header('model', 'Model')}{header('picks', 'Picks', 'num-col')}{header('settled', 'Priced settled', 'num-col')}{header('roi', 'ROI', 'num-col')}</tr></thead><tbody>{sorted.map(row => <tr key={`${row.source}-${row.market}-${row.model_version}`}><td>{row.rank}</td><td>{row.source === 'all' ? 'All unique' : row.source === 'overlap' ? 'Published + Strongest' : row.source === 'published' ? 'Published' : 'Strongest'}</td><td><strong>{formatMarket(row.market)}</strong></td><td>{row.model_version}</td><td className="num-col">{row.unique_picks}</td><td className="num-col">{row.priced_settled}</td><td className={`num-col ${row.roi != null && row.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}`}>{row.roi == null ? '—' : pct(row.roi)}</td></tr>)}</tbody></table></div>
 }
 
 type PickSortKey = 'kickoff_at' | 'match' | 'market' | 'source' | 'q_score' | 'odds' | 'result' | 'profit_loss'
@@ -1004,7 +1043,7 @@ function PickPeriodSummary({ level, label, metrics }: { level: 'year' | 'month' 
       <span><small>Settled / coverage</small><strong>{metrics.settled} · {pct(metrics.settlement_coverage)}</strong></span>
       <span><small>Won / lost / void</small><strong>{metrics.wins} / {metrics.losses} / {metrics.voids}</strong></span>
       <span><small>Hit rate</small><strong>{pct(metrics.hit_rate)}</strong></span>
-      <span><small>P&amp;L</small><strong className={metrics.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{fmtPnl(metrics.profit_loss)}</strong></span>
+      <span><small>Model P&amp;L (units)</small><strong className={metrics.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{fmtUnitPnl(metrics.profit_loss)}</strong></span>
       <span><small>ROI</small><strong className={roiTone}>{pct(metrics.roi)}</strong></span>
     </div>
   </div>
@@ -1023,7 +1062,7 @@ function RecommendationPickTable({ rows, stake }: { rows: RecommendationPick[]; 
   const change = (key: PickSortKey) => setSort(current => ({ key, direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc' }))
   const heading = (key: PickSortKey, label: string) => <SortableTh label={label} direction={sort.key === key ? sort.direction : null} onSort={() => change(key)} />
 
-  const table = (dateRows: RecommendationPick[]) => <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70 pick-ledger-table"><thead><tr>{heading('kickoff_at', 'Kickoff / model')}{heading('match', 'Match / league')}{heading('market', 'Market / selection')}{heading('source', 'Source')}{heading('q_score', 'Decision evidence')}{heading('result', 'Result')}{heading('profit_loss', 'P&L')}</tr></thead><tbody>{dateRows.map(row => <tr key={row.pick_id}><td><strong className="kickoff-time">{new Date(row.kickoff_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong><small>Model {row.model_versions.join(', ')}</small></td><td><strong>{row.home_team} <span className="match-vs">vs</span> {row.away_team}</strong><small>{row.competition}</small></td><td>{!selectionRepeatsMarket(row.market, row.selection) && <span className="market-chip">{formatMarket(row.market)}</span>}<strong>{formatSelection(row.selection)}</strong>{row.revised_pick && <span className="pick-flag revised">Selection revised · {row.revision_count}</span>}</td><td><div className="pick-source-badges">{row.sources.map(item => <span key={item} className={`pick-source-badge ${item}`}>{item === 'published' ? 'Published' : `Strongest${row.strongest_rank ? ` #${row.strongest_rank}` : ''}`}</span>)}</div>{row.published_tiers.length > 0 && <small className="pick-tier-badges">{row.published_tiers.map(type => <span key={type} className={ticketTierBadgeClass(type)}>{formatTicketType(type)}</span>)}</small>}{row.reconstructed && <span className="pick-flag reconstructed">Reconstructed</span>}</td><td><div className="pick-evidence"><GradeBadge grade={row.q_grade} /><strong>Q {row.q_score.toFixed(1)}</strong></div><small>{pct(row.model_probability)} probability · {row.edge == null ? 'No edge' : `${(row.edge * 100).toFixed(1)} pp edge`}</small><small>{row.model_spread == null ? 'Spread unavailable' : `${(row.model_spread * 100).toFixed(1)} pp spread`} · {row.odds ? `@ ${row.odds.toFixed(2)}` : 'Odds unavailable'}</small></td><td>{row.home_goals != null && row.away_goals != null ? <strong>{row.home_goals}–{row.away_goals}</strong> : <strong>—</strong>}<span className={`selection-outcome ${row.result}`}><strong>{formatResult(row.result)}</strong></span></td><td className={row.profit_loss == null ? '' : row.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}><strong>{row.profit_loss == null ? '—' : fmtPnl(row.profit_loss)}</strong><small>{row.result === 'pending' ? 'Awaiting result' : 'Flat-stake result'}</small></td></tr>)}</tbody></table></div>
+  const table = (dateRows: RecommendationPick[]) => <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70 pick-ledger-table"><thead><tr>{heading('kickoff_at', 'Kickoff / model')}{heading('match', 'Match / league')}{heading('market', 'Market / selection')}{heading('source', 'Source')}{heading('q_score', 'Decision evidence')}{heading('result', 'Result')}{heading('profit_loss', 'P&L')}</tr></thead><tbody>{dateRows.map(row => <tr key={row.pick_id}><td><strong className="kickoff-time">{new Date(row.kickoff_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong><small>Model {row.model_versions.join(', ')}</small></td><td><strong>{row.home_team} <span className="match-vs">vs</span> {row.away_team}</strong><small>{row.competition}</small></td><td>{!selectionRepeatsMarket(row.market, row.selection) && <span className="market-chip">{formatMarket(row.market)}</span>}<strong>{formatSelection(row.selection)}</strong>{row.revised_pick && <span className="pick-flag revised">Selection revised · {row.revision_count}</span>}</td><td><div className="pick-source-badges">{row.sources.map(item => <span key={item} className={`pick-source-badge ${item}`}>{item === 'published' ? 'Published' : `Strongest${row.strongest_rank ? ` #${row.strongest_rank}` : ''}`}</span>)}</div>{row.published_tiers.length > 0 && <small className="pick-tier-badges">{row.published_tiers.map(type => <span key={type} className={ticketTierBadgeClass(type)}>{formatTicketType(type)}</span>)}</small>}{row.reconstructed && <span className="pick-flag reconstructed">Reconstructed</span>}</td><td><div className="pick-evidence"><GradeBadge grade={row.q_grade} /><strong>Q {row.q_score.toFixed(1)}</strong></div><small>{pct(row.model_probability)} probability · {row.edge == null ? 'No edge' : `${(row.edge * 100).toFixed(1)} pp edge`}</small><small>{row.model_spread == null ? 'Spread unavailable' : `${(row.model_spread * 100).toFixed(1)} pp spread`} · {row.odds ? `@ ${row.odds.toFixed(2)}` : 'Odds unavailable'}</small></td><td>{row.home_goals != null && row.away_goals != null ? <strong>{row.home_goals}–{row.away_goals}</strong> : <strong>—</strong>}<span className={`selection-outcome ${row.result}`}><strong>{formatResult(row.result)}</strong></span></td><td className={row.profit_loss == null ? '' : row.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}><strong>{row.profit_loss == null ? '—' : fmtUnitPnl(row.profit_loss)}</strong><small>{row.result === 'pending' ? 'Awaiting result' : 'Flat-stake result'}</small></td></tr>)}</tbody></table></div>
 
   return <section className="rounded-xl border border-slate-200 bg-white overflow-hidden pick-ledger-table-card">
     <div className="card-header"><div><span className="eyebrow">Pick-level evidence</span><h2 className="section-title">Recommendation ledger</h2></div><span className="section-subtitle">Year → month → exact date · one deduplicated row per selection</span></div>
@@ -1051,31 +1090,31 @@ function ReliabilityMatrix({ rows }: { rows: ReliabilityRow[] }) {
 
 function SortableIndividualTable({ title, rows, market = false }: { title: string; rows: IndividualRow[]; market?: boolean }) {
   const { sorted, header } = useSortableRows(rows, { label: row => market ? formatMarket(row.label) : row.label, settled: row => row.settled, wins: row => row.wins, staked: row => row.staked, pnl: row => row.pnl, roi: row => row.roi }, { key: 'label', direction: 'desc' })
-  return <section className="rounded-xl border border-slate-200 bg-white overflow-hidden journal-table-card"><div className="card-header"><h2 className="section-title">{title}</h2></div><div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70"><thead><tr>{header('label', market ? 'Market' : 'Period')}{header('settled', 'Selections')}{header('wins', 'Won / lost')}{header('staked', 'Staked')}{header('pnl', 'P&L')}{header('roi', 'ROI')}</tr></thead><tbody>{sorted.map(r => <tr key={r.label}><td><strong>{market ? formatMarket(r.label) : r.label}</strong></td><td>{r.settled}</td><td>{r.wins} / {r.losses}</td><td>{fmt(r.staked)}</td><td className={r.pnl >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{fmtPnl(r.pnl)}</td><td className={r.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{pct(r.roi)}</td></tr>)}</tbody></table></div></section>
+  return <section className="rounded-xl border border-slate-200 bg-white overflow-hidden journal-table-card"><div className="card-header"><h2 className="section-title">{title}</h2></div><div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[640px] border-collapse text-left text-sm [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:bg-slate-50 [&_thead]:text-sm [&_thead]:text-slate-600 [&_th]:px-3 [&_th]:py-3 [&_th]:font-semibold [&_tbody]:divide-y [&_tbody]:divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_tbody_tr:hover]:bg-slate-50/70"><thead><tr>{header('label', market ? 'Market' : 'Period')}{header('settled', 'Selections')}{header('wins', 'Won / lost')}{header('staked', 'Staked')}{header('pnl', 'P&L (units)')}{header('roi', 'ROI')}</tr></thead><tbody>{sorted.map(r => <tr key={r.label}><td><strong>{market ? formatMarket(r.label) : r.label}</strong></td><td>{r.settled}</td><td>{r.wins} / {r.losses}</td><td>{fmtUnits(r.staked)}</td><td className={r.pnl >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{fmtUnitPnl(r.pnl)}</td><td className={r.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{pct(r.roi)}</td></tr>)}</tbody></table></div></section>
 }
 
 function ResearchPerformance({ data }: { data: ResearchSummary | null }) {
-  if (!data) return <AnalyticsEmpty title="No paper ledger response" body="The settlement performance endpoint did not return data." />
+  if (!data) return <AnalyticsEmpty title="No performance response" body="The settlement performance endpoint did not return data." />
   const hasSettled = data.settled_tickets > 0
   const coverage = data.published_tickets ? data.settled_tickets / data.published_tickets : 0
   const [ciLow, ciHigh] = data.hit_rate_confidence_interval_95
   const portfolioRows = data.by_ticket_type
   return <>
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-3 text-sm text-slate-600"><div><span className={`h-2 w-2 rounded-full ${hasSettled ? 'bg-emerald-500' : 'bg-slate-300'}`} /><strong>{hasSettled ? 'Settlement evidence available' : 'Paper-trading evidence accumulating'}</strong></div><span>Model {data.current_model_version} · {data.settled_tickets} of {data.published_tickets} tickets settled · {pct(coverage)} coverage</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-3 text-sm text-slate-600"><div><span className={`h-2 w-2 rounded-full ${hasSettled ? 'bg-emerald-500' : 'bg-slate-300'}`} /><strong>{hasSettled ? 'Settlement evidence available' : 'Model evidence accumulating'}</strong></div><span>Model {data.current_model_version} · {data.settled_tickets} of {data.published_tickets} tickets settled · {pct(coverage)} coverage</span></div>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-      <MetricCard label="Net P&L" value={fmtPnl(data.profit_loss)} note={`${fmt(data.stake)} staked`} tone={data.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} />
+      <MetricCard label="Model P&L (units)" value={fmtUnitPnl(data.profit_loss)} note={`${fmtUnits(data.stake)} staked`} tone={data.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} />
       <MetricCard label="ROI / yield" value={pct(data.roi)} note="Settled stakes only" tone={data.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} />
       <MetricCard label="Hit rate" value={pct(data.hit_rate)} note={`95% CI ${pct(ciLow)}–${pct(ciHigh)}`} />
-      <MetricCard label="Max drawdown" value={fmt(data.max_drawdown_units)} note="Peak-to-trough units" tone="warning" />
+      <MetricCard label="Max drawdown" value={fmtUnits(data.max_drawdown_units)} note="Peak-to-trough units" tone="warning" />
       <MetricCard label="Brier score" value={score(data.brier_score)} note="Lower is better" />
       <MetricCard label="Calibration error" value={score(data.calibration_error)} note={`${data.selection_sample_size} settled selections`} />
     </div>
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(280px,.85fr)]">
       <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="card-header"><div><span className="eyebrow">Portfolio lens</span><h2 className="section-title">By ticket type</h2></div><span className="section-subtitle">Published ticket tiers only</span></div>
-        {portfolioRows.length === 0 ? <AnalyticsEmpty title="No settled ticket cohorts yet" body="Breakdowns appear after result ingestion." compact /> : <div className="divide-y divide-slate-100">{portfolioRows.map(row => <div className={`grid gap-3 px-4 py-3 text-sm sm:grid-cols-4 sm:items-center ${row.observation_only ? 'opacity-70' : ''}`} key={row.ticket_type}><div><span className={ticketTierBadgeClass(row.ticket_type)}>{row.ticket_type === 'my_accumulators' ? 'My Accumulators' : formatTicketType(row.ticket_type)}</span><small>{row.wins}/{row.tickets} won{row.observation_only ? ' · observation only' : ''}</small></div><div><span>Hit rate</span><strong>{pct(row.hit_rate)}</strong></div><div><span>ROI</span><strong className={row.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{pct(row.roi)}</strong></div><div><span>P&amp;L</span><strong className={row.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{fmtPnl(row.profit_loss)}</strong></div></div>)}</div>}
+        <div className="card-header"><div><span className="eyebrow">Model record · flat 1-unit</span><h2 className="section-title">By ticket type</h2></div><span className="section-subtitle">Published ticket tiers only</span></div>
+        {portfolioRows.length === 0 ? <AnalyticsEmpty title="No settled ticket cohorts yet" body="Breakdowns appear after result ingestion." compact /> : <div className="divide-y divide-slate-100">{portfolioRows.map(row => <div className={`grid gap-3 px-4 py-3 text-sm sm:grid-cols-4 sm:items-center ${row.observation_only ? 'opacity-70' : ''}`} key={row.ticket_type}><div><span className={ticketTierBadgeClass(row.ticket_type)}>{row.ticket_type === 'my_accumulators' ? 'My Accumulators' : formatTicketType(row.ticket_type)}</span><small>{row.wins}/{row.tickets} won{row.observation_only ? ' · observation only' : ''}</small></div><div><span>Hit rate</span><strong>{pct(row.hit_rate)}</strong></div><div><span>ROI</span><strong className={row.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{pct(row.roi)}</strong></div><div><span>Model P&amp;L (units)</span><strong className={row.profit_loss >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'}>{fmtUnitPnl(row.profit_loss)}</strong></div></div>)}</div>}
         {portfolioRows.some(row => row.observation_only) && <p className="px-4 py-3 text-base leading-relaxed text-slate-600">Balanced is an administrator-only observation cohort. It is generated and settled for monitoring, but its rows are excluded from the headline P&amp;L, ROI, hit rate, drawdown and calibration totals above until it is restored.</p>}
-        <p className="px-4 py-3 text-base leading-relaxed text-slate-600">Personal accumulator performance is tracked separately in Track → My accumulators.</p>
+        <p className="px-4 py-3 text-base leading-relaxed text-slate-600">Bets you record yourself are kept separately from this published-ticket record.</p>
       </section>
       <section className="rounded-xl border border-slate-200 bg-white overflow-hidden methodology-card">
         <div className="card-header"><div><span className="eyebrow">Interpretation</span><h2 className="section-title">Evidence quality</h2></div></div>
@@ -1097,7 +1136,7 @@ function BacktestPanel({ currentModelVersion }: { currentModelVersion: string })
     event.preventDefault(); setRunning(true); setError(null); setResult(null)
     try {
       const response = await fetch('/api/v1/backtests/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, simulations: Number(form.simulations) }) })
-      if (!response.ok) throw new Error(response.status === 401 ? 'Research access is required to run backtests.' : `Backtest failed (${response.status}).`)
+      if (!response.ok) throw new Error(response.status === 401 ? 'Administrator access is required to run backtests.' : `Backtest failed (${response.status}).`)
       setResult(await response.json())
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Backtest failed.') } finally { setRunning(false) }
   }
@@ -1125,9 +1164,9 @@ function BacktestReport({ result }: { result: BacktestResult }) {
     {result.error_details && <AnalyticsEmpty title="Validation note" body={result.error_details} compact />}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
       <MetricCard label="Eligible selections" value={metrics.sample_size.toString()} note={`${metrics.candidate_rows} candidates`} />
-      <MetricCard label="Backtest ROI" value={pct(metrics.roi)} note={`${fmt(metrics.ending_bankroll)} ending bankroll`} tone={metrics.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} />
+       <MetricCard label="Backtest ROI" value={pct(metrics.roi)} note={`${fmtUnits(metrics.ending_bankroll)} ending bankroll`} tone={metrics.roi >= 0 ? 'text-emerald-700 font-mono tabular-nums' : 'text-red-600 font-mono tabular-nums'} />
       <MetricCard label="Hit rate" value={pct(metrics.hit_rate)} note={`95% CI ${pct(metrics.hit_rate_confidence_interval_95[0])}–${pct(metrics.hit_rate_confidence_interval_95[1])}`} />
-      <MetricCard label="Max drawdown" value={fmt(metrics.max_drawdown)} note="100-unit starting bankroll" tone="warning" />
+      <MetricCard label="Max drawdown" value={fmtUnits(metrics.max_drawdown)} note="100-unit starting bankroll" tone="warning" />
       <MetricCard label="Brier score" value={score(metrics.brier_score)} note="Probability accuracy" />
       <MetricCard label="Calibration error" value={score(metrics.calibration_error)} note={`${metrics.missing_closing_odds_rows} missing price rows`} />
     </div>

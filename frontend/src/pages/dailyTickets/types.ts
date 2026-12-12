@@ -1,7 +1,7 @@
 export interface DailyTicketsPageProps {
   date: string;
   initialTab?: DailyTab;
-  /** "overview" is the public decision page; "research" is the internal workspace. */
+  /** "overview" is the public decision page; "research" is the internal strategy lab. */
   mode?: "overview" | "research";
   onTabChange?: (tab: DailyTab) => void;
   onUpgrade?: () => void;
@@ -13,7 +13,8 @@ export type DailyTab =
   | "fixtures"
   | "passed"
   | "odds-policy"
-  | "market-roi";
+  | "market-roi"
+  | "band-mix";
 
 export type MatchDisplayState =
   "finished" | "live" | "scheduled" | "postponed" | "cancelled" | "abandoned" | "awarded";

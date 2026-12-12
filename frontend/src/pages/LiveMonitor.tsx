@@ -31,6 +31,7 @@ export default function LiveMonitorPage() {
   const [lastChecked, setLastChecked] = useState<Date | null>(null)
   const [competition, setCompetition] = useState('all')
   const [favoriteOnly, setFavoriteOnly] = useState(false)
+  const [todayFilter, setTodayFilter] = useState(false)
   const [alertsEnabled, setAlertsEnabled] = useState(false)
   const [alertMessage, setAlertMessage] = useState('')
   const { favoriteIds } = useFavoriteMatches()
@@ -51,7 +52,14 @@ export default function LiveMonitorPage() {
     else setRefreshing(true)
     const announce = (message: string) => { if (id === requestId.current) setAlertMessage(message) }
     try {
-      const rows = await fetchMatchFixtures(TODAY)
+      let rows = await fetchMatchFixtures(TODAY)
+      if (todayFilter) {
+        rows = rows.filter((fixture) => {
+          const kickoff = new Date(fixture.kickoff_at)
+          const today = new Date(TODAY)
+          return kickoff.toDateString() === today.toDateString()
+        })
+      }
       if (id !== requestId.current) return
       const nextFixtures = new Map(rows.map((fixture) => [fixture.match_id, fixture]))
       const previous = previousFixtures.current
@@ -99,15 +107,16 @@ export default function LiveMonitorPage() {
         setRefreshing(false)
       }
     }
-  }, [])
+  }, [todayFilter])
 
   const competitions = [...new Set(fixtures.map((fixture) => fixture.competition))].sort()
   const liveFavoriteCount = fixtures.filter((fixture) => favoritesRef.current.has(fixture.match_id)).length
   const visibleFixtures = fixtures.filter((fixture) =>
     (competition === 'all' || fixture.competition === competition)
-    && (!favoriteOnly || favoriteIds.has(fixture.match_id)),
+    && (!favoriteOnly || favoriteIds.has(fixture.match_id))
+    && (!todayFilter || new Date(fixture.kickoff_at).toDateString() === new Date(TODAY).toDateString()),
   )
-  const hasFilters = competition !== 'all' || favoriteOnly
+  const hasFilters = competition !== 'all' || favoriteOnly || todayFilter
   const isStale = Boolean(error && lastChecked)
 
   const toggleAlerts = async () => {
@@ -180,13 +189,19 @@ export default function LiveMonitorPage() {
             {competitions.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold text-slate-600">Today
+          <select className="h-11 min-w-[220px] rounded-lg border border-slate-200 bg-white px-3 text-base font-medium normal-case tracking-normal text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-700" value={todayFilter ? 'true' : 'false'} onChange={(event) => setTodayFilter(event.target.value === 'true')}>
+            <option value="false">All matches</option>
+            <option value="true">Today only</option>
+          </select>
+        </label>
         <button type="button" className={controlButton(favoriteOnly, liveFavoriteCount === 0)} aria-pressed={favoriteOnly} onClick={() => setFavoriteOnly((value) => !value)} disabled={liveFavoriteCount === 0}>
           <span aria-hidden="true">★</span> Favourites in play <b className="font-mono tabular-nums">{liveFavoriteCount}</b>
         </button>
         <button type="button" className={controlButton(alertsEnabled)} aria-pressed={alertsEnabled} onClick={() => void toggleAlerts()}>
           {alertsEnabled ? 'Pause score alerts' : 'Enable score alerts'}
         </button>
-        {hasFilters && <button type="button" className={controlButton()} onClick={() => { setCompetition('all'); setFavoriteOnly(false) }}>Clear filters</button>}
+        {hasFilters && <button type="button" className={controlButton()} onClick={() => { setCompetition('all'); setFavoriteOnly(false); setTodayFilter(false) }}>Clear filters</button>}
       </div>
       <p className="text-base text-slate-700" aria-live="polite">
         Status counts for today: <strong className="font-mono tabular-nums text-slate-900">{counts.live} live</strong>, <strong className="font-mono tabular-nums text-slate-900">{counts.pending} pending</strong>, <strong className="font-mono tabular-nums text-slate-900">{counts.finished} finished</strong>{counts.other > 0 && <>, <strong className="font-mono tabular-nums text-slate-900">{counts.other} other</strong></>}. Only live matches are listed below.

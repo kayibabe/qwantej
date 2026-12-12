@@ -111,3 +111,13 @@ export function fmt(amount: number): string {
 export function fmtPnl(amount: number): string {
   return (amount >= 0 ? '+' : '') + (Math.abs(amount) >= 1_000_000 ? _compact.format(amount) : _fmt.format(amount))
 }
+
+/** Format hypothetical model results without implying a currency stake. */
+export function fmtUnits(amount: number): string {
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} units`
+}
+
+/** Format hypothetical model P&L without applying the local currency symbol. */
+export function fmtUnitPnl(amount: number): string {
+  return `${amount >= 0 ? '+' : ''}${fmtUnits(amount)}`
+}

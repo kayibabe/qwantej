@@ -174,6 +174,12 @@ class Settings(BaseSettings):
     parameter_sweep_enabled: bool = True
     parameter_sweep_cron_hour: int = 6
     parameter_sweep_cron_minute: int = 0
+    # Frozen daily QwantEj × market band table and outcome-blind picks list.
+    # Runs after the morning pipeline/singles ledger but before midday kickoffs.
+    # Research only: never gates or publishes a ticket.
+    band_mix_scan_enabled: bool = True
+    band_mix_scan_cron_hour: int = 4
+    band_mix_scan_cron_minute: int = 30
     learning_train_days: int = 180
     learning_validation_days: int = 30
     # Do not use the previously reviewed 2026-10-20–24 period in an automated

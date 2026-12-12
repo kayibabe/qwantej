@@ -97,8 +97,8 @@ export function ParameterSweepPicks({
     <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-4 py-4">
         <div className="min-w-0 space-y-1">
-          <h2 className="text-lg font-bold text-slate-900">Dynamic odds policy · research only</h2>
-          <p className="text-base leading-relaxed text-slate-600">A daily parameter sweep of historical windows. All figures here are paper research.</p>
+          <h2 className="text-lg font-bold text-slate-900">Dynamic odds policy · model record</h2>
+          <p className="text-base leading-relaxed text-slate-600">A daily parameter sweep of historical windows. All figures here are reconstructed model results.</p>
         </div>
         {scan && (
           <div className="space-y-1 text-sm text-slate-600 sm:text-right">
@@ -158,8 +158,8 @@ export function ParameterSweepPicks({
         <details className="rounded-lg border border-slate-200 bg-white overflow-hidden">
           <summary className="cursor-pointer px-4 py-3 text-base font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Method and limitations of this policy</summary>
           <div className="space-y-2 border-t border-slate-200 px-4 py-4 text-base leading-relaxed text-slate-700">
-            <p>Matches appear only when a frozen pre-day validation window clears the 20% ROI research gate. A policy is not exposed when its evidence gate fails.</p>
-            <p>Historical ROI is reconstructed paper performance, not recorded bookmaker bets or a promise of profit.</p>
+            <p>Matches appear only when a frozen pre-day validation window clears the 20% ROI evidence gate. A policy is not exposed when its evidence gate fails.</p>
+            <p>Historical ROI is reconstructed model performance, not recorded bets or a promise of profit.</p>
             {scan && (
               <p>
                 Grid: {scan.rules.grid_size.toLocaleString()} combinations; minimum validation ROI {pct(scan.rules.minimum_validation_roi)}; minimum train sample {scan.rules.minimum_train_sample}; minimum validation sample {scan.rules.minimum_validation_sample}; one selection per match: {scan.rules.one_selection_per_match ? "yes" : "no"}. Selection rule: {scan.rules.selection_rule}.

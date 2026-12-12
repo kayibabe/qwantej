@@ -1,4 +1,5 @@
 import type { TotalGoalsBaseline as Distribution } from '../lib/api'
+import { useSortableRows } from './SortableTable'
 
 const markets = ['under_0.5', 'over_1.5', 'under_1.5', 'over_2.5', 'under_2.5', 'over_3.5', 'under_3.5', 'over_4.5'] as const
 
@@ -12,10 +13,27 @@ export default function TotalGoalsBaseline({ distribution }: { distribution?: Di
       {distribution.raw_combined_projected_goals != null && <p>Raw combined projection: {distribution.raw_combined_projected_goals.toFixed(2)} goals.</p>}
       {distribution.forecast_id && <p className="text-sm text-slate-600"><small>Forecast {distribution.forecast_id} · model {distribution.model_version ?? 'unknown'} · captured {distribution.created_at ?? 'timestamp unavailable'}</small></p>}
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full border-collapse text-left text-sm"><thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600"><tr><th className="px-3 py-2">Market</th><th className="px-3 py-2">Shared baseline</th></tr></thead><tbody className="divide-y divide-slate-100">
-          {markets.map(market => <tr key={market} className="hover:bg-slate-50/70"><td className="px-3 py-2 text-slate-700">{market.replace('_', ' ')}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{(distribution.markets[market] * 100).toFixed(1)}%</td></tr>)}
-        </tbody></table>
+        <BaselineTable distribution={distribution} />
       </div>
     </div>
   </details>
+}
+
+type BaselineRow = { market: string; probability: number }
+
+function BaselineTable({ distribution }: { distribution: Distribution }) {
+  const rows: BaselineRow[] = markets.map(market => ({ market, probability: distribution.markets[market] }))
+  const table = useSortableRows(rows, {
+    market: row => row.market.replace('_', ' '),
+    baseline: row => row.probability,
+  })
+  return <table className="w-full border-collapse text-left text-sm">
+    <thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600"><tr>
+      {table.header('market', 'Market', 'px-3 py-2')}
+      {table.header('baseline', 'Shared baseline', 'px-3 py-2')}
+    </tr></thead>
+    <tbody className="divide-y divide-slate-100">
+      {table.sorted.map(row => <tr key={row.market} className="hover:bg-slate-50/70"><td className="px-3 py-2 text-slate-700">{row.market.replace('_', ' ')}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{(row.probability * 100).toFixed(1)}%</td></tr>)}
+    </tbody>
+  </table>
 }

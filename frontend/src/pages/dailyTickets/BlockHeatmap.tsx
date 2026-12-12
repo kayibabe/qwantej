@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { BlockPerformance, BlockPerformanceCell } from "../../lib/api";
 import { formatMarket } from "../../lib/api";
+import { useSortableRows } from "../../components/SortableTable";
 
 const BLOCKS = [20, 30, 40, 50, 60, 70, 80, 90];
 const DAYS_OPTIONS = [30, 60, 90];
@@ -61,6 +62,13 @@ export function BlockHeatmap({
     row.set(cell.block, cell);
   }
   const markets = [...marketOfCell.keys()].sort();
+  const marketSortAccessors: Record<string, (market: string) => string | number | null> = {
+    market: (market) => formatMarket(market),
+  };
+  for (const block of BLOCKS) {
+    marketSortAccessors[`block${block}`] = (market) => marketOfCell.get(market)?.get(block)?.hit_rate ?? null;
+  }
+  const marketTable = useSortableRows(markets, marketSortAccessors, { key: "market", direction: "asc" });
   const totals = BLOCKS.map((block) => {
     const blockCells = cells.filter((cell) => cell.block === block);
     const won = blockCells.reduce((sum, cell) => sum + cell.won, 0);
@@ -132,12 +140,12 @@ export function BlockHeatmap({
           <table className="w-full min-w-[900px] border-collapse text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-700">
               <tr>
-                <th scope="col" className="px-3 py-3 font-semibold">{kind === "chance" ? "Model chance" : "Bookmaker implied"} →</th>
-                {BLOCKS.map((block) => <th scope="col" key={block} className="px-3 py-3 font-semibold text-center">≥{block}%</th>)}
+                {marketTable.header("market", `${kind === "chance" ? "Model chance" : "Bookmaker implied"} →`, "px-3 py-3 font-semibold")}
+                {BLOCKS.map((block) => marketTable.header(`block${block}`, `≥${block}%`, "px-3 py-3 font-semibold text-center"))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {markets.map((market) => {
+              {marketTable.sorted.map((market) => {
                 const row = marketOfCell.get(market)!;
                 return (
                   <tr key={market} className="hover:bg-slate-50/70">

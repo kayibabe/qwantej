@@ -66,7 +66,7 @@ interface Props {
   /** 'market': the leg's probability is the bookmaker's fair price, not a model estimate. */
   pricing?: 'market' | 'model'
   canViewMarketPrices?: boolean
-  /** Show internal research language. Product copy is the default. */
+  /** Show internal model-record language. Product copy is the default. */
   internal?: boolean
   onClose: () => void
   onOpenMatch?: (matchId: number, predictionId?: number) => void
@@ -268,7 +268,7 @@ export default function SelectionDetail({ selection, modelVersion, publishedAt, 
       market
         ? `fair chance ${pct(selection.model_probability)} · return at price ${pct(selection.expected_value, true)}`
         : `Q ${selection.q_score == null ? '—' : selection.q_score.toFixed(1)} · model ${pct(selection.model_probability)} · edge ${pct(selection.edge, true)}`,
-      internal ? 'QwantEj research / paper trading only' : 'QwantEj selection summary',
+      internal ? 'QwantEj model record — no real stake' : 'QwantEj selection summary',
     ].join('\n')
     await navigator.clipboard?.writeText(summary)
     setCopied(true)

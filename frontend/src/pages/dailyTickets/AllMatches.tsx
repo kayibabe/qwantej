@@ -14,6 +14,7 @@ import {
   selectionStatusLabel,
   spreadLabel,
   spreadTone,
+  TODAY,
 } from "./helpers";
 import { BlockHeatmap } from "./BlockHeatmap";
 import type { MatchDisplayState } from "./types";
@@ -21,19 +22,27 @@ import {
   ALL_BAND_MIX_PAIRS,
   BAND_MIX_LABEL,
   BAND_MIX_PAIRS,
+  PROBABILITY_BANDS,
   bandMixPairLabel,
+  bandPercentLabel,
   encodeBandMixPairs,
+  encodeBandSelection,
   impliedProbability,
   matchesBandMix,
+  matchesProbabilityBand,
+  normalizeBandSelection,
   parseBandMixPairs,
+  parseBandSelection,
+  probabilityBand,
 } from "./bandMix";
 
 // Re-exported so existing filter links/tests keep importing from this module.
 export { encodeBandMixPairs, matchesBandMix, parseBandMixPairs } from "./bandMix";
 
-type MatchSortKey = "match" | "kickoff" | "league" | "q" | "fair" | "markets" | "spread" | "edge";
+type MatchSortKey = "match" | "kickoff" | "league" | "q" | "fair" | "markets" | "spread" | "edge" | "odds" | "result" | "status";
 type OutcomeFilter = "" | "won" | "lost" | "void" | "pending";
 type RecommendationFilter = "" | "BET" | "WATCH" | "PASS";
+type MatchFilterState = "all" | MatchDisplayState | "today";
 
 type SavedPreset = {
   id: string;
@@ -61,7 +70,16 @@ function saveSavedPresets(presets: SavedPreset[]) {
   }
 }
 const MATCH_STATUSES: MatchDisplayState[] = ["finished", "live", "scheduled", "postponed", "cancelled", "abandoned", "awarded"];
-const MATCH_SORT_KEYS: MatchSortKey[] = ["match", "kickoff", "league", "q", "fair", "markets", "spread", "edge"];
+const MATCH_SORT_KEYS: MatchSortKey[] = ["match", "kickoff", "league", "q", "fair", "markets", "spread", "edge", "odds", "result", "status"];
+const STATUS_SORT_ORDER: MatchDisplayState[] = ["live", "scheduled", "finished", "postponed", "cancelled", "abandoned", "awarded"];
+const statusSortValue = (state: MatchDisplayState) => {
+  const index = STATUS_SORT_ORDER.indexOf(state);
+  return index === -1 ? 0 : STATUS_SORT_ORDER.length - index;
+};
+const resultSortValue = (selections: SelectionSummary[]) => selections.reduce(
+  (score, row) => score + (row.result === "won" ? 1 : row.result === "lost" ? -1 : 0),
+  0,
+);
 const CHANCE_BLOCKS = [20, 30, 40, 50, 60, 70, 80, 90];
 
 const chipBase = "inline-flex min-h-11 items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium leading-normal transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed";
@@ -199,6 +217,83 @@ function FilterDropdown({
   );
 }
 
+/** Multi-select filter for one probability axis (QwantEj model or market implied). */
+function BandMultiDropdown({
+  selected,
+  counts,
+  onChange,
+  ariaLabel,
+}: {
+  selected: string[];
+  counts: Record<string, number>;
+  onChange: (next: string[]) => void;
+  ariaLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const handlePointer = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointer);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handlePointer);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
+  const summary = selected.length === 0
+    ? "Any band"
+    : selected.length === 1
+      ? bandPercentLabel(selected[0])
+      : `${selected.length} bands`;
+  const toggleBand = (band: string) => {
+    onChange(selected.includes(band)
+      ? selected.filter((item) => item !== band)
+      : normalizeBandSelection([...selected, band]));
+  };
+  return (
+    <div className="picks-band-combo relative" ref={rootRef}>
+      <button
+        type="button"
+        className="picks-combo-toggle inline-flex h-11 min-w-[11rem] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-left text-sm text-slate-900 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        title={ariaLabel}
+      >
+        <span className="picks-combo-text flex min-w-0 flex-1 items-center gap-2"><b className="truncate font-medium">{summary}</b></span>
+        <span className="picks-combo-caret text-slate-600" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="picks-combo-menu absolute z-30 mt-1 max-h-72 w-full min-w-[13rem] overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg" role="group" aria-label={ariaLabel}>
+          {PROBABILITY_BANDS.map((band) => (
+            <label key={band} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm leading-normal text-slate-700 hover:bg-slate-50">
+              <input
+                type="checkbox"
+                className="picks-band-combo-option h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-700/30"
+                checked={selected.includes(band)}
+                onChange={() => toggleBand(band)}
+              />
+              <b className="font-mono font-medium tabular-nums">{bandPercentLabel(band)}</b>
+              <CountBadge count={counts[band] ?? 0} />
+            </label>
+          ))}
+          <div className="picks-band-combo-actions mt-1 flex gap-2 border-t border-slate-100 px-1 pt-1">
+            <button type="button" className="inline-flex min-h-11 items-center rounded-md px-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => onChange([...PROBABILITY_BANDS])}>All</button>
+            <button type="button" className="inline-flex min-h-11 items-center rounded-md px-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => onChange([])}>None</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** One-click on/off plus an independent checkbox for each of the five pairs. */
 function BandMixPicker({
   selectedPairs,
@@ -291,6 +386,7 @@ export function AllMatches({
   focusLabel = null,
   onClearFocus,
   onBandMixChange,
+  onBandFilterChange,
 }: {
   rows: [number, SelectionSummary[]][];
   totalSelections?: number;
@@ -305,16 +401,24 @@ export function AllMatches({
   onClearFocus?: () => void;
   /** Notifies the page so it can reload picks without the Q>=75 gate while band mix is on. */
   onBandMixChange?: (pairs: number[]) => void;
+  /** Notifies the page when a QwantEj/Market band filter is active, so it can drop the Q>=75 gate. */
+  onBandFilterChange?: (active: boolean) => void;
 }) {
-  const [statusFilter, setStatusFilter] = useState<"all" | MatchDisplayState>(() => {
+  const [statusFilter, setStatusFilter] = useState<MatchFilterState>(() => {
     const value = matchUrlParam("status");
     return value && MATCH_STATUSES.includes(value as MatchDisplayState) ? value as MatchDisplayState : "all";
+  });
+  const [todayFilter, setTodayFilter] = useState(() => {
+    const value = matchUrlParam("today");
+    return value !== null ? value === "true" : false;
   });
   const [query, setQuery] = useState(() => matchUrlParam("q") ?? "");
   const [leagueFilter, setLeagueFilter] = useState(() => matchUrlParam("league") ?? "all");
   const [marketFilter, setMarketFilter] = useState(() => matchUrlParam("market") ?? "all");
   const [chanceMin, setChanceMin] = useState(() => matchUrlParam("chance") ?? "");
   const [impliedMin, setImpliedMin] = useState(() => matchUrlParam("implied") ?? "");
+  const [modelBands, setModelBands] = useState<string[]>(() => parseBandSelection(matchUrlParam("qwant_band")));
+  const [marketBands, setMarketBands] = useState<string[]>(() => parseBandSelection(matchUrlParam("market_band")));
   const [bandMixPairs, setBandMixPairs] = useState<number[]>(() => parseBandMixPairs(matchUrlParam("band_mix")));
   const [edgeOnly, setEdgeOnly] = useState(() => matchUrlParam("sig_edge") === "1");
   const [freshOnly, setFreshOnly] = useState(() => matchUrlParam("sig_fresh") === "1");
@@ -336,6 +440,7 @@ export function AllMatches({
     };
   });
   const bandMixOn = bandMixPairs.length > 0;
+  const bandFilterOn = modelBands.length > 0 || marketBands.length > 0;
   const selectedBandMixLabel = bandMixPairs.map(bandMixPairLabel).join(" · ");
   const setBandMixSelection = (pairs: number[]) => {
     // Thresholds would silently exclude the low-probability pairs.
@@ -352,6 +457,11 @@ export function AllMatches({
       : [...bandMixPairs, index].sort((left, right) => left - right);
     setBandMixSelection(next);
   };
+  // Band filters need the un-gated pool, otherwise lower bands are never loaded.
+  useEffect(() => {
+    onBandFilterChange?.(bandFilterOn);
+  }, [bandFilterOn, onBandFilterChange]);
+  useEffect(() => () => onBandFilterChange?.(false), [onBandFilterChange]);
   useEffect(() => {
     const url = new URL(window.location.href);
     const params: Record<string, string | null> = {
@@ -360,6 +470,8 @@ export function AllMatches({
       match_market: marketFilter === "all" ? null : marketFilter,
       match_chance: chanceMin || null,
       match_implied: impliedMin || null,
+      match_qwant_band: modelBands.length > 0 ? encodeBandSelection(modelBands) : null,
+      match_market_band: marketBands.length > 0 ? encodeBandSelection(marketBands) : null,
       match_band_mix: bandMixOn ? encodeBandMixPairs(bandMixPairs) : null,
       match_sig_edge: edgeOnly ? "1" : null,
       match_sig_fresh: freshOnly ? "1" : null,
@@ -368,6 +480,7 @@ export function AllMatches({
       match_rec: recFilter || null,
       match_outcome: outcomeFilter || null,
       match_status: statusFilter === "all" ? null : statusFilter,
+      match_today: todayFilter ? "true" : null,
       match_sort: sort.key === "kickoff" && sort.direction === "asc" ? null : sort.key,
       match_order: sort.key === "kickoff" && sort.direction === "asc" ? null : sort.direction,
     };
@@ -376,7 +489,7 @@ export function AllMatches({
       else url.searchParams.delete(key);
     }
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  }, [query, leagueFilter, marketFilter, chanceMin, impliedMin, bandMixPairs, edgeOnly, freshOnly, tightSpread, clvOnly, recFilter, outcomeFilter, statusFilter, sort]);
+  }, [query, leagueFilter, marketFilter, chanceMin, impliedMin, modelBands, marketBands, bandMixPairs, edgeOnly, freshOnly, tightSpread, clvOnly, recFilter, outcomeFilter, statusFilter, todayFilter, sort]);
   const leagues = [...new Set(rows.map(([, selections]) => selections[0]?.competition).filter(Boolean))].sort();
   const markets = [...new Set(rows.flatMap(([, selections]) => selections.map((row) => formatMarket(row.market))))].sort();
   const marketCounts = rows.reduce<Record<string, number>>((counts, [, selections]) => {
@@ -404,11 +517,14 @@ export function AllMatches({
   const rowMeetsFilters = (row: SelectionSummary) => {
     if (marketFilter !== "all" && formatMarket(row.market) !== marketFilter) return false;
     if (bandMixOn && !matchesBandMix(row, bandMixPairs)) return false;
+    if (!matchesProbabilityBand(row.model_probability, modelBands)) return false;
+    if (!matchesProbabilityBand(impliedProbability(row), marketBands)) return false;
     if (chanceMinValue != null && !(row.model_probability != null && Number.isFinite(row.model_probability) && row.model_probability >= chanceMinValue / 100)) return false;
     if (impliedMinValue != null) {
       const implied = impliedProbability(row);
       if (!(Number.isFinite(implied) && implied >= impliedMinValue / 100)) return false;
     }
+    if (todayFilter && Date.parse(row.kickoff_at) !== Date.parse(TODAY)) return false;
     if (!signalsPass(row)) return false;
     return true;
   };
@@ -421,6 +537,8 @@ export function AllMatches({
   // and the other active block, cumulative at each threshold.
   const chanceCounts: Record<number, number> = {};
   const impliedCounts: Record<number, number> = {};
+  const modelBandCounts: Record<string, number> = {};
+  const marketBandCounts: Record<string, number> = {};
   const recCounts: Record<string, number> = {};
   const outcomeCounts: Record<string, number> = {};
   for (const [, selections] of rows) {
@@ -448,6 +566,21 @@ export function AllMatches({
         const outcomeKey = row.result ?? "pending";
         outcomeCounts[outcomeKey] = (outcomeCounts[outcomeKey] ?? 0) + 1;
       }
+      // Band counts apply every other active filter, so each option says how
+      // many picks the user would see if they added that band.
+      const bandsBasePasses = chancePasses && impliedPasses && signalsPass(row)
+        && (!bandMixOn || matchesBandMix(row, bandMixPairs))
+        && (!todayFilter || Date.parse(row.kickoff_at) === Date.parse(TODAY));
+      const modelBand = probabilityBand(chance);
+      const marketBand = probabilityBand(implied);
+      if (bandsBasePasses && modelBand != null
+        && (marketBands.length === 0 || (marketBand != null && marketBands.includes(marketBand)))) {
+        modelBandCounts[modelBand] = (modelBandCounts[modelBand] ?? 0) + 1;
+      }
+      if (bandsBasePasses && marketBand != null
+        && (modelBands.length === 0 || (modelBand != null && modelBands.includes(modelBand)))) {
+        marketBandCounts[marketBand] = (marketBandCounts[marketBand] ?? 0) + 1;
+      }
     }
   }
   const marketOptions: FilterDropdownOption[] = [
@@ -473,6 +606,7 @@ export function AllMatches({
   const filteredRows = statusFilter === "all"
     ? discoveredRows
     : discoveredRows.filter(([, selections]) => matchDisplayState(selections[0]) === statusFilter);
+  const todayRowCount = rows.filter(([, selections]) => selections.some((row) => Date.parse(row.kickoff_at) === Date.parse(TODAY))).length;
   const bandMixMatchCount = rows.filter(([, selections]) => selections.some((row) => matchesBandMix(row, bandMixOn ? bandMixPairs : ALL_BAND_MIX_PAIRS))).length;
   const activeFilterCount = Number(focusMatchId != null)
     + Number(Boolean(query.trim()))
@@ -480,6 +614,8 @@ export function AllMatches({
     + Number(marketFilter !== "all")
     + Number(chanceMin !== "")
     + Number(impliedMin !== "")
+    + Number(modelBands.length > 0)
+    + Number(marketBands.length > 0)
     + Number(bandMixOn)
     + Number(edgeOnly)
     + Number(freshOnly)
@@ -487,7 +623,8 @@ export function AllMatches({
     + Number(clvOnly)
     + Number(recFilter !== "")
     + Number(outcomeFilter !== "")
-    + Number(statusFilter !== "all");
+    + Number(statusFilter !== "all")
+    + Number(todayFilter);
   const activeFilterLabels = [
     focusMatchId != null && "Fixture focus",
     query.trim() && `Search “${query.trim()}”`,
@@ -495,6 +632,8 @@ export function AllMatches({
     marketFilter !== "all" && `Market: ${marketFilter}`,
     chanceMin && `Model chance ≥ ${chanceMin}%`,
     impliedMin && `Implied probability ≥ ${impliedMin}%`,
+    modelBands.length > 0 && `QwantEj band: ${modelBands.map(bandPercentLabel).join(", ")}`,
+    marketBands.length > 0 && `Market band: ${marketBands.map(bandPercentLabel).join(", ")}`,
     bandMixOn && `Band mix: ${selectedBandMixLabel}`,
     edgeOnly && "Positive edge",
     freshOnly && "Fresh quotes ≤8 h",
@@ -503,6 +642,7 @@ export function AllMatches({
     recFilter && `Recommendation: ${recFilter}`,
     outcomeFilter && `Outcome: ${outcomeFilter}`,
     statusFilter !== "all" && `Status: ${statusFilter}`,
+    todayFilter && `Today: ${todayRowCount} matches`,
   ].filter((label): label is string => Boolean(label));
   const sortedRows = [...filteredRows].sort(([, a], [, b]) => {
     const left = a[0];
@@ -527,6 +667,9 @@ export function AllMatches({
         markets: [a.length, b.length],
         spread: [a[0].model_agreement ?? 999, b[0].model_agreement ?? 999],
         edge: [Math.max(...a.map((row) => row.edge ?? -999)), Math.max(...b.map((row) => row.edge ?? -999))],
+        odds: [Math.max(...a.map((row) => row.best_odds ?? -1)), Math.max(...b.map((row) => row.best_odds ?? -1))],
+        result: [resultSortValue(a), resultSortValue(b)],
+        status: [statusSortValue(matchDisplayState(left)), statusSortValue(matchDisplayState(right))],
       };
     const [first, second] = values[sort.key];
     const result = first < second ? -1 : first > second ? 1 : 0;
@@ -561,14 +704,32 @@ export function AllMatches({
         ? { key, direction: current.direction === "asc" ? "desc" : "asc" }
         : { key, direction: key === "kickoff" ? "asc" : "desc" },
     );
+  const headerSort = (key: MatchSortKey, label: string) => {
+    const active = sort.key === key;
+    return (
+      <button
+        type="button"
+        aria-pressed={active}
+        aria-label={`Sort by ${label}${active ? `, currently ${sort.direction === "asc" ? "ascending" : "descending"}` : ""}`}
+        onClick={() => changeSort(key)}
+        className={`inline-flex min-h-11 items-center justify-start gap-0 rounded text-left text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${active ? "text-slate-900" : "text-slate-600 hover:text-slate-900"} lg:px-2`}
+      >
+        {label}
+        <span aria-hidden="true" className={active ? "text-emerald-700" : "text-slate-400"}>{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
+      </button>
+    );
+  };
   const clearFilters = () => {
     onClearFocus?.();
     setStatusFilter("all");
+    setTodayFilter(false);
     setQuery("");
     setLeagueFilter("all");
     setMarketFilter("all");
     setChanceMin("");
     setImpliedMin("");
+    setModelBands([]);
+    setMarketBands([]);
     setBandMixSelection([]);
     setEdgeOnly(false);
     setFreshOnly(false);
@@ -584,6 +745,8 @@ export function AllMatches({
     setMarketFilter(filters.market ?? "all");
     setChanceMin(presetPairs.length > 0 ? "" : (filters.chance ?? ""));
     setImpliedMin(presetPairs.length > 0 ? "" : (filters.implied ?? ""));
+    setModelBands(parseBandSelection(filters.qwant_band));
+    setMarketBands(parseBandSelection(filters.market_band));
     setBandMixSelection(presetPairs);
     setEdgeOnly(filters.sig_edge === "1");
     setFreshOnly(filters.sig_fresh === "1");
@@ -604,6 +767,8 @@ export function AllMatches({
         market: marketFilter,
         chance: chanceMin,
         implied: impliedMin,
+        qwant_band: encodeBandSelection(modelBands),
+        market_band: encodeBandSelection(marketBands),
         band_mix: bandMixOn ? "1" : "",
         band_mix_pairs: bandMixOn ? encodeBandMixPairs(bandMixPairs) : "",
         status: statusFilter,
@@ -650,7 +815,7 @@ export function AllMatches({
     { finished: 0, live: 0, scheduled: 0, postponed: 0, cancelled: 0, abandoned: 0, awarded: 0 },
   );
   const filterButton = (
-    key: "all" | MatchDisplayState,
+    key: MatchFilterState,
     label: string,
     count: number,
   ) => (
@@ -669,8 +834,8 @@ export function AllMatches({
     <section className="selection-panel all-matches-panel system-picks-panel rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
       {rows.length === 0 ? (
         <p className="panel-empty px-4 py-10 text-center text-sm text-slate-600 sm:px-5">
-          {bandMixOn
-            ? "No band-mix selections are available for this date (Q gate off)."
+          {bandMixOn || bandFilterOn
+            ? "No matching selections are available for this date (Q gate off)."
             : "No Q ≥75 system picks are available for this date."}
         </p>
       ) : (
@@ -681,7 +846,7 @@ export function AllMatches({
               <button type="button" className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => onClearFocus?.()} aria-label="Clear the fixture focus">✕ Clear</button>
             </div>
           )}
-          <div className="picks-controls space-y-4 border-b border-slate-200 bg-slate-50/70 px-4 py-4 sm:px-5">
+          <div className="picks-controls space-y-5 border-b border-slate-200 bg-slate-50/70 px-4 py-4 sm:px-5">
             <div className="picks-controls-row picks-controls-search grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
               <label className="picks-field picks-search block">
                 <span className="mb-1.5 block text-sm font-semibold text-slate-600">Search</span>
@@ -699,7 +864,7 @@ export function AllMatches({
                   <span className="mb-1.5 block text-sm font-semibold text-slate-600">Sort by</span>
                   <select aria-label="Sort matches" value={sort.key} onChange={(event) => changeSort(event.target.value as MatchSortKey)} className={inputBase}>
                     <option value="kickoff">Kickoff</option><option value="match">Match</option><option value="league">Competition</option>
-                    <option value="q">Q-score</option><option value="fair">Market probability (no-vig)</option><option value="markets">Markets</option><option value="spread">Model agreement</option><option value="edge">Model edge</option>
+                    <option value="q">Q-score</option><option value="fair">Market probability (no-vig)</option><option value="markets">Markets</option><option value="spread">Model agreement</option><option value="edge">Model edge</option><option value="odds">Best odds</option><option value="result">Pick result</option><option value="status">Status</option>
                   </select>
                 </label>
                 <button
@@ -714,17 +879,31 @@ export function AllMatches({
             </div>
 
             <div className="picks-controls-row picks-controls-filter flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-              <div className="match-status-filters flex flex-wrap gap-1.5" aria-label="Filter matches by status">
-                {filterButton("all", "All", discoveredRows.length)}
-                {(statusCounts.finished > 0 || statusFilter === "finished") && filterButton("finished", "Finished", statusCounts.finished)}
-                {(statusCounts.live > 0 || statusFilter === "live") && filterButton("live", "In play", statusCounts.live)}
-                {(statusCounts.scheduled > 0 || statusFilter === "scheduled") && filterButton("scheduled", "Upcoming", statusCounts.scheduled)}
-                {(statusCounts.postponed > 0 || statusFilter === "postponed") && filterButton("postponed", "Postponed", statusCounts.postponed)}
-                {(statusCounts.cancelled > 0 || statusFilter === "cancelled") && filterButton("cancelled", "Cancelled", statusCounts.cancelled)}
-                {(statusCounts.abandoned > 0 || statusFilter === "abandoned") && filterButton("abandoned", "Abandoned · review", statusCounts.abandoned)}
-                {(statusCounts.awarded > 0 || statusFilter === "awarded") && filterButton("awarded", "Awarded · review", statusCounts.awarded)}
+              <div className="min-w-0 space-y-2">
+                <span className="block text-sm font-semibold text-slate-600">Match status</span>
+                <div className="match-status-filters flex flex-wrap gap-1.5" aria-label="Filter matches by status">
+                  {filterButton("all", "All", discoveredRows.length)}
+                  {(todayRowCount > 0 || todayFilter) && (
+                    <button
+                      type="button"
+                      className={`${chipBase} ${todayFilter ? chipActive : chipInactive} today`}
+                      onClick={() => setTodayFilter((value) => !value)}
+                      aria-pressed={todayFilter}
+                      disabled={todayRowCount === 0 && !todayFilter}
+                    >
+                      Today <b className="font-mono tabular-nums">{todayRowCount}</b>
+                    </button>
+                  )}
+                  {(statusCounts.finished > 0 || statusFilter === "finished") && filterButton("finished", "Finished", statusCounts.finished)}
+                  {(statusCounts.live > 0 || statusFilter === "live") && filterButton("live", "In play", statusCounts.live)}
+                  {(statusCounts.scheduled > 0 || statusFilter === "scheduled") && filterButton("scheduled", "Upcoming", statusCounts.scheduled)}
+                  {(statusCounts.postponed > 0 || statusFilter === "postponed") && filterButton("postponed", "Postponed", statusCounts.postponed)}
+                  {(statusCounts.cancelled > 0 || statusFilter === "cancelled") && filterButton("cancelled", "Cancelled", statusCounts.cancelled)}
+                  {(statusCounts.abandoned > 0 || statusFilter === "abandoned") && filterButton("abandoned", "Abandoned · review", statusCounts.abandoned)}
+                  {(statusCounts.awarded > 0 || statusFilter === "awarded") && filterButton("awarded", "Awarded · review", statusCounts.awarded)}
+                </div>
               </div>
-              <div className="picks-controls-actions flex flex-wrap items-center gap-2">
+              <div className="picks-controls-actions flex flex-wrap items-center gap-2 xl:pt-7">
                 <BandMixPicker
                   selectedPairs={bandMixPairs}
                   count={bandMixMatchCount}
@@ -782,53 +961,80 @@ export function AllMatches({
               </div>
             </div>
 
-            <div className="picks-search-blocks-row flex flex-col gap-2 lg:flex-row lg:items-center">
-              <span className="picks-row-label shrink-0 text-sm font-semibold text-slate-600 lg:w-28">Search blocks</span>
-              <div className="picks-search-blocks-content flex flex-wrap items-center gap-2">
-                <span className="picks-block-caption text-sm font-medium text-slate-600" aria-hidden="true">Market</span>
-                <FilterDropdown value={marketFilter} options={marketOptions} onChange={setMarketFilter} ariaLabel="Filter by market" />
-                <span className="picks-block-caption text-sm font-medium text-slate-600" aria-hidden="true">Model chance</span>
-                <FilterDropdown value={chanceMin} options={chanceOptions} onChange={(value) => { setChanceMin(value); if (value && bandMixOn) setBandMixSelection([]); }} ariaLabel="Minimum model chance for picks" />
-                <span className="picks-block-caption text-sm font-medium text-slate-600" aria-hidden="true">Bookmaker implied</span>
-                <FilterDropdown value={impliedMin} options={impliedOptions} onChange={(value) => { setImpliedMin(value); if (value && bandMixOn) setBandMixSelection([]); }} ariaLabel="Minimum bookmaker implied probability for picks" />
+            <div className="picks-search-blocks-row space-y-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <span className="block text-sm font-semibold text-slate-900">Filter by market and probability</span>
+                  <span className="block text-sm text-slate-600">Narrow the list using market, model confidence, and bookmaker-implied ranges.</span>
+                </div>
+              </div>
+              <div className="picks-search-blocks-content grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <label className="block">
+                  <span className="picks-block-caption mb-1.5 block text-sm font-medium text-slate-600">Market</span>
+                  <FilterDropdown value={marketFilter} options={marketOptions} onChange={setMarketFilter} ariaLabel="Filter by market" />
+                </label>
+                <label className="block">
+                  <span className="picks-block-caption mb-1.5 block text-sm font-medium text-slate-600">Model chance</span>
+                  <FilterDropdown value={chanceMin} options={chanceOptions} onChange={(value) => { setChanceMin(value); if (value && bandMixOn) setBandMixSelection([]); }} ariaLabel="Minimum model chance for picks" />
+                </label>
+                <label className="block">
+                  <span className="picks-block-caption mb-1.5 block text-sm font-medium text-slate-600">Bookmaker implied</span>
+                  <FilterDropdown value={impliedMin} options={impliedOptions} onChange={(value) => { setImpliedMin(value); if (value && bandMixOn) setBandMixSelection([]); }} ariaLabel="Minimum bookmaker implied probability for picks" />
+                </label>
+                <label className="block">
+                  <span className="picks-block-caption mb-1.5 block text-sm font-medium text-slate-600">QwantEj band</span>
+                  <BandMultiDropdown selected={modelBands} counts={modelBandCounts} onChange={setModelBands} ariaLabel="Filter by QwantEj band" />
+                </label>
+                <label className="block">
+                  <span className="picks-block-caption mb-1.5 block text-sm font-medium text-slate-600">Market band</span>
+                  <BandMultiDropdown selected={marketBands} counts={marketBandCounts} onChange={setMarketBands} ariaLabel="Filter by market band" />
+                </label>
               </div>
             </div>
 
-            <div className="picks-controls-row picks-signal-row flex flex-col gap-2 lg:flex-row lg:items-center">
-              <span className="picks-row-label shrink-0 text-sm font-semibold text-slate-600 lg:w-28">Signals</span>
-              <div className="match-status-filters flex flex-wrap items-center gap-1.5" aria-label="Signal filters">
-                <button type="button" className={`${chipBase} ${edgeOnly ? chipActive : chipInactive}`} aria-pressed={edgeOnly} onClick={() => setEdgeOnly((value) => !value)}>Positive edge</button>
-                <button type="button" className={`${chipBase} ${tightSpread ? chipActive : chipInactive}`} aria-pressed={tightSpread} onClick={() => setTightSpread((value) => !value)}>Model aligned ≤5 pp</button>
-                <button type="button" className={`${chipBase} ${freshOnly ? chipActive : chipInactive}`} aria-pressed={freshOnly} onClick={() => setFreshOnly((value) => !value)}>Fresh quotes ≤8 h</button>
-                <button type="button" className={`${chipBase} ${clvOnly ? chipActive : chipInactive}`} aria-pressed={clvOnly} onClick={() => setClvOnly((value) => !value)}>Beat the close</button>
-                <span className="picks-signal-divider px-1 text-slate-600" aria-hidden="true">|</span>
-                <button type="button" className={`policy ${chipBase} ${recFilter === "BET" ? "bg-sky-700 text-white" : chipInactive}`} aria-pressed={recFilter === "BET"} onClick={() => setRecFilter((value) => (value === "BET" ? "" : "BET"))}>
-                  Bet <b className="font-mono tabular-nums">{recCounts.BET ?? 0}</b>
-                </button>
-                <button type="button" className={`policy ${chipBase} ${recFilter === "WATCH" ? "bg-slate-900 text-white" : chipInactive}`} aria-pressed={recFilter === "WATCH"} onClick={() => setRecFilter((value) => (value === "WATCH" ? "" : "WATCH"))}>
-                  Watch <b className="font-mono tabular-nums">{recCounts.WATCH ?? 0}</b>
-                </button>
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div className="picks-controls-row picks-signal-row space-y-2 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+                <div>
+                  <span className="picks-row-label block text-sm font-semibold text-slate-900">Signals</span>
+                  <span className="block text-sm text-slate-600">Highlight picks with stronger supporting evidence.</span>
+                </div>
+                <div className="match-status-filters flex flex-wrap items-center gap-1.5" aria-label="Signal filters">
+                  <button type="button" className={`${chipBase} ${edgeOnly ? chipActive : chipInactive}`} aria-pressed={edgeOnly} onClick={() => setEdgeOnly((value) => !value)}>Positive edge</button>
+                  <button type="button" className={`${chipBase} ${tightSpread ? chipActive : chipInactive}`} aria-pressed={tightSpread} onClick={() => setTightSpread((value) => !value)}>Model aligned ≤5 pp</button>
+                  <button type="button" className={`${chipBase} ${freshOnly ? chipActive : chipInactive}`} aria-pressed={freshOnly} onClick={() => setFreshOnly((value) => !value)}>Fresh quotes ≤8 h</button>
+                  <button type="button" className={`${chipBase} ${clvOnly ? chipActive : chipInactive}`} aria-pressed={clvOnly} onClick={() => setClvOnly((value) => !value)}>Beat the close</button>
+                  <span className="picks-signal-divider px-1 text-slate-600" aria-hidden="true">|</span>
+                  <button type="button" className={`policy ${chipBase} ${recFilter === "BET" ? "bg-sky-700 text-white" : chipInactive}`} aria-pressed={recFilter === "BET"} onClick={() => setRecFilter((value) => (value === "BET" ? "" : "BET"))}>
+                    Bet <b className="font-mono tabular-nums">{recCounts.BET ?? 0}</b>
+                  </button>
+                  <button type="button" className={`policy ${chipBase} ${recFilter === "WATCH" ? "bg-slate-900 text-white" : chipInactive}`} aria-pressed={recFilter === "WATCH"} onClick={() => setRecFilter((value) => (value === "WATCH" ? "" : "WATCH"))}>
+                    Watch <b className="font-mono tabular-nums">{recCounts.WATCH ?? 0}</b>
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div className="picks-controls-row picks-outcome-row flex flex-col gap-2 lg:flex-row lg:items-center">
-              <span className="picks-row-label shrink-0 text-sm font-semibold text-slate-600 lg:w-28">Outcome</span>
-              <div className="match-status-filters flex flex-wrap gap-1.5" aria-label="Filter by settled outcome">
-                <button type="button" className={`${chipBase} ${outcomeFilter === "" ? chipActive : chipInactive}`} onClick={() => setOutcomeFilter("")}>
-                  Any outcome <b className="font-mono tabular-nums">{Object.values(outcomeCounts).reduce((sum, count) => sum + count, 0)}</b>
-                </button>
-                <button type="button" className={`${chipBase} ${outcomeFilter === "won" ? "bg-emerald-700 text-white" : chipInactive} finished`} disabled={!outcomeCounts.won} onClick={() => setOutcomeFilter("won")}>
-                  Won <b className="font-mono tabular-nums">{outcomeCounts.won ?? 0}</b>
-                </button>
-                <button type="button" className={`${chipBase} ${outcomeFilter === "lost" ? "bg-red-600 text-white" : chipInactive} live`} disabled={!outcomeCounts.lost} onClick={() => setOutcomeFilter("lost")}>
-                  Lost <b className="font-mono tabular-nums">{outcomeCounts.lost ?? 0}</b>
-                </button>
-                <button type="button" className={`${chipBase} ${outcomeFilter === "pending" ? "bg-slate-900 text-white" : chipInactive}`} disabled={!outcomeCounts.pending} onClick={() => setOutcomeFilter("pending")}>
-                  Pending <b className="font-mono tabular-nums">{outcomeCounts.pending ?? 0}</b>
-                </button>
-                <button type="button" className={`${chipBase} ${outcomeFilter === "void" ? "bg-amber-600 text-white" : chipInactive}`} disabled={!outcomeCounts.void} onClick={() => setOutcomeFilter("void")}>
-                  Void <b className="font-mono tabular-nums">{outcomeCounts.void ?? 0}</b>
-                </button>
+              <div className="picks-controls-row picks-outcome-row space-y-2 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+                <div>
+                  <span className="picks-row-label block text-sm font-semibold text-slate-900">Outcome</span>
+                  <span className="block text-sm text-slate-600">Show picks by their settled result.</span>
+                </div>
+                <div className="match-status-filters flex flex-wrap gap-1.5" aria-label="Filter by settled outcome">
+                  <button type="button" className={`${chipBase} ${outcomeFilter === "" ? chipActive : chipInactive}`} onClick={() => setOutcomeFilter("")}>
+                    Any outcome <b className="font-mono tabular-nums">{Object.values(outcomeCounts).reduce((sum, count) => sum + count, 0)}</b>
+                  </button>
+                  <button type="button" className={`${chipBase} ${outcomeFilter === "won" ? "bg-emerald-700 text-white" : chipInactive} finished`} disabled={!outcomeCounts.won} onClick={() => setOutcomeFilter("won")}>
+                    Won <b className="font-mono tabular-nums">{outcomeCounts.won ?? 0}</b>
+                  </button>
+                  <button type="button" className={`${chipBase} ${outcomeFilter === "lost" ? "bg-red-600 text-white" : chipInactive} live`} disabled={!outcomeCounts.lost} onClick={() => setOutcomeFilter("lost")}>
+                    Lost <b className="font-mono tabular-nums">{outcomeCounts.lost ?? 0}</b>
+                  </button>
+                  <button type="button" className={`${chipBase} ${outcomeFilter === "pending" ? "bg-slate-900 text-white" : chipInactive}`} disabled={!outcomeCounts.pending} onClick={() => setOutcomeFilter("pending")}>
+                    Pending <b className="font-mono tabular-nums">{outcomeCounts.pending ?? 0}</b>
+                  </button>
+                  <button type="button" className={`${chipBase} ${outcomeFilter === "void" ? "bg-amber-600 text-white" : chipInactive}`} disabled={!outcomeCounts.void} onClick={() => setOutcomeFilter("void")}>
+                    Void <b className="font-mono tabular-nums">{outcomeCounts.void ?? 0}</b>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -836,6 +1042,16 @@ export function AllMatches({
           {bandMixOn && (
             <p className="picks-band-mix-note border-b border-amber-200 bg-amber-50 px-4 py-3 text-base leading-relaxed text-amber-900 sm:px-5" role="status">
               <b className="font-semibold">Band mix on:</b> showing matches with <b className="font-semibold">any</b> of {selectedBandMixLabel} · exact model × market pairs only. <b className="font-semibold">The Q ≥75 gate is off</b> while band mix is on, so lower-Q predictions can match. Stays on as you change date — bookmark the link to reuse it daily.
+            </p>
+          )}
+
+          {bandFilterOn && (
+            <p className="picks-band-filter-note border-b border-sky-200 bg-sky-50 px-4 py-3 text-base leading-relaxed text-sky-900 sm:px-5" role="status">
+              <b className="font-semibold">Band filters on:</b>
+              {modelBands.length > 0 && <> QwantEj {modelBands.map(bandPercentLabel).join(", ")}</>}
+              {modelBands.length > 0 && marketBands.length > 0 ? " and" : ""}
+              {marketBands.length > 0 && <> market {marketBands.map(bandPercentLabel).join(", ")}</>}.
+              {" "}Picks must match <b className="font-semibold">both</b> axes. <b className="font-semibold">The Q ≥75 gate is off</b> so every band can be searched.
             </p>
           )}
 
@@ -870,7 +1086,9 @@ export function AllMatches({
             <p className="picks-overview-note text-base leading-relaxed text-slate-600">
               {bandMixOn
                 ? "Band mix searches the un-gated pool (Q ≥75 off). Publication still applies price, edge, freshness, quality, and diversification gates."
-                : "Q ≥75 selections only. Publication also applies price, edge, freshness, quality, and diversification gates."}
+                : bandFilterOn
+                  ? "Band filters search the un-gated pool (Q ≥75 off). Publication still applies price, edge, freshness, quality, and diversification gates."
+                  : "Q ≥75 selections only. Publication also applies price, edge, freshness, quality, and diversification gates."}
             </p>
             {filteredResults.length > 0 && (
               <details className="picks-results-terms rounded-lg border border-slate-200 bg-white">
@@ -913,11 +1131,17 @@ export function AllMatches({
             </div>
           </details>
 
-          <div className="picks-list-head hidden border-t border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-600 lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,0.8fr)_auto_auto] lg:gap-3 sm:px-5" aria-hidden="true">
-            <span>Match</span>
-            <span className="picks-list-stats grid grid-cols-5 gap-2"><span>Kickoff</span><span>Q-score</span><span>Markets</span><span>Odds</span><span>Spread</span></span>
-            <span>Pick result</span>
-            <span>Status</span>
+          <div className="picks-list-head hidden border-t border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-600 lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,0.8fr)_auto_auto] lg:gap-3 sm:px-5">
+            {headerSort("match", "Match")}
+            <span className="picks-list-stats grid grid-cols-5 gap-2">
+              {headerSort("kickoff", "Kickoff")}
+              {headerSort("q", "Q-score")}
+              {headerSort("markets", "Markets")}
+              {headerSort("odds", "Odds")}
+              {headerSort("spread", "Spread")}
+            </span>
+            {headerSort("result", "Pick result")}
+            {headerSort("status", "Status")}
             <span />
           </div>
 

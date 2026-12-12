@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MatchHistoryArchive } from './Tracker'
-import { latestTicketCohorts } from '../components/PaperLedger'
+import { latestTicketCohorts } from '../components/TicketHistory'
 import type { TicketHistoryItem } from '../lib/api'
 import { groupMatchHistory } from '../lib/trackerGrouping'
 

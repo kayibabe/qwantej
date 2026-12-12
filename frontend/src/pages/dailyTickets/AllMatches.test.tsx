@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SelectionSummary } from '../../lib/api'
 import { AllMatches, encodeBandMixPairs, matchesBandMix, parseBandMixPairs } from './AllMatches'
+import { encodeBandSelection, matchesProbabilityBand, parseBandSelection } from './bandMix'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -227,5 +228,91 @@ describe('band mix pair selection', () => {
     expect(matchesBandMix(top, [0, 4])).toBe(true)
     expect(matchesBandMix(top, [0])).toBe(false)
     expect(matchesBandMix(top, [])).toBe(false)
+  })
+})
+
+const bandRows: [number, SelectionSummary[]][] = [
+  [1, [selection({ prediction_id: 21, match_id: 1, home_team: 'LowModelHighMarket', model_probability: 0.49, source_implied_probability: 0.92 })]],
+  [2, [selection({ prediction_id: 22, match_id: 2, home_team: 'MidModelHighMarket', model_probability: 0.62, source_implied_probability: 0.92 })]],
+  [3, [selection({ prediction_id: 23, match_id: 3, home_team: 'MidModelMidMarket', model_probability: 0.62, source_implied_probability: 0.62 })]],
+]
+
+describe('QwantEj × market band filters', () => {
+  it('filters on both band axes from URL state', () => {
+    window.history.replaceState({}, '', '/?match_qwant_band=60-65&match_market_band=90-95')
+    const html = renderToStaticMarkup(<AllMatches rows={bandRows} onSelect={() => {}} />)
+
+    expect(html).toContain('MidModelHighMarket')
+    expect(html).not.toContain('MidModelMidMarket')
+    expect(html).not.toContain('LowModelHighMarket')
+    expect(html).toContain('Active filters (2)')
+    expect(html).toContain('QwantEj band: 60-65%')
+    expect(html).toContain('Market band: 90-95%')
+    expect(html).toContain('Picks must match')
+  })
+
+  it('filters a single axis and says the Q gate is off', () => {
+    window.history.replaceState({}, '', '/?match_qwant_band=60-65')
+    const html = renderToStaticMarkup(<AllMatches rows={bandRows} onSelect={() => {}} />)
+
+    expect(html).toContain('MidModelHighMarket')
+    expect(html).toContain('MidModelMidMarket')
+    expect(html).not.toContain('LowModelHighMarket')
+    expect(html).toContain('The Q ≥75 gate is off')
+  })
+
+  it('toggles both axes from the dropdowns and restores everything on clear', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const onBandFilterChange = vi.fn()
+    try {
+      await act(async () => { root.render(<AllMatches rows={bandRows} onSelect={() => {}} onBandFilterChange={onBandFilterChange} />) })
+      expect(onBandFilterChange).toHaveBeenLastCalledWith(false)
+
+      const modelToggle = container.querySelector<HTMLButtonElement>('button[aria-label="Filter by QwantEj band"]')!
+      await act(async () => { modelToggle.click() })
+      const midBox = [...container.querySelectorAll<HTMLInputElement>('.picks-band-combo-option')]
+        .find((box) => box.parentElement?.textContent?.includes('60-65%'))!
+      await act(async () => { midBox.click() })
+
+      expect(onBandFilterChange).toHaveBeenLastCalledWith(true)
+      expect(container.textContent).toContain('MidModelHighMarket')
+      expect(container.textContent).toContain('MidModelMidMarket')
+      expect(container.textContent).not.toContain('LowModelHighMarket')
+      expect(window.location.search).toContain('match_qwant_band=60-65')
+
+      await act(async () => { modelToggle.click() })
+      const marketToggle = container.querySelector<HTMLButtonElement>('button[aria-label="Filter by market band"]')!
+      await act(async () => { marketToggle.click() })
+      const highBox = [...container.querySelectorAll<HTMLInputElement>('.picks-band-combo-option')]
+        .find((box) => box.parentElement?.textContent?.includes('90-95%'))!
+      await act(async () => { highBox.click() })
+
+      expect(container.textContent).toContain('MidModelHighMarket')
+      expect(container.textContent).not.toContain('MidModelMidMarket')
+      expect(window.location.search).toContain('match_market_band=90-95')
+
+      await act(async () => { container.querySelector<HTMLButtonElement>('.match-clear-filters')!.click() })
+
+      expect(onBandFilterChange).toHaveBeenLastCalledWith(false)
+      expect(container.textContent).toContain('LowModelHighMarket')
+      expect(container.textContent).toContain('MidModelMidMarket')
+      expect(window.location.search).not.toContain('match_qwant_band')
+      expect(window.location.search).not.toContain('match_market_band')
+    } finally {
+      await act(async () => { root.unmount() })
+      container.remove()
+    }
+  })
+
+  it('parses, normalizes and matches band selections', () => {
+    expect(parseBandSelection(null)).toEqual([])
+    expect(parseBandSelection('50-55,<50,95-100,bogus,50-55')).toEqual(['<50', '50-55', '95-100'])
+    expect(encodeBandSelection(['95-100', '<50'])).toBe('<50,95-100')
+    expect(matchesProbabilityBand(0.62, [])).toBe(true)
+    expect(matchesProbabilityBand(0.62, ['60-65'])).toBe(true)
+    expect(matchesProbabilityBand(0.62, ['55-60'])).toBe(false)
+    expect(matchesProbabilityBand(null, ['50-55'])).toBe(false)
   })
 })

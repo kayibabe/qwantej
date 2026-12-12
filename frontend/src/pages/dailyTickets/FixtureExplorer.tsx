@@ -118,22 +118,22 @@ export function FixtureExplorer({ fixtures, pickCounts, onOpenPicks, countsStale
             : countsStale && <span className="block text-sm text-amber-800" role="status">Pick counts may be stale; refreshing.</span>}
         </div>
       </div>
-      <div className="match-toolbar fixture-toolbar space-y-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 sm:px-5">
-        <div className="match-explorer-controls flex flex-col gap-3 sm:flex-row">
-          <label className="match-search relative flex-1">
-            <span className="sr-only">Search teams or competition</span>
-            <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Team, league or country" className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-600 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700" />
+      <div className="match-toolbar fixture-toolbar space-y-4 border-b border-slate-200 bg-slate-50/70 px-4 py-4 sm:px-5">
+        <div className="match-explorer-controls grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <label className="match-search block">
+            <span className="mb-1.5 block text-sm font-semibold text-slate-600">Search</span>
+            <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Team or competition" className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-600 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700" />
           </label>
-          <label className="sm:w-64">
-            <span className="sr-only">Filter by competition</span>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold text-slate-600">Competition</span>
             <select value={league} onChange={event => setLeague(event.target.value)} className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700">
               <option value="all">All competitions</option>
               {leagues.map(item => <option key={item} value={item}>{item}</option>)}
             </select>
           </label>
         </div>
-        <div className="match-sort-controls fixture-sort-controls flex flex-wrap items-center gap-1.5" aria-label="Sort fixtures">
-          <span className="text-sm font-semibold text-slate-600">Sort</span>
+        <div className="match-sort-controls fixture-sort-controls flex flex-wrap items-center gap-2" aria-label="Sort fixtures">
+          <span className="text-sm font-semibold text-slate-600">Sort by</span>
           {(['kickoff', 'match', 'league'] as FixtureSort[]).map(key => (
             <button key={key} className={`${chipBase} ${sort.key === key ? chipActive : chipInactive}`} onClick={() => changeSort(key)} aria-pressed={sort.key === key}>
               {key === 'kickoff' ? 'Kickoff' : key === 'match' ? 'Match' : 'Competition'}
@@ -141,19 +141,22 @@ export function FixtureExplorer({ fixtures, pickCounts, onOpenPicks, countsStale
             </button>
           ))}
         </div>
-        <div className="match-status-filters flex flex-wrap items-center gap-1.5" aria-label="Filter fixtures by status">
-          {(['all', 'live', 'scheduled', 'finished', 'postponed', 'cancelled', 'abandoned', 'awarded'] as FixtureStatus[]).map(key => {
-            const count = statusCounts[key] ?? 0
-            if (key !== 'all' && count === 0 && status !== key) return null
-            const label = fixtureStatusLabel(key)
-            return <button key={key} className={`${chipBase} ${status === key ? chipActive : chipInactive}`} onClick={() => setStatus(key)} aria-pressed={status === key} disabled={key !== 'all' && count === 0 && status !== key}>{label} <b className="font-mono tabular-nums">{count}</b></button>
-          })}
-          <button className={`fixture-favorites-filter ${chipBase} ${favoriteOnly ? 'bg-amber-600 text-white hover:bg-amber-700' : chipInactive}`} onClick={() => setFavoriteOnly(current => !current)} aria-pressed={favoriteOnly} title="Favourites are saved in this browser">
-            <span aria-hidden="true">★</span> Favourites <b className="font-mono tabular-nums">{favorites.length}</b>
-          </button>
-          <button className={`match-clear-filters ml-auto inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline`} onClick={clearFilters} disabled={activeFilterCount === 0}>
-            Clear filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
-          </button>
+        <div className="space-y-2">
+          <span className="block text-sm font-semibold text-slate-600">Match status</span>
+          <div className="match-status-filters flex flex-wrap items-center gap-1.5" aria-label="Filter fixtures by status">
+            {(['all', 'live', 'scheduled', 'finished', 'postponed', 'cancelled', 'abandoned', 'awarded'] as FixtureStatus[]).map(key => {
+              const count = statusCounts[key] ?? 0
+              if (key !== 'all' && count === 0 && status !== key) return null
+              const label = fixtureStatusLabel(key)
+              return <button key={key} className={`${chipBase} ${status === key ? chipActive : chipInactive}`} onClick={() => setStatus(key)} aria-pressed={status === key} disabled={key !== 'all' && count === 0 && status !== key}>{label} <b className="font-mono tabular-nums">{count}</b></button>
+            })}
+            <button className={`fixture-favorites-filter ${chipBase} ${favoriteOnly ? 'bg-amber-600 text-white hover:bg-amber-700' : chipInactive}`} onClick={() => setFavoriteOnly(current => !current)} aria-pressed={favoriteOnly} title="Favourites are saved in this browser">
+              <span aria-hidden="true">★</span> Favourites <b className="font-mono tabular-nums">{favorites.length}</b>
+            </button>
+            <button className={`match-clear-filters ml-auto inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline`} onClick={clearFilters} disabled={activeFilterCount === 0}>
+              Clear filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
+            </button>
+          </div>
         </div>
         {activeFilterLabels.length > 0 && (
           <p className="fixture-active-filters text-base leading-relaxed text-slate-600">

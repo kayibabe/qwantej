@@ -10,7 +10,7 @@ interface Props {
   tierDesc: string
   color: string
   research?: boolean
-  /** Show internal research language. Product copy is the default. */
+  /** Show internal model-record language. Product copy is the default. */
   internal?: boolean
   onSelectLeg?: (leg: Leg, ticket: Ticket) => void
   flatStake?: number | null
@@ -62,7 +62,7 @@ export default function TicketCard({ ticket, tierName, tierDesc, color, research
           <div className="flex items-center gap-2">
             <div className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
             <span className="text-sm font-bold" style={{ color }}>{tierName}</span>
-            {research && <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-sm font-semibold text-violet-700">Research</span>}
+            {research && <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-sm font-semibold text-violet-700">Model record</span>}
           </div>
         </div>
         <div className="px-4 py-8 text-center space-y-2">
@@ -115,7 +115,7 @@ export default function TicketCard({ ticket, tierName, tierDesc, color, research
           <div className="flex flex-wrap items-center gap-2">
             <div className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
             <span className="text-sm font-bold" style={{ color }}>{tierName}</span>
-            {research && <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-sm font-semibold text-violet-700">Research</span>}
+            {research && <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-sm font-semibold text-violet-700">Model record</span>}
             {ticket.relaxed_tier && (
               <span
                 className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-sm font-semibold text-amber-700"

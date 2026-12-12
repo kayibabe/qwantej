@@ -9,6 +9,7 @@ import CommandPalette, { type CommandAction } from './components/CommandPalette'
 import { NAV_META, bottomNavItems, visibleNavItems, type ModulePage } from './shellNav'
 
 const DailyTicketsPage = lazy(() => import('./pages/DailyTickets'))
+const MyBetsPage = lazy(() => import('./pages/MyBets'))
 const TrackerPage = lazy(() => import('./pages/Tracker'))
 const AnalyticsPage = lazy(() => import('./pages/Analytics'))
 const AdminPage = lazy(() => import('./pages/Admin'))
@@ -25,12 +26,12 @@ function PageLoading() {
 }
 
 type Page = ModulePage | 'home' | 'match' | 'upgrade' | 'login' | 'reset-password' | 'verify-email'
-type Workspace = 'football' | 'research'
-type ResearchTab = 'picks' | 'odds-policy' | 'market-roi' | 'passed'
-const RESEARCH_TABS: ResearchTab[] = ['picks', 'odds-policy', 'market-roi', 'passed']
+type Workspace = 'football' | 'research' | 'betting'
+type ResearchTab = 'picks' | 'odds-policy' | 'market-roi' | 'band-mix' | 'passed'
+const RESEARCH_TABS: ResearchTab[] = ['picks', 'odds-policy', 'market-roi', 'band-mix', 'passed']
 type OverviewTab = 'fixtures' | 'picks' | 'tickets' | 'passed'
 const OVERVIEW_TABS: OverviewTab[] = ['fixtures', 'picks', 'tickets', 'passed']
-const MATCH_RETURN_ROUTES = new Set(['/tickets', '/matches', '/research', '/live', '/insights'])
+const MATCH_RETURN_ROUTES = new Set(['/tickets', '/matches', '/research', '/bets', '/tracker', '/live', '/insights'])
 
 class RouteErrorBoundary extends Component<{ children: ReactNode; onRetry: () => void }, { failed: boolean }> {
   state = { failed: false }
@@ -77,9 +78,10 @@ function pageTitle(page: Page): string {
     case 'tickets': return 'Today'
     case 'live': return 'Live'
     case 'insights': return 'Stats & trends'
-    case 'research': return 'Research'
-    case 'tracker': return 'Track'
-    case 'analytics': return 'Validate'
+    case 'research': return 'Strategy lab'
+    case 'bets': return 'My bets'
+    case 'tracker': return 'Results'
+    case 'analytics': return 'Performance'
     case 'admin': return 'Admin'
     case 'match': return 'Match intelligence'
     case 'upgrade': return 'Plans'
@@ -460,7 +462,7 @@ export default function App() {
         </nav>
 
         <div className="border-t border-slate-200 px-4 py-4 space-y-3">
-          <span className="inline-flex items-center gap-2 text-sm leading-5 font-semibold text-slate-600"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />{isInternal ? 'Paper-trading workspace' : 'Dated publishing record'}</span>
+          <span className="inline-flex items-center gap-2 text-sm leading-5 font-semibold text-slate-600"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />{workspace === 'betting' ? 'Betting workspace' : isInternal ? 'Strategy workspace' : 'Published record'}</span>
           <p className="text-sm leading-relaxed text-slate-600">{isInternal || user?.plan === 'pro' ? 'Evidence stays with every published pick.' : 'Pro adds prices and leg evidence.'}</p>
           <button type="button" className="flex min-h-11 w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium leading-5 text-slate-600 transition-colors hover:bg-white hover:text-slate-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => setPaletteOpen(true)}>
             <span>Search or jump</span><kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-sm text-slate-600">⌘K</kbd>
@@ -478,7 +480,7 @@ export default function App() {
           </a>
 
           <div className="min-w-0 flex-1">
-            <div className="hidden text-sm leading-5 font-semibold text-slate-600 sm:block">{workspace === 'research' ? 'Research workspace' : 'Football workspace'}</div>
+            <div className="hidden text-sm leading-5 font-semibold text-slate-600 sm:block">{workspace === 'betting' ? 'Betting workspace' : workspace === 'research' ? 'Strategy workspace' : 'Football workspace'}</div>
             <div className="text-base leading-6 font-bold tracking-tight text-slate-900">{pageTitle(page)}</div>
           </div>
 
@@ -550,6 +552,7 @@ export default function App() {
               </div>
             </section>)}
         {isInternal && page === 'research' && <DailyTicketsPage key={`${date}-${page}`} date={date} initialTab={researchTab} mode="research" onTabChange={tab => navigateResearch(tab as ResearchTab)} onOpenMatch={navigateToMatch} />}
+        {isInternal && page === 'bets' && <MyBetsPage />}
         {page === 'match' && matchId != null && (user?.plan === 'pro' || isInternal) && <MatchIntelligencePage matchId={matchId} selectedPredictionId={predictionId} onBack={returnFromMatch} returnLabel={matchReturnLabel(matchReturnTo)} />}
         {page === 'match' && matchId != null && user?.plan !== 'pro' && !isInternal && (
           <section className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 text-center space-y-3" aria-labelledby="match-pro-gate-title">
@@ -606,17 +609,18 @@ function routePage(pathname: string): Page {
   if (/^\/match\/\d+$/.test(path)) return 'match'
   // The former /matches page is now the "System picks" tab of Today.
   if (path === '/matches') return 'tickets'
-  if (path === '/tickets' || path === '/live' || path === '/insights' || path === '/research') return path.slice(1) as ModulePage
+  if (path === '/tickets' || path === '/live' || path === '/insights' || path === '/research' || path === '/bets') return path.slice(1) as ModulePage
   if (path === '/tracker' || path === '/analytics' || path === '/admin') return path.slice(1) as ModulePage
   return 'tickets'
 }
 
 function isInternalPage(page: Page): boolean {
-  return page === 'research' || page === 'analytics' || page === 'admin' || page === 'match'
+  return page === 'research' || page === 'bets' || page === 'analytics' || page === 'admin' || page === 'match'
 }
 
 function workspaceForPage(page: Page): Workspace | null {
-  // Tracker is readable by everyone but keeps the research workspace styling.
+  // Results is readable by everyone but keeps the strategy workspace styling.
+  if (page === 'bets') return 'betting'
   if (isInternalPage(page) || page === 'tracker') return 'research'
   if (page === 'tickets' || page === 'live' || page === 'insights') return 'football'
   return null
@@ -658,7 +662,8 @@ function matchReturnPath(search: string): string {
 function matchReturnLabel(path: string): string {
   const pathname = path ? new URL(path, window.location.origin).pathname : '/tickets'
   if (pathname === '/matches') return 'Today'
-  if (pathname === '/research') return 'Research'
-  if (pathname === '/tracker') return 'Tracker'
+  if (pathname === '/research') return 'Strategy lab'
+  if (pathname === '/bets') return 'My bets'
+  if (pathname === '/tracker') return 'Results'
   return 'Today'
 }

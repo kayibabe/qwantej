@@ -1,8 +1,9 @@
-export function TicketGridSkeleton() {
+export function TicketGridSkeleton({ ticketCount = 1 }: { ticketCount?: number }) {
+  const tierCount = Math.max(1, Math.min(2, ticketCount))
   return (
     <div
       className="space-y-4"
-      aria-label="Loading daily recommendations and research panels"
+      aria-label="Loading daily recommendations and accumulator tickets"
       aria-busy="true"
       role="status"
       aria-live="polite"
@@ -18,11 +19,15 @@ export function TicketGridSkeleton() {
           </div>
         </div>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {[0, 1, 2, 3].map((index) => (
+      <div
+        className={`grid grid-cols-1 gap-4 ${tierCount > 1 ? "md:grid-cols-2" : "mx-auto w-full max-w-2xl"}`}
+        aria-label={`Loading ${tierCount} published ticket tier${tierCount === 1 ? "" : "s"}`}
+      >
+        {Array.from({ length: tierCount }, (_, index) => (
           <div
             className="rounded-xl border border-slate-200 bg-white overflow-hidden animate-pulse motion-reduce:animate-none"
             key={`panel-${index}`}
+            aria-hidden="true"
           >
             <div className="border-b border-slate-200 px-4 py-3 space-y-3">
               <span className="block h-5 w-40 max-w-full rounded bg-slate-200" />
@@ -43,7 +48,7 @@ export function TicketGridSkeleton() {
           </div>
         ))}
       </div>
-      <span className="sr-only">Loading daily recommendations and research panels…</span>
+      <span className="sr-only">Loading daily recommendations and analysis panels…</span>
     </div>
   );
 }

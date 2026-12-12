@@ -3,7 +3,7 @@ from app.models.team import Team
 from app.models.match import Match, MatchStatus, TeamStats
 from app.models.odds import Odds, OddsSnapshot
 from app.models.prediction import Prediction, QGrade
-from app.models.bet import Bet, BetStatus
+from app.models.bet import Bet, BetStatus, BankrollEvent
 from app.models.custom_accumulator import CustomAccumulator, CustomAccumulatorLeg, CustomAccumulatorStatus
 from app.models.automation_alert import AutomationAlert
 from app.models.auth import AuthEvent, AuthToken, BillingOrder, BillingPayment, BillingSubscription, User, UserMatchFavorite, UserMatchFilterPreset, UserSession
@@ -48,7 +48,7 @@ __all__ = [
     "Match", "MatchStatus", "TeamStats",
     "Odds",
     "Prediction", "QGrade",
-    "Bet", "BetStatus",
+    "Bet", "BetStatus", "BankrollEvent",
     "CustomAccumulator", "CustomAccumulatorLeg", "CustomAccumulatorStatus",
     "AutomationAlert",
     "User", "UserSession", "AuthToken", "UserMatchFavorite", "UserMatchFilterPreset", "AuthEvent",

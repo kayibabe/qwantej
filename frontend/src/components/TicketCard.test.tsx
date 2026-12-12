@@ -272,7 +272,7 @@ describe('audited ticket surfaces', () => {
     expect(html).not.toContain('offline challenger')
   })
 
-  it('keeps internal research language for admin views only', () => {
+  it('keeps internal model-record language for admin views only', () => {
     const reviewedTicket: Ticket = {
       ...ticket,
       status: 'settled',

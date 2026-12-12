@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from app.models import MatchStatus, SelectionResult
-from app.models.bet import BetStatus
 from app.services.settlement import SettlementService, evaluate_selection
 
 
@@ -120,72 +119,20 @@ class _Rows:
 
 
 @pytest.mark.asyncio
-async def test_confirmed_individual_bet_settles_from_finished_match():
-    bet = SimpleNamespace(
-        id=7,
-        match_id=11,
-        source_selection_id=19,
-        market="home_win",
-        status=BetStatus.PENDING,
-        actual_return=None,
-        potential_return=24.0,
-        stake=10.0,
-    )
-    match = SimpleNamespace(
-        id=11,
-        status=SimpleNamespace(value="finished"),
-        home_goals=2,
-        away_goals=1,
-    )
-    # MatchStatus is an enum in production; use the exact enum after building
-    # the lightweight row so the service's safety guard is exercised.
-    from app.models import MatchStatus
-
-    match.status = MatchStatus.FINISHED
+async def test_match_result_settlement_never_mutates_real_money_bets():
     db = SimpleNamespace(
-        execute=AsyncMock(side_effect=[_Rows([bet]), _Rows([match])]),
+        execute=AsyncMock(return_value=_Rows([])),
         add=Mock(),
+        flush=AsyncMock(),
     )
-    changed = await SettlementService(db)._settle_confirmed_individual_bets(
-        {11}, "test", datetime_now_utc()
-    )
-    assert changed == 1
-    assert bet.status == BetStatus.WON
-    assert bet.actual_return == 24.0
-    assert db.add.call_count == 1
+    settlement = SettlementService(db)
+    settlement._settle_custom_accumulators = AsyncMock(return_value=0)
 
+    report = await settlement.settle_for_matches({11}, "test")
 
-@pytest.mark.parametrize("status", [MatchStatus.ABANDONED, MatchStatus.AWARDED])
-@pytest.mark.asyncio
-async def test_abandoned_and_awarded_match_bets_remain_unsettled(status):
-    bet = SimpleNamespace(
-        id=8,
-        match_id=12,
-        source_selection_id=20,
-        market="home_win",
-        status=BetStatus.PENDING,
-        actual_return=None,
-        potential_return=18.0,
-        stake=10.0,
-    )
-    match = SimpleNamespace(
-        id=12,
-        status=status,
-        home_goals=1,
-        away_goals=0,
-    )
-    db = SimpleNamespace(
-        execute=AsyncMock(side_effect=[_Rows([bet]), _Rows([match])]),
-        add=Mock(),
-    )
-
-    changed = await SettlementService(db)._settle_confirmed_individual_bets(
-        {12}, "test", datetime_now_utc()
-    )
-
-    assert changed == 0
-    assert bet.status == BetStatus.PENDING
-    db.add.assert_not_called()
+    assert report["individual_bets_settled"] == 0
+    executed_sql = [str(call.args[0]).lower() for call in db.execute.call_args_list]
+    assert all("bets" not in statement for statement in executed_sql)
 
 
 class _UniqueRows(_Rows):

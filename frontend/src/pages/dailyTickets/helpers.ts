@@ -146,7 +146,7 @@ const REJECTION_REASON_LABELS: Record<string, string> = {
   POST_KICKOFF_ODDS: "The odds were recorded after the match started",
   QUOTE_AFTER_DECISION_TIME: "The odds were recorded after the prediction was made",
   MARKET_POLICY_SHADOW_EXCLUDED: "A market-policy review excluded this selection",
-  MARKET_RESTRICTED_FOR_RESEARCH: "This market is restricted from research tickets",
+  MARKET_RESTRICTED_FOR_RESEARCH: "This market is excluded from published tickets",
   INCONSISTENT_GOAL_PROJECTIONS: "The home and away goal projections do not add up to the match total",
   INDEPENDENT_DEFAULT: "No specific relationship between these selections was identified",
   SAME_MATCH: "Another selection already uses this match",

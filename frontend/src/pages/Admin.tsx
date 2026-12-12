@@ -399,7 +399,7 @@ export default function AdminPage() {
                 {syncingHistory ? 'Queuing…' : '↻ Sync Historical Results'}
               </button>
             </div>
-            <p className={hintClass}>Historical sync refreshes finished scores and settles matching paper tickets in the selected range.</p>
+            <p className={hintClass}>Historical sync refreshes finished scores and settles published model tickets in the selected range.</p>
           </fieldset>
           <details className={disclosureClass}>
             <summary className={summaryClass}>Recent runs ({pipelineRuns.length})</summary>

@@ -126,8 +126,8 @@ describe('daily ledger picks panel', () => {
   it('labels the ungated table columns for screen readers', () => {
     const html = renderToStaticMarkup(<UngatedDailyPicks daily={emptyGatedDay()} />)
 
-    expect(html).toContain('<th scope="col">Kickoff</th>')
-    expect(html).toContain('<th scope="col">All-time gate</th>')
+    expect(html).toContain('Sort by Kickoff')
+    expect(html).toContain('Sort by All-time gate')
     expect(html).toContain('102 picks')
   })
 })

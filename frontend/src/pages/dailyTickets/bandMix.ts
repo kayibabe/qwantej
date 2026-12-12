@@ -5,7 +5,7 @@ import type { SelectionSummary } from "../../lib/api";
  * from the saved filter. Each pair can be selected independently; selected
  * pairs combine with OR (any pair qualifies a match). Bands match the backend's
  * 5pp buckets in app/services/performance.py, so this view agrees with
- * Validate's combined matrix. QwantEj band here means the model's predicted
+ * Performance's combined matrix. QwantEj band here means the model's predicted
  * probability, not the Q-score quality gate.
  */
 export const BAND_MIX_PAIRS: [string, string][] = [
@@ -53,6 +53,51 @@ export function probabilityBand(value: number | null | undefined): string | null
   if (percent < 50) return "<50";
   const lower = Math.min(95, Math.floor(percent / 5) * 5);
   return `${lower}-${lower + 5}`;
+}
+
+/** Every probability band, low to high, shared by the QwantEj and market axes. */
+export const PROBABILITY_BANDS = [
+  "<50",
+  "50-55",
+  "55-60",
+  "60-65",
+  "65-70",
+  "70-75",
+  "75-80",
+  "80-85",
+  "85-90",
+  "90-95",
+  "95-100",
+] as const;
+
+export type ProbabilityBand = (typeof PROBABILITY_BANDS)[number];
+
+export function bandPercentLabel(band: string) {
+  return band === "<50" ? "<50%" : `${band}%`;
+}
+
+/** Keeps only known bands, in canonical low-to-high order. */
+export function normalizeBandSelection(bands: readonly string[]): string[] {
+  return PROBABILITY_BANDS.filter((band) => bands.includes(band));
+}
+
+export function encodeBandSelection(bands: readonly string[]): string {
+  return normalizeBandSelection(bands).join(",");
+}
+
+export function parseBandSelection(value: string | null | undefined): string[] {
+  if (!value) return [];
+  return normalizeBandSelection(value.split(",").map((token) => token.trim()));
+}
+
+/**
+ * A pick qualifies when its band is one of the selected bands. An empty
+ * selection means "any band", so the filter stays off until the user opts in.
+ */
+export function matchesProbabilityBand(value: number | null | undefined, bands: readonly string[]): boolean {
+  if (bands.length === 0) return true;
+  const band = probabilityBand(value);
+  return band != null && bands.includes(band);
 }
 
 /** A row qualifies when it fits ANY selected pair (default: all five). */

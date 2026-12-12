@@ -141,6 +141,18 @@ async def lifespan(app: FastAPI):
             coalesce=True,
             max_instances=1,
         )
+    if settings.band_mix_scan_enabled:
+        scheduler.add_job(
+            _trigger_band_mix_scan,
+            CronTrigger(
+                hour=settings.band_mix_scan_cron_hour,
+                minute=settings.band_mix_scan_cron_minute,
+            ),
+            id="daily_band_mix_scan",
+            replace_existing=True,
+            coalesce=True,
+            max_instances=1,
+        )
     if settings.db_backup_enabled:
         scheduler.add_job(
             _trigger_db_backup,
@@ -432,6 +444,17 @@ async def _trigger_parameter_sweep():
 
         capture_parameter_sweep.delay()
         logger.info("Daily parameter-policy sweep queued")
+
+
+async def _trigger_band_mix_scan():
+    """Queue the frozen daily band-mix research scan and picks list."""
+    async with _scheduler_leadership("band_mix_scan") as leader:
+        if not leader:
+            return
+        from app.tasks.pipeline import capture_band_mix_scan
+
+        capture_band_mix_scan.delay()
+        logger.info("Daily band-mix scan queued")
 
 
 async def _trigger_db_backup():

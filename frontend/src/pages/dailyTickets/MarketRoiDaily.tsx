@@ -106,7 +106,7 @@ const ageAtRefresh = (minutes: number) => minutes < 60
     : `${(minutes / (24 * 60)).toFixed(1)} days old`;
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700";
 
-type CandidateSortKey = "kickoff" | "match" | "market" | "odds" | "q_score" | "hit_rate" | "roi" | "sample_size";
+type CandidateSortKey = "kickoff" | "match" | "market" | "odds" | "q_score" | "hit_rate" | "roi" | "sample_size" | "result";
 
 function pnlClass(value: number | null | undefined) {
   if (value == null) return "text-slate-600";
@@ -153,6 +153,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
     hit_rate: (row: MarketCandidate) => row.market_hit_rate,
     roi: (row: MarketCandidate) => row.market_roi,
     sample_size: (row: MarketCandidate) => row.market_sample_size,
+    result: (row: MarketCandidate) => row.result ?? row.match_status,
   } satisfies Record<CandidateSortKey, (row: MarketCandidate) => string | number>;
   const { sorted: sortedCandidates, header, sort, toggle } = useSortableRows(
     filteredCandidates,
@@ -163,16 +164,42 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
   const settled = displayed?.settled_daily_pick_market_performance;
   const earlierLabel = settled?.earlier_through ? `Through ${settled.earlier_through}` : "Earlier window";
   const laterLabel = settled?.later_from ? `From ${settled.later_from}` : "Later window";
+  const settledTable = useSortableRows(settled?.markets ?? [], {
+    market: (row) => title(row.market),
+    selections: (row) => row.selections,
+    wins: (row) => row.wins,
+    losses: (row) => row.losses,
+    hit: (row) => row.hit_rate,
+    pnl: (row) => row.flat_stake_pnl,
+    roi: (row) => row.roi,
+    earlier: (row) => row.earlier_roi,
+    later: (row) => row.later_roi,
+  }, { key: "roi", direction: "desc" });
+  const historicalRanked = (displayed?.historical_markets ?? [])
+    .map((row) => ({ row, sortValue: row.roi }))
+    .sort((left, right) => right.sortValue - left.sortValue)
+    .map(({ row }, index) => ({ ...row, rank: index + 1 }));
+  const historicalTable = useSortableRows(historicalRanked, {
+    rank: (row) => row.rank,
+    market: (row) => title(row.market),
+    roi: (row) => row.roi,
+    wins: (row) => row.wins,
+    hit: (row) => row.hit_rate,
+    pnl: (row) => row.flat_stake_pnl,
+    picks: (row) => row.sample_size,
+    evidence: (row) => row.evidence_label,
+    status: (row) => row.qualifies ? 1 : 0,
+  }, { key: "roi", direction: "desc" });
 
   return (
     <section className="space-y-5 min-w-0">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-4">
           <div className="space-y-2">
-            <span className="text-sm font-semibold text-slate-600">Daily market scan · research only</span>
+            <span className="text-sm font-semibold text-slate-600">Daily market scan · model record</span>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Hit rate and ROI by market</h2>
             <p className="text-base leading-relaxed text-slate-600 max-w-3xl">
-              Compare historical market results, then inspect the selected date’s qualifying research candidates. Small samples remain exploratory; the <a href="#market-roi-method" className={`font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 ${focusRing}`}>method and caveats</a> apply to every panel.
+              Compare historical market results, then inspect the selected date’s qualifying candidates. Small samples remain exploratory; the <a href="#market-roi-method" className={`font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 ${focusRing}`}>method and caveats</a> apply to every panel.
             </p>
           </div>
           {settled && displayed && (
@@ -203,23 +230,19 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
                     <table className="w-full min-w-[1040px] border-collapse text-left text-sm">
                       <thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-700">
                         <tr>
-                          <th scope="col" className="px-4 py-3 font-semibold">Market</th>
-                          <th scope="col" className="px-4 py-3 font-semibold">Selections</th>
-                          <th scope="col" className="px-4 py-3 font-semibold">Won</th>
-                          <th scope="col" className="px-4 py-3 font-semibold">Lost</th>
-                          <th scope="col" className="px-4 py-3 font-semibold">Hit rate</th>
-                          <th scope="col" className="px-4 py-3 font-semibold">Net units</th>
-                          <th scope="col" className="px-4 py-3 font-semibold">ROI</th>
-                          <th scope="col" className="px-4 py-3 font-semibold">
-                            Earlier ROI<small className="block font-normal text-slate-600">{earlierLabel}</small>
-                          </th>
-                          <th scope="col" className="px-4 py-3 font-semibold">
-                            Later ROI<small className="block font-normal text-slate-600">{laterLabel}</small>
-                          </th>
+                          {settledTable.header("market", "Market", "px-4 py-3 font-semibold")}
+                          {settledTable.header("selections", "Selections", "px-4 py-3 font-semibold")}
+                          {settledTable.header("wins", "Won", "px-4 py-3 font-semibold")}
+                          {settledTable.header("losses", "Lost", "px-4 py-3 font-semibold")}
+                          {settledTable.header("hit", "Hit rate", "px-4 py-3 font-semibold")}
+                          {settledTable.header("pnl", "Net units", "px-4 py-3 font-semibold")}
+                          {settledTable.header("roi", "ROI", "px-4 py-3 font-semibold")}
+                          {settledTable.header("earlier", <>Earlier ROI<small className="block font-normal text-slate-600">{earlierLabel}</small></>, "px-4 py-3 font-semibold")}
+                          {settledTable.header("later", <>Later ROI<small className="block font-normal text-slate-600">{laterLabel}</small></>, "px-4 py-3 font-semibold")}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {settled.markets.map((row) => (
+                        {settledTable.sorted.map((row) => (
                           <tr key={row.market} className="hover:bg-slate-50/70">
                             <td className="px-4 py-2.5"><span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-sm font-semibold text-slate-700">{title(row.market)}</span></td>
                             <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">{row.selections}</td>
@@ -269,7 +292,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
             <Kpi label={`History through ${displayed.historical_through}`} value={`${displayed.historical_unique_selections} selections`} />
             <Kpi label="Historical fixtures" value={String(displayed.historical_fixture_summary.unique_fixtures)} />
             <Kpi label="Markets meeting configured formula" value={String(displayed.qualifying_markets.length)} />
-            <Kpi label={`${displayed.target_date} research set`} value={`${fixtures.length} matches · ${fixtures.reduce((count, rows) => count + rows.length, 0)} picks`} />
+            <Kpi label={`${displayed.target_date} qualifying set`} value={`${fixtures.length} matches · ${fixtures.reduce((count, rows) => count + rows.length, 0)} picks`} />
           </div>
 
           <details id="market-roi-method" className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -277,7 +300,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
             <div className="space-y-3 border-t border-slate-200 px-4 py-4 text-base leading-relaxed text-slate-700">
               <p>Historical performance uses the latest valid pre-kickoff prediction per fixture, market and selection. A market meets the configured formula when hit rate is above {pct(displayed.hit_rate_threshold)} and flat-stake ROI is above {pct(displayed.roi_threshold)}. This formula does not set a minimum sample size; check the evidence label and pick count before interpreting a result.</p>
               <p>Daily picks require Q ≥ {displayed.min_q_score}, odds ≥ {displayed.min_decimal_odds.toFixed(2)} and &lt; {displayed.max_decimal_odds_exclusive.toFixed(2)}, and a bookmaker quote captured before kickoff and within {displayed.max_quote_age_hours} hours of the prediction decision. Quote age at refresh describes how old that saved quote is now.</p>
-              <p>One unit per settled selection at its captured odds; void picks and dates still awaiting settlement are excluded. The experimental shortlist applies the same historical rule with no minimum settled sample size. All figures are reconstructed paper results, not recorded bookmaker bets or a profitability guarantee.</p>
+              <p>One unit per settled selection at its captured odds; void picks and dates still awaiting settlement are excluded. The experimental shortlist applies the same historical rule with no minimum settled sample size. All figures are reconstructed model results, not recorded bets or a profitability guarantee.</p>
               <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Historical results grouped by unique fixture">
                 <b className="text-slate-800">Historical fixture outcomes</b>
                 <span>{displayed.historical_fixture_summary.all_won} all selections won</span>
@@ -296,21 +319,21 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
                 <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
                   <thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-700">
                     <tr>
-                      <th scope="col" className="px-4 py-3 font-semibold">Rank</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Market</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">ROI</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">W–L</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Hit rate</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Flat P&amp;L</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Picks</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Evidence</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Status</th>
+                      {historicalTable.header("rank", "Rank", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("market", "Market", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("roi", "ROI", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("wins", "W–L", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("hit", "Hit rate", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("pnl", "Flat P&L", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("picks", "Picks", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("evidence", "Evidence", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("status", "Status", "px-4 py-3 font-semibold")}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {displayed.historical_markets.map((row, index) => (
+                    {historicalTable.sorted.map((row) => (
                       <tr key={row.market} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">{index + 1}</td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">{row.rank}</td>
                         <td className="px-4 py-2.5"><span className={`inline-flex rounded-md border px-2.5 py-1 text-sm font-semibold ${row.qualifies ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-slate-50 text-slate-700"}`}>{title(row.market)}</span></td>
                         <td className={`px-4 py-2.5 font-mono font-semibold tabular-nums ${pnlClass(row.roi)}`}>{pct(row.roi)}</td>
                         <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">{row.wins}–{row.losses}</td>
@@ -333,7 +356,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
 
           <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
             <div className="border-b border-slate-200 px-4 py-3 space-y-3">
-              <h3 className="text-base font-bold text-slate-800">Research candidates · {displayed.target_date}</h3>
+              <h3 className="text-base font-bold text-slate-800">Candidates · {displayed.target_date}</h3>
               <p className="text-sm leading-relaxed text-slate-700" role="note">
                 Experimental shortlist. See the <a href="#market-roi-method" className={`font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 ${focusRing}`}>method and caveats</a>.
               </p>
@@ -357,7 +380,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
             ) : filteredFixtures.length === 0 ? (
               <p className="px-4 py-4 text-base text-slate-600">No selections match these filters. Choose All or lower the Quality Score threshold.</p>
             ) : (
-              <div className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" role="region" aria-label="Research candidate columns" tabIndex={0}>
+              <div className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" role="region" aria-label="Candidate columns" tabIndex={0}>
                 <table className="w-full min-w-[1100px] border-collapse text-left text-sm">
                   <thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-700">
                     <tr>
@@ -376,7 +399,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
                           </div>
                         </details>
                       </th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Result</th>
+                      {header("result", "Result", "px-4 py-3 font-semibold")}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">

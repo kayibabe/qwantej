@@ -3,9 +3,6 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
 import { AuthProvider } from './auth'
-import { installTableSorters } from './table-sorters'
-
-installTableSorters()
 
 interface ErrorBoundaryState { hasError: boolean }
 
@@ -29,7 +26,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 text-center space-y-3 shadow-sm">
             <span className="text-sm font-bold text-slate-600">Workspace recovery</span>
             <h1 id="app-fatal-error-title" className="text-2xl font-bold tracking-tight text-slate-900">The workspace needs to reload</h1>
-            <p className="text-base leading-relaxed text-slate-700">A display component failed before the workspace could be shown. Your saved research data was not changed.</p>
+            <p className="text-base leading-relaxed text-slate-700">A display component failed before the workspace could be shown. Your saved data was not changed.</p>
             <button className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 cursor-pointer" type="button" onClick={() => window.location.reload()}>Reload workspace</button>
           </div>
         </main>

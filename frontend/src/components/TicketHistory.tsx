@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchTicket, fetchTicketHistory, formatDate, formatKickoff, formatMarket, formatResult, formatSelection, formatTicketType, type Ticket, type TicketHistoryItem } from '../lib/api'
 import GradeBadge from './GradeBadge'
-import { fmtPnl } from '../utils/currency'
+import { fmtUnitPnl } from '../utils/currency'
 import { localDateString } from '../pages/dailyTickets/helpers'
 
 interface TrackerMeta {
@@ -22,7 +22,12 @@ export function latestTicketCohorts(rows: TicketHistoryItem[]) {
   return [...latest.values()].sort((a, b) => b.target_date.localeCompare(a.target_date) || a.ticket_type.localeCompare(b.ticket_type))
 }
 
-export default function PaperLedger({ isInternal, onOpenValidation }: { isInternal: boolean; onOpenValidation?: () => void }) {
+/**
+ * Published ticket history — the immutable, versioned record of every ticket
+ * the pipeline generated and settled. Figures are flat 1-unit model results;
+ * real-money bets are recorded separately in the bet journal.
+ */
+export default function TicketHistory({ isInternal, onOpenValidation }: { isInternal: boolean; onOpenValidation?: () => void }) {
   const [allVersions, setAllVersions] = useState<TicketHistoryItem[]>([])
   const [trackerMeta, setTrackerMeta] = useState<TrackerMeta | null>(null)
   const [observationTiers, setObservationTiers] = useState<Set<string>>(new Set())
@@ -52,7 +57,7 @@ export default function PaperLedger({ isInternal, onOpenValidation }: { isIntern
       setTrackerMeta(meta)
       setObservationTiers(new Set(meta?.observation_only?.ticket_types ?? []))
     })
-      .catch((reason: Error) => setError(reason.message || 'Paper portfolio unavailable'))
+      .catch((reason: Error) => setError(reason.message || 'Ticket record unavailable'))
       .finally(() => setLoading(false))
   }, [])
 
@@ -124,8 +129,8 @@ export default function PaperLedger({ isInternal, onOpenValidation }: { isIntern
     setExpandedId(row.ticket_id); await loadVersion(row)
   }
 
-  if (loading) return <div className="rounded-xl border border-slate-200 bg-white p-6 text-base text-slate-600" aria-busy="true">Loading immutable paper portfolio…</div>
-  if (error && !allVersions.length) return <div className="rounded-xl border border-slate-200 bg-white p-8 sm:p-12 text-center space-y-2"><strong className="block text-slate-900">Paper portfolio unavailable</strong><span className="text-base text-slate-600">{error}</span></div>
+  if (loading) return <div className="rounded-xl border border-slate-200 bg-white p-6 text-base text-slate-600" aria-busy="true">Loading published ticket record…</div>
+  if (error && !allVersions.length) return <div className="rounded-xl border border-slate-200 bg-white p-8 sm:p-12 text-center space-y-2"><strong className="block text-slate-900">Ticket record unavailable</strong><span className="text-base text-slate-600">{error}</span></div>
 
   const inputClass = 'h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-700'
   const labelClass = 'flex flex-col gap-1 text-sm font-medium text-slate-600'
@@ -134,8 +139,8 @@ export default function PaperLedger({ isInternal, onOpenValidation }: { isIntern
   return <>
     {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</div>}
     <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-white px-4 py-4">
-      <div><span className="text-sm font-semibold text-slate-600">Track · paper history</span><strong className="mt-1 block text-lg font-bold tracking-tight text-slate-900">Published ticket history</strong><p className="mt-1 text-base text-slate-600">Expand a cohort to inspect its saved versions, outcomes and publication provenance.</p></div>
-      {isInternal && onOpenValidation && <button className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={onOpenValidation}>Open validation</button>}
+      <div><span className="text-sm font-semibold text-slate-600">Results · ticket history</span><strong className="mt-1 block text-lg font-bold tracking-tight text-slate-900">Published ticket history</strong><p className="mt-1 text-base text-slate-600">Expand a cohort to inspect its saved versions, outcomes and publication provenance. Every figure below is a flat 1-unit model result — no real stake is attached.</p></div>
+      {isInternal && onOpenValidation && <button className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={onOpenValidation}>Open performance</button>}
     </div>
     <div className="mt-4 flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-white p-4" aria-label="Ledger filters">
       {isInternal && <>
@@ -153,13 +158,13 @@ export default function PaperLedger({ isInternal, onOpenValidation }: { isIntern
         ['Latest ticket cohorts (after current filters)', String(filtered.length), 'text-slate-900'],
         ['Settled (win, lost, or void)', String(settledRows.length), 'text-slate-900'],
         ['Hit rate (wins / decided tickets)', hitRate == null ? '—' : `${(hitRate * 100).toFixed(1)}%`, 'text-slate-900'],
-        ['Paper P&L (latest settled cohorts only)', fmtPnl(settledPnl), settledPnl >= 0 ? 'text-emerald-700' : 'text-red-600'],
-        ['ROI (paper P&L / settled stake)', roi == null ? '—' : `${roi >= 0 ? '+' : ''}${(roi * 100).toFixed(2)}%`, roi == null || roi >= 0 ? 'text-emerald-700' : 'text-red-600'],
+        ['Model P&L (flat 1-unit, latest settled cohorts)', fmtUnitPnl(settledPnl), settledPnl >= 0 ? 'text-emerald-700' : 'text-red-600'],
+        ['ROI (model P&L / settled stake)', roi == null ? '—' : `${roi >= 0 ? '+' : ''}${(roi * 100).toFixed(2)}%`, roi == null || roi >= 0 ? 'text-emerald-700' : 'text-red-600'],
         ['Published before kickoff (unknown timing is not counted)', String(publishedBeforeKickoff), 'text-slate-900'],
       ].map(([label, value, tone]) => <div key={label} className="rounded-xl border border-slate-200 bg-white p-4"><span className="block text-sm font-medium text-slate-600">{label}</span><strong className={`mt-1 block font-mono text-xl font-bold tabular-nums ${tone}`}>{value}</strong></div>)}
     </div>
 
-    {filtered.length === 0 ? <div className="mt-4 rounded-xl border border-slate-200 bg-white p-8 sm:p-12 text-center space-y-2"><strong className="block text-slate-900">{isInternal ? 'No tickets match these filters' : hasDateFilter ? 'No tickets in this date range' : 'No published ticket history'}</strong><span className="text-base text-slate-600">{isInternal ? 'Try another tier, outcome, model version or date range.' : hasDateFilter ? 'Try a different from/to date range.' : 'Published paper tickets will appear here once available.'}</span></div> : <div className="mt-4 space-y-4">{groupedRows.map(yearGroup => <details className="rounded-xl border border-slate-200 bg-white overflow-hidden" key={yearGroup.year} open={yearGroup.year === today.slice(0, 4) && filtered.some(row => row.target_date === today)}>
+    {filtered.length === 0 ? <div className="mt-4 rounded-xl border border-slate-200 bg-white p-8 sm:p-12 text-center space-y-2"><strong className="block text-slate-900">{isInternal ? 'No tickets match these filters' : hasDateFilter ? 'No tickets in this date range' : 'No published ticket history'}</strong><span className="text-base text-slate-600">{isInternal ? 'Try another tier, outcome, model version or date range.' : hasDateFilter ? 'Try a different from/to date range.' : 'Published tickets will appear here once available.'}</span></div> : <div className="mt-4 space-y-4">{groupedRows.map(yearGroup => <details className="rounded-xl border border-slate-200 bg-white overflow-hidden" key={yearGroup.year} open={yearGroup.year === today.slice(0, 4) && filtered.some(row => row.target_date === today)}>
       <summary className="flex min-h-11 cursor-pointer items-center px-4 py-3 text-sm font-bold text-slate-600 bg-slate-50/70 border-b border-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">{yearGroup.year}</summary>
       <div className="p-4 space-y-3">{yearGroup.months.map(monthGroup => <details className="rounded-lg border border-slate-200 overflow-hidden" key={`${yearGroup.year}-${monthGroup.month}`} open={monthGroup.month === today.slice(5, 7) && filtered.some(row => row.target_date === today)}>
         <summary className="flex min-h-11 cursor-pointer items-center px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-50/50 border-b border-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">{monthGroup.monthLabel}</summary>
@@ -175,7 +180,7 @@ export default function PaperLedger({ isInternal, onOpenValidation }: { isIntern
             <div><span className="block text-sm text-slate-600">Legs</span><strong className="font-mono text-sm tabular-nums text-slate-900">{row.leg_count}</strong></div>
             <div><span className="block text-sm text-slate-600">Adjusted P</span><strong className="font-mono text-sm tabular-nums text-slate-900">{pct(row.adjusted_probability)}</strong></div>
             <div><span className="block text-sm text-slate-600">Risk</span><strong className="font-mono text-sm tabular-nums text-slate-900">{row.risk_score == null ? '—' : `${row.risk_score.toFixed(0)}/100`}</strong></div>
-            <div><span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-sm font-semibold ${resultTone(row.result)}`}>{formatResult(row.result)}</span>{row.profit_loss != null && <strong className={`ml-2 font-mono text-sm tabular-nums ${row.profit_loss >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>{fmtPnl(row.profit_loss)}</strong>}</div>
+            <div><span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-sm font-semibold ${resultTone(row.result)}`}>{formatResult(row.result)}</span>{row.profit_loss != null && <strong className={`ml-2 font-mono text-sm tabular-nums ${row.profit_loss >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>{fmtUnitPnl(row.profit_loss)}</strong>}</div>
             <span className="self-center text-slate-600" aria-hidden="true">{expandedId === row.ticket_id ? '⌃' : '⌄'}</span>
           </button>
           {expandedId === row.ticket_id && <div id={`ticket-version-${row.ticket_id}`} className="border-t border-slate-200 px-4 py-4 space-y-4">

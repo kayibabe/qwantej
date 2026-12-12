@@ -17,6 +17,7 @@ import {
 } from "../../lib/api";
 import TicketCard from "../../components/TicketCard";
 import RejectionReasons from "../../components/RejectionReasons";
+import { useSortableRows } from "../../components/SortableTable";
 import SelectionDetail, {
   type DetailSelection,
 } from "../../components/SelectionDetail";
@@ -33,6 +34,7 @@ import type { DailyTab, DailyTicketsPageProps } from "./types";
 
 const ParameterSweepPicks = lazy(() => import("./ParameterSweepPicks").then((module) => ({ default: module.ParameterSweepPicks })));
 const MarketRoiDaily = lazy(() => import("./MarketRoiDaily").then((module) => ({ default: module.MarketRoiDaily })));
+const BandMixDaily = lazy(() => import("./BandMixDaily").then((module) => ({ default: module.BandMixDaily })));
 const AllMatches = lazy(() => import("./AllMatches").then((module) => ({ default: module.AllMatches })));
 const FixtureExplorer = lazy(() => import("./FixtureExplorer").then((module) => ({ default: module.FixtureExplorer })));
 
@@ -48,7 +50,10 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
   const [bandMixPairs, setBandMixPairs] = useState<number[]>(() => parseBandMixPairs(
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("match_band_mix"),
   ));
-  const minQScore = bandMixPairs.length > 0 ? 0 : 75;
+  // QwantEj/Market band filters live inside AllMatches, but they need the same
+  // un-gated pool as band mix: a Q>=75 gate would hide most of the bands.
+  const [bandFiltersActive, setBandFiltersActive] = useState(false);
+  const minQScore = bandMixPairs.length > 0 || bandFiltersActive ? 0 : 75;
   const lastMinQScore = useRef(minQScore);
   const [matchesTotal, setMatchesTotal] = useState(0);
   const [pickedMatchTotal, setPickedMatchTotal] = useState(0);
@@ -121,7 +126,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
   const load = useCallback(async (targetDate: string, force = false) => {
     const roleKey = isAdmin ? "admin" : canExploreMarkets ? "pro" : "free";
     // The overview already preloads every headline tab, so switching tabs must
-    // not re-issue the same requests. The research workspace loads per tab.
+    // not re-issue the same requests. The strategy lab loads per tab.
     const requestedKey = mode === "overview"
       ? `${mode}:${targetDate}:${roleKey}:q${minQScore}`
       : `${mode}:${targetDate}:${tab}:${roleKey}:q${minQScore}`;
@@ -142,7 +147,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
     try {
       const overview = mode === "overview";
       // The overview preloads its headline tabs so the summary counts and tab
-      // switches are instant. The research workspace loads only the active tab.
+      // switches are instant. The strategy lab loads only the active tab.
       const wantsTickets = overview || tab === "tickets";
       const wantsFixtures = overview || tab === "fixtures";
       const wantsCandidates = canExploreMarkets && (overview || tab === "picks" || tab === "passed");
@@ -208,7 +213,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
     } catch (e) {
       if (request !== requestVersion.current) return;
       setError(
-        e instanceof Error ? e.message : isAdmin ? "Failed to load research ledger" : "Failed to load recommendations",
+        e instanceof Error ? e.message : isAdmin ? "Failed to load strategy lab data" : "Failed to load recommendations",
       );
       setPickCountsStale(true);
       if (isAdmin && tab === "market-roi") setMarketRoiRefreshing(false);
@@ -314,6 +319,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
     : [
         ["picks", "System picks"],
         ["market-roi", "Market edge"],
+        ["band-mix", "Band table"],
         ["passed", "Rejected / why"],
         ["odds-policy", "Policy"],
       ];
@@ -467,19 +473,19 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           )}
           <p className="text-base leading-relaxed text-slate-600 max-w-3xl">
             {isAdmin
-              ? "Internal research and paper trading only. No ticket is a promise of profit."
+              ? "Model record only — no real stake is attached to these tickets. No ticket is a promise of profit."
               : "Recommendations are informational. Football outcomes are uncertain; no result is guaranteed."}
           </p>
         </div>
         {isAdmin && mode === "overview" && data && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600" aria-label="Publication context">
-            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-600" title="Candidates that passed the strict publication quality gate before ticket construction">
-              {data.qualified_pool} strict publication candidates
+            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700" title="Candidates that passed the strict publication quality gate before ticket construction">
+              {data.qualified_pool} strict candidates
             </span>
-            {(data.horizon_pool ?? 0) > 0 && <span title="Additional candidates admitted by the bounded rolling-horizon fallback">+{data.horizon_pool} rolling-horizon</span>}
-            {Object.keys(data.relaxed_ticket_types ?? {}).length > 0 && <span title="One or more tiers used the bounded relaxation policy">Bounded relaxation</span>}
+            {(data.horizon_pool ?? 0) > 0 && <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700" title="Additional candidates admitted by the bounded rolling-horizon fallback">+{data.horizon_pool} rolling-horizon</span>}
+            {Object.keys(data.relaxed_ticket_types ?? {}).length > 0 && <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-medium text-amber-800" title="One or more tiers used the bounded relaxation policy">Bounded relaxation</span>}
             {latestPublication && (
-              <span className="font-mono tabular-nums">
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 font-mono tabular-nums text-slate-700">
                 Published{" "}
                 {new Date(latestPublication).toLocaleTimeString([], {
                   hour: "2-digit",
@@ -488,7 +494,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
               </span>
             )}
             {modelVersions.length > 0 && (
-              <span className="font-mono tabular-nums">Model {modelVersions.join(", ")}</span>
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 font-mono tabular-nums text-slate-700">Model {modelVersions.join(", ")}</span>
             )}
           </div>
         )}
@@ -523,7 +529,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           <div className="min-w-0">
             <strong className="block text-red-800">{data && mode === "overview"
               ? "Showing the last loaded recommendations"
-              : isAdmin ? "Internal research ledger unavailable" : "Recommendations unavailable"}</strong>
+              : isAdmin ? "Strategy lab unavailable" : "Recommendations unavailable"}</strong>
             <span className="block mt-0.5 leading-relaxed">{data && mode === "overview"
               ? `The latest refresh failed${dataCheckedAt ? `; this view was loaded at ${dataCheckedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}. ${error}`
               : error}</span>
@@ -540,11 +546,11 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
       )}
 
       {loading ? (
-        <TicketGridSkeleton />
+        <TicketGridSkeleton ticketCount={isAdmin ? 2 : 1} />
       ) : (
         <>
           {/* Overview navigation lives in the PipelineRibbon cards above; keep the tab bar
-              for the research workspace and as a fallback before any data has loaded. */}
+              for the strategy lab and as a fallback before any data has loaded. */}
           {!isOverviewWithRibbon && dailyTabs.length > 1 && (
             <nav className="flex flex-wrap gap-2" aria-label="Daily ticket workspace">
               {dailyTabs.map(([key, label]) => {
@@ -572,12 +578,12 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
             </nav>
           )}
 
-          {tab === "fixtures" && <ViewIntro eyebrow="Fixtures" title="All fixtures for this date" body="Every fixture scheduled for this date, with competition, kickoff time, and current status." />}
-          {tab === "picks" && canExploreMarkets && <ViewIntro eyebrow="System picks" title="System picks for this date" body="Grouped by match. The active search scope, filters and result counts are stated above the list; a pick appearing here does not mean it made a published accumulator." />}
-          {tab === "tickets" && <ViewIntro eyebrow="Accumulator tickets" title="Tickets assembled from this date’s picks" body={canExploreMarkets ? "Each published tier is a fixed combination of the system’s qualified picks. Expand a leg to inspect its evidence; the stake field is a what-if calculation only." : "Each published tier is a fixed combination of the system’s qualified picks. On Free you can review every match leg and its settlement status; Pro opens the selections and their evidence."} />}
+          {tab === "fixtures" && <ViewIntro eyebrow="Fixtures" title="All fixtures for this date" body="Every scheduled fixture for this date. Use search and filters to narrow the list, then open picks where available." />}
+          {tab === "picks" && canExploreMarkets && <ViewIntro eyebrow="System picks" title="System picks for this date" body="Qualified picks grouped by match. Use the filters below to narrow the list. A pick shown here is not the same as a published accumulator ticket." />}
+          {tab === "tickets" && <ViewIntro eyebrow="Accumulator tickets" title="Tickets assembled from this date’s picks" body={canExploreMarkets ? "Each published tier is a fixed combination of qualified picks. Open a leg to review its evidence. The stake field is a what-if calculation only." : "Each published tier is a fixed combination of qualified picks. Free shows the match legs and settlement status; Pro unlocks selections, prices, and evidence."} />}
 
           {tab === "fixtures" && <Suspense fallback={<RouteLoading label="Loading fixtures…" />}><FixtureExplorer fixtures={fixtures} pickCounts={pickCounts} countsStale={pickCountsStale || Boolean(error)} onOpenPicks={canExploreMarkets ? openFixturePicks : undefined} /></Suspense>}
-          {tab === "picks" && canExploreMarkets && <Suspense fallback={<RouteLoading label="Loading system picks…" />}><AllMatches rows={matchGroups} totalSelections={matchesTotal} loadedSelections={matches.length} loadingMore={loadingMoreMatches} onLoadMore={loadMoreMatches} onSelect={openSelection} focusMatchId={focusMatchId} focusLabel={focusFixture ? `${focusFixture.home_team} vs ${focusFixture.away_team}` : null} onClearFocus={() => setFocusMatchId(null)} onBandMixChange={setBandMixPairs} /></Suspense>}
+          {tab === "picks" && canExploreMarkets && <Suspense fallback={<RouteLoading label="Loading system picks…" />}><AllMatches rows={matchGroups} totalSelections={matchesTotal} loadedSelections={matches.length} loadingMore={loadingMoreMatches} onLoadMore={loadMoreMatches} onSelect={openSelection} focusMatchId={focusMatchId} focusLabel={focusFixture ? `${focusFixture.home_team} vs ${focusFixture.away_team}` : null} onClearFocus={() => setFocusMatchId(null)} onBandMixChange={setBandMixPairs} onBandFilterChange={setBandFiltersActive} /></Suspense>}
           {tab === "picks" && !canExploreMarkets && (
             <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-labelledby="plan-locked-picks-title">
               <div className="p-5 sm:p-6 space-y-5">
@@ -601,6 +607,18 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           )}
           {isAdmin && tab === "odds-policy" && (
             <Suspense fallback={<RouteLoading label="Loading policy review…" />}><ParameterSweepPicks
+              date={date}
+              onSelect={openSelection}
+            /></Suspense>
+          )}
+          {tab === "band-mix" && !isAdmin && (
+            <section className="rounded-xl border border-slate-200 bg-white px-4 py-6 text-base leading-relaxed text-slate-600" role="status" aria-label="Band table access">
+              <h2 className="text-lg font-bold text-slate-900">The band table is a strategy lab report</h2>
+              <p className="mt-1">It shows the daily QwantEj × market cell promotion ledger and the outcome-blind picks it produced.</p>
+            </section>
+          )}
+          {isAdmin && tab === "band-mix" && (
+            <Suspense fallback={<RouteLoading label="Loading band table…" />}><BandMixDaily
               date={date}
               onSelect={openSelection}
             /></Suspense>
@@ -696,7 +714,11 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
                   <header className="flex flex-col gap-1 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                       <strong className="block text-sm font-bold text-slate-600">Published accumulator tickets</strong>
-                      <small className="block mt-1 text-sm text-slate-600">{canExploreMarkets ? `Combined odds, estimated chance, and full legs for ${publicPublishedTickets.length} published tier${publicPublishedTickets.length === 1 ? "" : "s"}.` : `Match legs and settlement status for ${publicPublishedTickets.length} published tier${publicPublishedTickets.length === 1 ? "" : "s"}. Pro reveals the selections, odds and model evidence.`}</small>
+                      <small className="block mt-1 text-sm leading-relaxed text-slate-600">
+                        {canExploreMarkets
+                          ? `${publicPublishedTickets.length} published tier${publicPublishedTickets.length === 1 ? "" : "s"}. Review combined odds, estimated chance, and each leg’s evidence.`
+                          : `${publicPublishedTickets.length} published tier${publicPublishedTickets.length === 1 ? "" : "s"}. Review match legs and settlement status. Pro unlocks selections, odds, and evidence.`}
+                      </small>
                     </div>
                   </header>
                   <div className="p-4 space-y-4">
@@ -726,7 +748,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
                         <span className="text-base leading-relaxed text-slate-600 max-w-xl">Potential return includes the stake; potential profit excludes it. This is a what-if calculation and does not place a bet.</span>
                       </div>
                     )}
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <div className={`grid grid-cols-1 gap-4 ${publicTiers.length > 1 ? "md:grid-cols-2" : "mx-auto w-full max-w-2xl"}`}>
                       {publicTiers.map((tier) => (
                         <TicketCard
                           key={tier.key}
@@ -838,6 +860,16 @@ function PassedMatches({ rows, onSelect }: { rows: SelectionSummary[]; onSelect:
       && qScoreMatches && oddsMatches;
   });
   const settledRows = filteredRows.filter(row => row.result === "won" || row.result === "lost" || row.result === "void");
+  const { sorted: sortedRows, header } = useSortableRows(filteredRows, {
+    match: (row) => `${row.home_team} ${row.away_team} ${row.competition}`,
+    selection: (row) => `${row.market} ${row.selection}`,
+    q_score: (row) => row.q_score,
+    odds: (row) => row.best_odds,
+    edge: (row) => row.edge,
+    reason: (row) => (row.reason_codes ?? []).join(" "),
+    result: (row) => row.result ?? (row.match_status?.toLowerCase() === "finished" ? "unavailable" : "pending"),
+    check: (row) => rejectionOutcome(row.result).label,
+  }, { key: "edge", direction: "desc" });
   const wins = settledRows.filter(row => row.result === "won").length;
   const losses = settledRows.filter(row => row.result === "lost").length;
   const roiRows = settledRows.filter(row => row.best_odds != null && row.best_odds > 1);
@@ -961,18 +993,18 @@ function PassedMatches({ rows, onSelect }: { rows: SelectionSummary[]; onSelect:
             <table className="w-full min-w-[980px] border-collapse text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600">
                 <tr>
-                  <th className="px-3 py-2 font-semibold">Match</th>
-                  <th className="px-3 py-2 font-semibold">Selection</th>
-                  <th className="px-3 py-2 font-semibold">Q-score</th>
-                  <th className="px-3 py-2 font-semibold">Odds</th>
-                  <th className="px-3 py-2 font-semibold" data-sort-default-direction="descending">Edge</th>
-                  <th className="px-3 py-2 font-semibold">Rejection reason</th>
-                  <th className="px-3 py-2 font-semibold">Match result</th>
-                  <th className="px-3 py-2 font-semibold">Rejection check</th>
+                  {header("match", "Match", "px-3 py-2 font-semibold")}
+                  {header("selection", "Selection", "px-3 py-2 font-semibold")}
+                  {header("q_score", "Q-score", "px-3 py-2 font-semibold")}
+                  {header("odds", "Odds", "px-3 py-2 font-semibold")}
+                  {header("edge", "Edge", "px-3 py-2 font-semibold")}
+                  {header("reason", "Rejection reason", "px-3 py-2 font-semibold")}
+                  {header("result", "Match result", "px-3 py-2 font-semibold")}
+                  {header("check", "Rejection check", "px-3 py-2 font-semibold")}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredRows.map(row => {
+                {sortedRows.map(row => {
                   const outcome = rejectionOutcome(row.result);
                   const score = row.home_goals != null && row.away_goals != null
                     ? `${row.home_goals}–${row.away_goals}`

@@ -1,4 +1,5 @@
 import type { GoalsEvidence as Evidence, MatchIntelligencePrediction } from '../lib/api'
+import { useSortableRows } from './SortableTable'
 
 export default function GoalsEvidence({ current, prediction }: { current?: Evidence; prediction: MatchIntelligencePrediction | null }) {
   const evidence = prediction?.goals_evidence ?? current
@@ -10,6 +11,17 @@ export default function GoalsEvidence({ current, prediction }: { current?: Evide
     expected_first_half_goals: 'Expected first-half goals',
   }
   const value = (key: string, percent = false) => metrics[key] == null ? 'Unavailable' : percent ? `${(metrics[key]! * 100).toFixed(1)}%` : metrics[key]!.toFixed(2)
+  const goalsLines = [0, 1, 2, 3, 4].map(n => ({
+    n,
+    label: `${n}.5`,
+    over: metrics[`over${n}5_frequency`] ?? null,
+    under: metrics[`under${n}5_frequency`] ?? null,
+  }))
+  const goalsTable = useSortableRows(goalsLines, {
+    line: row => row.n,
+    over: row => row.over,
+    under: row => row.under,
+  }, { key: 'line', direction: 'asc' })
   return <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
     <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
       <h2 className="text-base font-bold tracking-tight text-slate-900">Goals market evidence</h2>
@@ -22,7 +34,7 @@ export default function GoalsEvidence({ current, prediction }: { current?: Evide
       </details>
       {evidence?.cutoff_at && <p>Evidence cutoff: <span className="font-mono tabular-nums">{new Date(evidence.cutoff_at).toLocaleString()}</span></p>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(labels).map(([key, label]) => <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2" key={key}><span className="block text-sm font-medium text-slate-600">{label}</span><strong className="mt-1 block font-mono text-sm tabular-nums text-slate-900">{value(key)}</strong></div>)}</div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[320px] border-collapse text-left text-sm"><thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600"><tr><th className="px-3 py-2">Goals line</th><th className="px-3 py-2">Over frequency</th><th className="px-3 py-2">Under frequency</th></tr></thead><tbody className="divide-y divide-slate-100">{[0, 1, 2, 3, 4].map(n => <tr key={n} className="hover:bg-slate-50/70"><td className="px-3 py-2 font-mono tabular-nums text-slate-700">{n}.5</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{value(`over${n}5_frequency`, true)}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{value(`under${n}5_frequency`, true)}</td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[320px] border-collapse text-left text-sm"><thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600"><tr>{goalsTable.header('line', 'Goals line', 'px-3 py-2')}{goalsTable.header('over', 'Over frequency', 'px-3 py-2')}{goalsTable.header('under', 'Under frequency', 'px-3 py-2')}</tr></thead><tbody className="divide-y divide-slate-100">{goalsTable.sorted.map(row => <tr key={row.n} className="hover:bg-slate-50/70"><td className="px-3 py-2 font-mono tabular-nums text-slate-700">{row.label}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{value(`over${row.n}5_frequency`, true)}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{value(`under${row.n}5_frequency`, true)}</td></tr>)}</tbody></table></div>
       <details className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
         <summary className="min-h-11 cursor-pointer font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Model and context provenance</summary>
         <div className="mt-3 space-y-3">

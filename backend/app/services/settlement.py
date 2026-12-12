@@ -22,7 +22,6 @@ from app.models import (
     CustomAccumulatorLeg,
     CustomAccumulatorStatus,
 )
-from app.models.bet import Bet, BetStatus
 from app.services.market_catalog import get_market_definition, normalize_market_id
 
 
@@ -194,9 +193,11 @@ class SettlementService:
         for ticket_id in ticket_ids:
             if await self._settle_ticket(ticket_id, source, now):
                 tickets_settled += 1
-        individual_bets_settled = await self._settle_confirmed_individual_bets(
-            match_ids, source, now
-        )
+        # Real-money journal rows are operator-settled against the bookmaker's
+        # final payout. A match score is not authoritative bookmaker settlement.
+        # Individual real bets remain operator-settled; the model result stream
+        # must never set bookmaker returns or revise a journal entry.
+        individual_bets_settled = 0
         custom_accumulators_settled = await self._settle_custom_accumulators(
             match_ids, source, now
         )
@@ -377,93 +378,6 @@ class SettlementService:
         for value in values:
             result *= value
         return result
-
-    async def _settle_confirmed_individual_bets(
-        self,
-        match_ids: set[int],
-        source: str,
-        now: datetime,
-    ) -> int:
-        """Settle confirmed, match-linked bets; generic journal entries stay manual."""
-        result = await self.db.execute(
-            select(Bet).where(
-                Bet.match_id.in_(match_ids),
-                Bet.source_selection_id.is_not(None),
-                Bet.market.is_not(None),
-                Bet.status != BetStatus.CASHOUT,
-            )
-        )
-        bets = result.scalars().all()
-        if not bets:
-            return 0
-
-        match_result = await self.db.execute(select(Match).where(Match.id.in_(match_ids)))
-        matches = {match.id: match for match in match_result.scalars().all()}
-        changed = 0
-        for bet in bets:
-            match = matches.get(bet.match_id)
-            if match is None:
-                continue
-            if match.status in (MatchStatus.POSTPONED, MatchStatus.CANCELLED):
-                outcome = SelectionResult.VOID
-            elif match.status == MatchStatus.FINISHED and match.home_goals is not None and match.away_goals is not None:
-                try:
-                    outcome = evaluate_selection(bet.market, match.home_goals, match.away_goals)
-                except ValueError as exc:
-                    self.db.add(
-                        AuditEvent(
-                            entity_type="bet",
-                            entity_id=str(bet.id),
-                            event_type="settlement_failed",
-                            actor=source,
-                            reason=str(exc),
-                        )
-                    )
-                    continue
-            else:
-                continue
-
-            status = {
-                SelectionResult.WON: BetStatus.WON,
-                SelectionResult.LOST: BetStatus.LOST,
-                SelectionResult.VOID: BetStatus.VOID,
-            }[outcome]
-            actual_return = {
-                BetStatus.WON: bet.potential_return,
-                BetStatus.LOST: 0.0,
-                BetStatus.VOID: bet.stake,
-            }[status]
-            if bet.status == status and bet.actual_return == actual_return:
-                continue
-
-            previous = {
-                "status": bet.status.value,
-                "actual_return": bet.actual_return,
-            }
-            bet.status = status
-            bet.actual_return = actual_return
-            changed += 1
-            self.db.add(
-                AuditEvent(
-                    entity_type="bet",
-                    entity_id=str(bet.id),
-                    event_type=(
-                        "settled"
-                        if previous["status"] == BetStatus.PENDING.value
-                        else "settlement_adjusted"
-                    ),
-                    actor=source,
-                    payload={
-                        "previous": previous,
-                        "current": {
-                            "status": status.value,
-                            "actual_return": actual_return,
-                        },
-                        "match_id": match.id,
-                    },
-                )
-            )
-        return changed
 
     async def _settle_ticket(self, ticket_id: int, source: str, now: datetime) -> bool:
         result = await self.db.execute(

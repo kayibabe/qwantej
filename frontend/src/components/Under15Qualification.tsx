@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { formatSentence } from '../lib/api'
 import type { Under15Qualification as Assessment } from '../lib/api'
 import TotalGoalsBaseline from './TotalGoalsBaseline'
+import { useSortableRows } from './SortableTable'
 
 export function under15Illustration(home: string, away: string, price: string) {
   const h = home.trim() ? Number(home) : NaN
@@ -35,6 +36,12 @@ export default function Under15Qualification({ assessment }: { assessment?: Asse
   const [away, setAway] = useState('0.5')
   const [odds, setOdds] = useState('1.65')
   const illustration = under15Illustration(home, away, odds)
+  const checksTable = useSortableRows(assessment?.checks ?? [], {
+    indicator: check => labels[check.key] ?? check.key,
+    evidence: check => check.value,
+    threshold: check => check.threshold,
+    screen: check => check.status,
+  })
   return <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-label="Under 1.5 qualification">
     <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
       <h3 className="text-base font-bold tracking-tight text-slate-900">Under 1.5 qualification</h3>
@@ -47,8 +54,8 @@ export default function Under15Qualification({ assessment }: { assessment?: Asse
         <p>Under 1.5: <span className="font-mono tabular-nums">{percent(assessment.probability)}</span> · Two or more goals: <span className="font-mono tabular-nums">{percent(assessment.two_plus_probability)}</span> · Fair odds: <span className="font-mono tabular-nums">{assessment.fair_odds?.toFixed(2) ?? 'Unavailable'}</span> · Estimated EV: <span className="font-mono tabular-nums">{percent(assessment.expected_value)}</span></p>
         {assessment.low_score_model && <p>Uncalibrated Poisson/Dixon–Coles component: 0–0 <span className="font-mono tabular-nums">{percent(assessment.low_score_model.zero_goals)}</span> · Exactly one goal <span className="font-mono tabular-nums">{percent(assessment.low_score_model.exactly_one_goal)}</span>. These are separate from the ensemble estimate above.</p>}
         <p>Recent sample: <span className="font-mono tabular-nums">{assessment.sample_sizes.home ?? 0}</span> home / <span className="font-mono tabular-nums">{assessment.sample_sizes.away ?? 0}</span> away. Require 8–12 comparable recent games per team, longer-term data and league shrinkage.</p>
-        <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[640px] border-collapse text-left text-sm"><thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600"><tr><th className="px-3 py-2">Indicator</th><th className="px-3 py-2">Evidence</th><th className="px-3 py-2">Threshold</th><th className="px-3 py-2">Screen</th></tr></thead><tbody className="divide-y divide-slate-100">
-          {assessment.checks.map(check => <tr key={check.key} className="hover:bg-slate-50/70"><td className="px-3 py-2 text-slate-700">{labels[check.key] ?? check.key}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{format(check.key, check.value)}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-700">{check.direction === 'max' ? '≤' : '≥'} {format(check.key, check.threshold)}</td><td className="px-3 py-2 text-slate-700">{formatSentence(check.status)} · {check.required ? 'required' : 'advisory'}</td></tr>)}
+        <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[640px] border-collapse text-left text-sm"><thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600"><tr>{checksTable.header('indicator', 'Indicator', 'px-3 py-2')}{checksTable.header('evidence', 'Evidence', 'px-3 py-2')}{checksTable.header('threshold', 'Threshold', 'px-3 py-2')}{checksTable.header('screen', 'Screen', 'px-3 py-2')}</tr></thead><tbody className="divide-y divide-slate-100">
+          {checksTable.sorted.map(check => <tr key={check.key} className="hover:bg-slate-50/70"><td className="px-3 py-2 text-slate-700">{labels[check.key] ?? check.key}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{format(check.key, check.value)}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-700">{check.direction === 'max' ? '≤' : '≥'} {format(check.key, check.threshold)}</td><td className="px-3 py-2 text-slate-700">{formatSentence(check.status)} · {check.required ? 'required' : 'advisory'}</td></tr>)}
         </tbody></table></div>
         {assessment.reasons.length > 0 && <details className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3"><summary className="min-h-11 cursor-pointer font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Qualification blockers ({assessment.reasons.length})</summary><ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">{assessment.reasons.map(item => <li key={item}>{reason(item)}</li>)}</ul></details>}
         {assessment.warnings.length > 0 && <details className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3"><summary className="min-h-11 cursor-pointer font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Supporting indicators to review ({assessment.warnings.length})</summary><ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">{assessment.warnings.map(item => <li key={item}>{reason(item)}</li>)}</ul></details>}

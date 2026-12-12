@@ -6,7 +6,7 @@ from typing import get_args
 import pytest
 
 from app.api.security import require_admin_access, require_authenticated_user, require_pro_access
-from app.api.v1 import admin, backtests, custom_accumulators, selections, tickets
+from app.api.v1 import admin, backtests, bets, custom_accumulators, selections, tickets
 from app.services.ticket_visibility import admin_only_ticket_types
 
 
@@ -35,6 +35,15 @@ def test_backtest_run_accepts_authenticated_admin_or_research_key():
         dependency.call for dependency in route.dependant.dependencies
     }
     assert require_admin_access in dependency_callables
+
+
+def test_real_bet_journal_is_private_to_the_operator_account():
+    for route in bets.router.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        dependency_callables = {dependency.call for dependency in route.dependant.dependencies}
+        assert bets.require_betting_operator in dependency_callables, route.path
+        assert require_pro_access not in dependency_callables, route.path
 
 
 def test_daily_tickets_do_not_publish_internal_best_value():

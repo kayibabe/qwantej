@@ -1,6 +1,7 @@
 import { formatSentence } from '../lib/api'
 import type { Over45Qualification as Assessment } from '../lib/api'
 import TotalGoalsBaseline from './TotalGoalsBaseline'
+import { useSortableRows } from './SortableTable'
 
 const labels: Record<string, string> = {
   projected_xg: 'Projected match xG', combined_scored: 'Combined goals scored / match',
@@ -16,6 +17,12 @@ const display = (key: string, value: number | null) => value == null ? 'Unavaila
   key.endsWith('frequency') ? `${(value * 100).toFixed(0)}%` : value.toFixed(1)
 
 export default function Over45Qualification({ assessment }: { assessment?: Assessment | null }) {
+  const checksTable = useSortableRows(assessment?.checks ?? [], {
+    indicator: check => labels[check.key] ?? check.key,
+    observed: check => check.value,
+    minimum: check => check.threshold,
+    screen: check => check.status,
+  })
   return <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-label="Over 4.5 qualification">
     <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
       <h3 className="text-base font-bold tracking-tight text-slate-900">Over 4.5 qualification</h3>
@@ -26,8 +33,8 @@ export default function Over45Qualification({ assessment }: { assessment?: Asses
       {assessment ? <>
         <p><strong className="text-slate-900">{formatSentence(assessment.status)} · Probability grade {assessment.grade ?? 'unavailable'}</strong> · {assessment.calibrated ? 'Calibrated estimate' : assessment.shared_goals_forecast?.calibrated ? 'Shared calibrated forecast (market gates remain)' : assessment.probability_source === 'shared_goals_forecast' ? 'Shared Poisson forecast (not calibrated)' : 'Unvalidated estimate'}: <span className="font-mono tabular-nums">{assessment.probability == null ? 'Unavailable' : `${(assessment.probability * 100).toFixed(1)}%`}</span></p>
         <p>Fair odds: <span className="font-mono tabular-nums">{assessment.fair_odds?.toFixed(2) ?? 'Unavailable'}</span> · Estimated EV: <span className="font-mono tabular-nums">{assessment.expected_value == null ? 'Unavailable' : `${(assessment.expected_value * 100).toFixed(1)}%`}</span> · Recent sample: <span className="font-mono tabular-nums">{assessment.sample_sizes.home ?? 0}</span> home / <span className="font-mono tabular-nums">{assessment.sample_sizes.away ?? 0}</span> away matches (8–12 required per team).</p>
-        <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[640px] border-collapse text-left text-sm"><thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600"><tr><th className="px-3 py-2">Indicator</th><th className="px-3 py-2">Observed / projected</th><th className="px-3 py-2">Preferred minimum</th><th className="px-3 py-2">Screen</th></tr></thead><tbody className="divide-y divide-slate-100">
-          {assessment.checks.map(check => <tr key={check.key} className="hover:bg-slate-50/70"><td className="px-3 py-2 text-slate-700">{labels[check.key] ?? check.key}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{display(check.key, check.value)}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-700">{display(check.key, check.threshold)}</td><td className="px-3 py-2 text-slate-700">{formatSentence(check.status)}{!check.required ? ' · optional' : ''}</td></tr>)}
+        <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[640px] border-collapse text-left text-sm"><thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600"><tr>{checksTable.header('indicator', 'Indicator', 'px-3 py-2')}{checksTable.header('observed', 'Observed / projected', 'px-3 py-2')}{checksTable.header('minimum', 'Preferred minimum', 'px-3 py-2')}{checksTable.header('screen', 'Screen', 'px-3 py-2')}</tr></thead><tbody className="divide-y divide-slate-100">
+          {checksTable.sorted.map(check => <tr key={check.key} className="hover:bg-slate-50/70"><td className="px-3 py-2 text-slate-700">{labels[check.key] ?? check.key}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-900">{display(check.key, check.value)}</td><td className="px-3 py-2 font-mono tabular-nums text-slate-700">{display(check.key, check.threshold)}</td><td className="px-3 py-2 text-slate-700">{formatSentence(check.status)}{!check.required ? ' · optional' : ''}</td></tr>)}
         </tbody></table></div>
         {assessment.reasons.length > 0 && <details className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3"><summary className="min-h-11 cursor-pointer font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Qualification blockers ({assessment.reasons.length})</summary><ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">{assessment.reasons.map(reason => <li key={reason}>{reason.replace(/^OVER45_/, '').replace(/_/g, ' ').toLowerCase()}</li>)}</ul></details>}
         {(assessment.warnings ?? []).length > 0 && <details className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3"><summary className="min-h-11 cursor-pointer font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Supporting indicators to review ({assessment.warnings?.length})</summary><ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">{assessment.warnings?.map(reason => <li key={reason}>{reason.replace(/^OVER45_/, '').replace(/_/g, ' ').toLowerCase()}</li>)}</ul></details>}

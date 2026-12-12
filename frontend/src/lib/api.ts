@@ -807,6 +807,138 @@ export async function fetchParameterSweepSelections(date: string, signal?: Abort
   return res.json()
 }
 
+export interface BandMixCell {
+  qwantej_band: string
+  market_band: string
+  source: string
+  best_rank: number | null
+  status: 'active' | 'inactive' | 'review'
+  active: boolean
+  research_status: string
+  reason: string | null
+  recent_sample_size: number
+  recent_hit_rate: number | null
+  recent_roi: number | null
+  sample_size: number
+  wins: number
+  losses: number
+  hit_rate: number | null
+  roi: number | null
+}
+
+export interface BandMixPick {
+  policy_version: string
+  prediction_id: number
+  match_id: number
+  home_team: string | null
+  away_team: string | null
+  competition: string | null
+  kickoff_at: string
+  market: string
+  selection: string
+  model_probability: number
+  market_probability: number
+  odds: number
+  q_score: number
+  q_grade: string | null
+  edge: number | null
+  qwantej_band: string
+  market_band: string
+  mix_sample_size: number
+  mix_hit_rate: number | null
+  mix_roi: number | null
+  result: 'won' | 'lost' | 'void' | null
+  ledger_captured_at: string | null
+}
+
+export interface BandMixDailyScan {
+  target_date: string
+  evidence_through: string
+  captured_at: string | null
+  capture_source: string
+  policy_version: string
+  provisional: boolean
+  reconstructed: boolean
+  all_cells: number
+  rules: {
+    min_hit_rate: number
+    min_roi: number
+    min_sample: number
+    recent_window_days: number
+    review_cells: string[]
+    one_selection_per_match: boolean
+    research_only: boolean
+  }
+}
+
+export interface BandMixDailyData {
+  target_date: string
+  scan: BandMixDailyScan | null
+  table: BandMixCell[]
+  active_cells: BandMixCell[]
+  review_cells: BandMixCell[]
+  lifecycle_events: Array<{
+    qwantej_band: string
+    market_band: string
+    status: string
+    transition: string
+    sample_size: number
+    roi: number | null
+    reason: string | null
+  }>
+  rows: BandMixPick[]
+  summary: {
+    picks: number
+    matches: number
+    settled: number
+    wins: number
+    losses: number
+    voids: number
+    pending: number
+    profit_loss: number
+    roi: number | null
+  }
+  note: string
+}
+
+export async function fetchBandMixDaily(date: string, signal?: AbortSignal): Promise<BandMixDailyData> {
+  const res = await fetch(`/api/v1/performance/band-mix-daily?${new URLSearchParams({ date })}`, { signal })
+  if (!res.ok) throw new Error(`API error ${res.status}`)
+  return res.json()
+}
+
+export interface BandMixLifecycleData {
+  policy_version: string
+  thresholds: { min_hit_rate: number; min_roi: number; min_sample: number; review_cells: string[] }
+  events: Array<{
+    target_date: string
+    qwantej_band: string
+    market_band: string
+    status: string
+    transition: string
+    sample_size: number
+    roi: number | null
+    reason: string | null
+  }>
+  current_states: Array<{
+    qwantej_band: string
+    market_band: string
+    status: string
+    first_promoted_at: string | null
+    last_evaluated_at: string | null
+    last_evidence_through: string | null
+    last_sample_size: number
+    last_roi: number | null
+    last_reason: string | null
+  }>
+}
+
+export async function fetchBandMixLifecycle(signal?: AbortSignal): Promise<BandMixLifecycleData> {
+  const res = await fetch('/api/v1/performance/band-mix-daily/lifecycle', { signal })
+  if (!res.ok) throw new Error(`API error ${res.status}`)
+  return res.json()
+}
+
 export async function fetchRejectedSelections(date: string): Promise<SelectionSummary[]> {
   // Load the complete rejection ledger so candidate views can enforce the
   // same hard safety gates as ticket publication. The Rejected view may also

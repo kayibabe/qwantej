@@ -4,7 +4,7 @@ import { SHELL_NAV, bottomNavItems, visibleNavItems } from './shellNav'
 const ids = (items: { id: string }[]) => items.map(item => item.id)
 
 describe('shell navigation', () => {
-  it('keeps Track in the flat list for every signed-in reader', () => {
+  it('keeps Results in the flat list for every signed-in reader', () => {
     const track = SHELL_NAV.find(item => item.id === 'tracker')
     expect(track).toBeDefined()
     expect(track?.adminOnly).toBeUndefined()
@@ -29,18 +29,22 @@ describe('shell navigation', () => {
 
   it('renders every visible link as a standalone item without section headings', () => {
     expect(ids(visibleNavItems(false))).toEqual(['tickets', 'live', 'insights', 'tracker'])
-    expect(visibleNavItems(false).map(item => item.label)).toEqual(['Today', 'Live', 'Stats & trends', 'Track'])
+    expect(visibleNavItems(false).map(item => item.label)).toEqual(['Today', 'Live', 'Stats & trends', 'Results'])
     expect(visibleNavItems(false).map(item => item.label)).not.toContain('Decide')
-    expect(visibleNavItems(false).map(item => item.label)).not.toContain('Research')
+    expect(visibleNavItems(false).map(item => item.label)).not.toContain('Strategy lab')
     expect(ids(visibleNavItems(true))).toEqual(ids(SHELL_NAV))
     expect(visibleNavItems(true).map(item => item.label)).not.toContain('Decide')
     expect(visibleNavItems(true).map(item => item.label)).not.toContain('System')
+    // The product speaks in betting terms: no paper-trading or research wording
+    // survives in any visible navigation label.
+    expect(visibleNavItems(true).map(item => item.label)).toEqual(['Today', 'Live', 'Stats & trends', 'Strategy lab', 'My bets', 'Results', 'Performance', 'Admin'])
+    expect(visibleNavItems(true).some(item => /paper|research/i.test(item.label))).toBe(false)
   })
 
   it('keeps the public bottom links and swaps in the active section', () => {
     expect(ids(bottomNavItems(false, 'tickets'))).toEqual(['tickets', 'live', 'insights'])
     expect(ids(bottomNavItems(false, 'tracker'))).toEqual(['tickets', 'live', 'tracker'])
-    expect(ids(bottomNavItems(true, 'tickets'))).toEqual(['tickets', 'research', 'tracker'])
-    expect(ids(bottomNavItems(true, 'admin'))).toEqual(['tickets', 'research', 'admin'])
+    expect(ids(bottomNavItems(true, 'tickets'))).toEqual(['tickets', 'bets', 'tracker'])
+    expect(ids(bottomNavItems(true, 'admin'))).toEqual(['tickets', 'bets', 'admin'])
   })
 })

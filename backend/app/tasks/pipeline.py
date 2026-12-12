@@ -467,9 +467,18 @@ def settle_results(
                 result = await SettlementService(db).settle_finished_matches(
                     source=f"automatic_{trigger_source}", since=period_start
                 )
+                # Cheap reconciliation of frozen research picks only. The full
+                # band-mix scan is a separate daily task with a frozen evidence
+                # cutoff; it must not be recomputed on every settlement tick.
+                from app.services.band_mix_daily import refresh_band_mix_ledger
+
+                band_mix_reconciled = await refresh_band_mix_ledger(
+                    db, since=period_start
+                )
                 await db.commit()
                 report = {
                     **result,
+                    "band_mix_picks_reconciled": band_mix_reconciled,
                     "fixtures_refreshed": refreshed,
                     "period_start": period_start.isoformat(),
                     "period_end": today.isoformat(),
@@ -953,6 +962,49 @@ def capture_parameter_sweep(self, target_date: str | None = None):
                 await client.set(job_key(target) + ':failed', '1', ex=300)
                 await client.delete(job_key(target) + ':queued')
             _run_async(_failed())
+        raise self.retry(exc=exc, countdown=600)
+
+
+@celery_app.task(name="pipeline.capture_band_mix_scan", bind=True, max_retries=1)
+def capture_band_mix_scan(self, target_date: str | None = None):
+    """Freeze the daily QwantEj × market band table and its research picks.
+
+    Separate from ticket publication: a slow research scan must never block
+    the production-paper pipeline.
+    """
+    from app.config import cat_today
+    from app.database import AsyncSessionLocal
+    from app.services import cache
+    from app.services.band_mix_daily import get_or_capture_scan
+
+    target = date.fromisoformat(target_date) if target_date else cat_today()
+
+    async def _run():
+        async with cache.lock(f"band-mix-scan:{target}", timeout=7200, blocking_timeout=1):
+            async with AsyncSessionLocal() as db:
+                result = await get_or_capture_scan(
+                    db,
+                    target,
+                    capture_source="on_demand" if target_date else "scheduled",
+                )
+                return {
+                    "target_date": result["target_date"],
+                    "evidence_through": result["evidence_through"],
+                    "captured_at": result.get("captured_at"),
+                    "provisional": result["provisional"],
+                    "reconstructed": result["reconstructed"],
+                    "all_cells": result.get("all_cells", 0),
+                    "active_cells": len(result.get("watchlist", [])),
+                    "review_cells": len(result.get("review_cells", [])),
+                    "picks": len(result.get("candidate_manifest") or []),
+                }
+
+    try:
+        result = _run_async(_run())
+        logger.info("Band-mix daily scan captured: %s", result)
+        return result
+    except Exception as exc:
+        logger.exception("Band-mix daily scan failed")
         raise self.retry(exc=exc, countdown=600)
 
 

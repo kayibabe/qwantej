@@ -116,7 +116,7 @@ function EquitySparkline({ points, label }: { points: PublicProofEquityPoint[]; 
   const last = points[points.length - 1]
   return (
     <figure className="m-0">
-      <svg className="block h-auto w-full overflow-visible" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label} cumulative paper result across ${points.length} settled matchdays`}>
+      <svg className="block h-auto w-full overflow-visible" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label} cumulative model result across ${points.length} settled matchdays`}>
         <line className="stroke-slate-200" strokeDasharray="3 4" x1={padX} x2={width - padX} y1={yFor(0)} y2={yFor(0)} />
         <path className="stroke-emerald-700" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d={line} fill="none" />
         <circle className="fill-emerald-700 stroke-white" strokeWidth="1.5" cx={width - padX} cy={yFor(last.cumulative_units)} r="3.2" />
@@ -389,7 +389,7 @@ export default function PublicHome({ date, onDateChange, onSignIn, onCreateAccou
       <section className="border-b border-slate-200 bg-white" aria-labelledby="public-hero-title">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-center lg:py-16">
           <div>
-            <span className={sectionKickerClass}>EVIDENCE-LED FOOTBALL RESEARCH</span>
+            <span className={sectionKickerClass}>EVIDENCE-LED FOOTBALL SELECTIONS</span>
             <h1 id="public-hero-title" className="mt-3 max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl font-display">Football picks, <em className="not-italic text-emerald-700">with a record.</em></h1>
             <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-700">Free accounts follow dated published tickets: the matches, kickoff and final settlement. Pro adds each selection, the captured odds and the model chance behind it.</p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -425,7 +425,7 @@ export default function PublicHome({ date, onDateChange, onSignIn, onCreateAccou
           <div>
             <span className={sectionKickerClass}>PUBLIC SETTLED RECORD</span>
             <h2 id="public-record-title" className={sectionTitleClass}>The record, before you sign up.</h2>
-            <p className={sectionCopyClass}>Choose a tier and a window to see how its published paper tickets settled — the latest tickets and the cumulative result behind them.</p>
+            <p className={sectionCopyClass}>Choose a tier and a window to see how its published tickets settled — the latest tickets and the cumulative model result behind them.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Record date range">
             {PROOF_RANGES.map((range) => (
@@ -466,7 +466,7 @@ export default function PublicHome({ date, onDateChange, onSignIn, onCreateAccou
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-3" aria-live="polite">
                   <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3"><span className="block text-sm font-semibold leading-normal text-slate-600">Hit rate</span><strong className="mt-1 block font-mono text-xl font-bold tabular-nums text-slate-900">{proofPercent(activeTier.win_rate)}</strong><span className="block text-sm leading-normal text-slate-600">{activeTier.won}W · {activeTier.lost}L{activeTier.void > 0 ? ` · ${activeTier.void}V` : ''}</span></div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3"><span className="block text-sm font-semibold leading-normal text-slate-600">Paper P&amp;L</span><strong className={`mt-1 block font-mono text-xl font-bold tabular-nums ${profitTone(activeTier.profit_units)}`}>{formatUnits(activeTier.profit_units)}</strong><span className="block text-sm leading-normal text-slate-600">{activeTier.staked_units.toLocaleString('en-GB', { maximumFractionDigits: 0 })} decided stakes</span></div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3"><span className="block text-sm font-semibold leading-normal text-slate-600">Model P&amp;L</span><strong className={`mt-1 block font-mono text-xl font-bold tabular-nums ${profitTone(activeTier.profit_units)}`}>{formatUnits(activeTier.profit_units)}</strong><span className="block text-sm leading-normal text-slate-600">{activeTier.staked_units.toLocaleString('en-GB', { maximumFractionDigits: 0 })} decided stakes</span></div>
                   <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3"><span className="block text-sm font-semibold leading-normal text-slate-600">ROI</span><strong className={`mt-1 block font-mono text-xl font-bold tabular-nums ${profitTone(activeTier.roi)}`}>{formatRoi(activeTier.roi)}</strong><span className="block text-sm leading-normal text-slate-600">P&amp;L ÷ staked</span></div>
                 </div>
                 <div className="mt-5">
@@ -518,7 +518,7 @@ export default function PublicHome({ date, onDateChange, onSignIn, onCreateAccou
           </div>
           <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-5 py-4">
             <h3 className="text-base font-semibold leading-normal text-slate-900">How to read this record</h3>
-            <p className="mt-2 text-base leading-relaxed text-slate-700">Hit rate counts decided tickets only; void stakes are returned and add 0 units. Paper P&amp;L uses a flat 1-unit stake at the published combined odds, and ROI divides it by decided stakes — not a bankroll or staking plan. These results describe this sample and do not predict the next match.</p>
+            <p className="mt-2 text-base leading-relaxed text-slate-700">Hit rate counts decided tickets only; void stakes are returned and add 0 units. Model P&amp;L uses a flat 1-unit stake at the published combined odds, and ROI divides it by decided stakes — not a bankroll or staking plan. These results describe this sample and do not predict the next match.</p>
             <p className="mt-2 text-base leading-relaxed text-slate-700">Free accounts see match legs, kickoff and settlement. Pro adds selections, captured odds, model chance and every Q ≥75 system pick. Q is a 0–100 evidence score; 75 or more marks a qualified pick.</p>
           </div>
           <div className="mt-6 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -649,7 +649,7 @@ export default function PublicHome({ date, onDateChange, onSignIn, onCreateAccou
           <div>
             <span className={sectionKickerClass}>THE MATCHSLIP APPROACH</span>
             <h2 id="public-product-title" className={sectionTitleClass}>From fixture list to final result.</h2>
-            <p className={sectionCopyClass}>Useful football research should show its work—and leave room for uncertainty.</p>
+            <p className={sectionCopyClass}>Useful football analysis should show its work—and leave room for uncertainty.</p>
           </div>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {[

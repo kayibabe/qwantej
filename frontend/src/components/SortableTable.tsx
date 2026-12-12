@@ -63,11 +63,12 @@ export function useSortableRows<T, K extends string>(
 
 export function SortableTh({ label, direction, onSort, className }: { label: ReactNode; direction: SortDirection | null; onSort: () => void; className?: string }) {
   const Icon = direction === 'asc' ? ArrowUp : direction === 'desc' ? ArrowDown : ArrowUpDown
+  const centered = className?.includes('text-center')
   return (
-    <th className={`text-left text-sm ${className ?? ''}`} aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'}>
+    <th scope="col" className={`text-left text-sm ${className ?? ''}`} aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none'}>
       <button
         type="button"
-        className={`group inline-flex min-h-11 min-w-11 items-center justify-start gap-1 text-left leading-relaxed text-slate-600 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${direction ? 'font-semibold text-slate-900' : ''}`}
+        className={`group inline-flex min-h-11 min-w-11 items-center gap-1 leading-relaxed text-slate-600 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${centered ? 'w-full justify-center' : 'justify-start text-left'} ${direction ? 'font-semibold text-slate-900' : ''}`}
         aria-label={`Sort by ${typeof label === 'string' ? label : 'column'}${direction === 'asc' ? ', currently ascending' : direction === 'desc' ? ', currently descending' : ''}`}
         onClick={onSort}
       >
