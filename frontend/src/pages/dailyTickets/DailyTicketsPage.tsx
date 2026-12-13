@@ -549,11 +549,6 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           {mode === "overview" && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
               {date === TODAY && <span className="font-medium text-slate-700">{data ? formatDate(data.target_date) : formatDate(date)}</span>}
-              {dataCheckedAt && (
-                <span className="font-mono text-sm tabular-nums text-slate-600" title="Time when recommendation data was last checked">
-                  Data checked {dataCheckedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Blantyre" })} CAT
-                </span>
-              )}
               {error && data && (
                 <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-sm font-semibold text-amber-900" role="status">
                   Stale · last successful load shown
@@ -574,18 +569,6 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
             </span>
             {(data.horizon_pool ?? 0) > 0 && <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700" title="Additional candidates admitted by the bounded rolling-horizon fallback">+{data.horizon_pool} rolling-horizon</span>}
             {Object.keys(data.relaxed_ticket_types ?? {}).length > 0 && <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-medium text-amber-800" title="One or more tiers used the bounded relaxation policy">Bounded relaxation</span>}
-            {latestPublication && (
-              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 font-mono tabular-nums text-slate-700">
-                Published{" "}
-                {new Date(latestPublication).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
-            )}
-            {modelVersions.length > 0 && (
-              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 font-mono tabular-nums text-slate-700">Model {modelVersions.join(", ")}</span>
-            )}
           </div>
         )}
       </div>
@@ -816,16 +799,6 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
 
               {publicPublishedTickets.length > 0 && (
                 <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                  <header className="flex flex-col gap-1 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                      <strong className="block text-sm font-bold text-slate-600">Published accumulator tickets</strong>
-                      <small className="block mt-1 text-sm leading-relaxed text-slate-600">
-                        {canExploreMarkets
-                          ? `${publicPublishedTickets.length} published tier${publicPublishedTickets.length === 1 ? "" : "s"}. Review combined odds, estimated chance, and each leg’s evidence.`
-                          : `${publicPublishedTickets.length} published tier${publicPublishedTickets.length === 1 ? "" : "s"}. Review match legs and settlement status. Pro unlocks selections, odds, and evidence.`}
-                      </small>
-                    </div>
-                  </header>
                   <div className="p-4 space-y-4">
                     {!canExploreMarkets && (
                       <div className="flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between" role="note">
@@ -874,31 +847,21 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
               )}
 
               {isAdmin && data?.aggregated && (
-                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                  <header className="flex flex-col gap-1 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                      <strong className="block text-sm font-bold text-slate-600">Aggregated ticket</strong>
-                      <small className="block mt-1 text-sm leading-relaxed text-slate-600">
-                        Distinct matches merged from Conservative, Balanced and the day's Published simulation picks — no duplicate legs. Conservative wins when a match appears in more than one source.
-                      </small>
-                    </div>
-                    <span className="font-mono text-sm tabular-nums text-slate-600">
-                      {data.aggregated.leg_count} legs · {data.aggregated.combined_odds.toFixed(2)}×
-                    </span>
-                  </header>
-                  <div className="p-4 grid grid-cols-1 gap-4 w-full">
-                    <TicketCard
-                      ticket={aggregatedAsTicket(data.aggregated)}
-                      tierName="Aggregated"
-                      tierDesc="distinct-match union of the day's sources"
-                      color="#7c3aed"
-                      internal
-                      locked={!canExploreMarkets}
-                      flatStake={flatStakeForTicket(aggregatedAsTicket(data.aggregated))}
-                      showMarketSelections={canExploreMarkets}
-                    />
-                  </div>
-                </section>
+                <div className="space-y-2">
+                  <p className="text-sm leading-relaxed text-slate-600">
+                    Aggregated merges distinct matches from Conservative, Balanced and the day's Published simulation picks — no duplicate legs; Conservative wins when a match appears in more than one source.
+                  </p>
+                  <TicketCard
+                    ticket={aggregatedAsTicket(data.aggregated)}
+                    tierName="Aggregated"
+                    tierDesc="distinct-match union of the day's sources"
+                    color="#7c3aed"
+                    internal
+                    locked={!canExploreMarkets}
+                    flatStake={flatStakeForTicket(aggregatedAsTicket(data.aggregated))}
+                    showMarketSelections={canExploreMarkets}
+                  />
+                </div>
               )}
 
               {isAdmin && !data?.aggregated && publicPublishedTickets.length > 0 && (
