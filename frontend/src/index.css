@@ -100,10 +100,10 @@
 }
 
 /* Shared page shell: `main.page-inset-app` already supplies the gutters and
-   vertical padding, so this only caps line length on wide data pages. */
+   vertical padding. No max-width cap — data tables and one-line lists are
+   meant to fill the whole content area on every screen size. */
 .page-content {
-  max-width: 80rem;
-  margin-inline: auto;
+  width: 100%;
 }
 
 /* Guest (logged-out) pages: a symmetric gutter on both sides. */
@@ -184,10 +184,11 @@
   }
 
   h1, h2, h3, h4 {
-    /* Inherit the side-menu family; headings differ only in size/weight. */
+    /* Inherit the side-menu family; headings differ only in size/weight.
+       No text-wrap: balance — balanced lines break early and leave the rest of
+       the row empty; headings must fill the available width like body copy. */
     font-family: var(--font-sans);
     line-height: 1.25;
-    text-wrap: balance;
   }
 
   p, li, dd {

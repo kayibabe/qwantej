@@ -510,7 +510,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
               )}
             </p>
           )}
-          <p className="text-base leading-relaxed text-slate-600 max-w-3xl">
+          <p className="text-base leading-relaxed text-slate-600">
             {isAdmin
               ? "Model record only — no real stake is attached to these tickets. No ticket is a promise of profit."
               : "Recommendations are informational. Football outcomes are uncertain; no result is guaranteed."}
@@ -545,7 +545,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
             <div className="flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-start lg:justify-between">
               <div className="min-w-0 space-y-1">
                 <strong className="block text-base font-bold text-slate-900">{briefTitle}</strong>
-                <p className="text-base leading-relaxed text-slate-600 max-w-3xl">{briefBody}</p>
+                <p className="text-base leading-relaxed text-slate-600">{briefBody}</p>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:w-auto lg:min-w-[420px]">
                 <BriefFact label="Publication" value={latestPublicationTime ? `${latestPublicationTime} CAT` : pipelineStateBadge} attention={publishedCount === 0} />
@@ -627,7 +627,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           {tab === "picks" && !canExploreMarkets && (
             <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-labelledby="plan-locked-picks-title">
               <div className="p-5 sm:p-6 space-y-5">
-                <div className="space-y-2 max-w-3xl">
+                <div className="space-y-2">
                   <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-700">Pro workspace</span>
                   <h2 id="plan-locked-picks-title" className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">See every qualified selection, not just the ticket</h2>
                   <p className="text-base leading-relaxed text-slate-600">System picks list each Q ≥75 selection behind this date’s tickets. Pro opens the full ledger for every match, with the evidence recorded when the pick qualified.</p>
@@ -799,10 +799,10 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
                             className="h-11 w-full max-w-[180px] rounded-lg border border-slate-200 bg-white px-3 text-sm font-mono font-semibold tabular-nums text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:border-emerald-700"
                           />
                         </label>
-                        <span className="text-base leading-relaxed text-slate-600 max-w-xl">Potential return includes the stake; potential profit excludes it. This is a what-if calculation and does not place a bet.</span>
+                        <span className="text-base leading-relaxed text-slate-600">Potential return includes the stake; potential profit excludes it. This is a what-if calculation and does not place a bet.</span>
                       </div>
                     )}
-                    <div className={`grid grid-cols-1 gap-4 ${publicTiers.length > 1 ? "md:grid-cols-2" : "mx-auto w-full max-w-2xl"}`}>
+                    <div className="grid grid-cols-1 gap-4 w-full">
                       {publicTiers.map((tier) => (
                         <TicketCard
                           key={tier.key}
@@ -827,7 +827,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           {!isAdmin && tab === "tickets" && !error && data && publicPublishedTickets.length === 0 && (
             <section className="rounded-xl border border-slate-200 bg-white px-4 py-8 text-center space-y-2" role="status">
               <h3 className="text-sm font-bold text-slate-900">No published recommendations for this date</h3>
-              <p className="text-base leading-relaxed text-slate-600 max-w-xl mx-auto">Recommendations appear here only when the publication process has produced a ticket for the selected date.</p>
+              <p className="text-base leading-relaxed text-slate-600">Recommendations appear here only when the publication process has produced a ticket for the selected date.</p>
             </section>
           )}
         </>
@@ -854,7 +854,7 @@ function ViewIntro({ eyebrow, title, body }: { eyebrow: string; title: string; b
     <div className="space-y-1">
       <span className="text-sm font-bold text-emerald-700">{eyebrow}</span>
       <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{title}</h2>
-      <p className="text-base leading-relaxed text-slate-600 max-w-3xl">{body}</p>
+      <p className="text-base leading-relaxed text-slate-600">{body}</p>
     </div>
   );
 }

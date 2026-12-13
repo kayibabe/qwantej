@@ -54,9 +54,9 @@ describe('system picks fixture focus', () => {
 
     expect(html).toContain('aria-label="Millonarios vs Alianza Valledupar"')
     expect(html).toContain('aria-label="Atletico Nacional vs Once Caldas"')
-    expect(html).toContain('bg-emerald-50/80')
-    expect(html).toContain('Qualified markets')
-    expect(html).toContain('Sorted by highest Q-score')
+    expect(html).toContain('Double Chance (1X)')
+    expect(html).toContain('1.82×')
+    expect(html).toContain('match-row-teams')
     expect(html).not.toContain('match-accordion')
     expect(html).not.toContain('View markets')
   })

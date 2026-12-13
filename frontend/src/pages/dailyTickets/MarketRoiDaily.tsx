@@ -198,7 +198,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
           <div className="space-y-2">
             <span className="text-sm font-semibold text-slate-600">Daily market scan · model record</span>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Hit rate and ROI by market</h2>
-            <p className="text-base leading-relaxed text-slate-600 max-w-3xl">
+            <p className="text-base leading-relaxed text-slate-600">
               Compare historical market results, then inspect the selected date’s qualifying candidates. Small samples remain exploratory; the <a href="#market-roi-method" className={`font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 ${focusRing}`}>method and caveats</a> apply to every panel.
             </p>
           </div>

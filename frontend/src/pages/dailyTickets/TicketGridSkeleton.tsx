@@ -11,7 +11,7 @@ export function TicketGridSkeleton({ ticketCount = 1 }: { ticketCount?: number }
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden animate-pulse motion-reduce:animate-none">
         <div className="px-4 py-4 space-y-3 sm:px-5">
           <span className="block h-5 w-56 max-w-full rounded bg-slate-200" />
-          <span className="block h-4 w-full max-w-2xl rounded bg-slate-100" />
+          <span className="block h-4 w-full rounded bg-slate-100" />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[0, 1, 2, 3].map((index) => (
               <span className="block h-12 rounded-lg bg-slate-100" key={`brief-${index}`} />
@@ -20,7 +20,7 @@ export function TicketGridSkeleton({ ticketCount = 1 }: { ticketCount?: number }
         </div>
       </div>
       <div
-        className={`grid grid-cols-1 gap-4 ${tierCount > 1 ? "md:grid-cols-2" : "mx-auto w-full max-w-2xl"}`}
+        className="grid grid-cols-1 gap-4 w-full"
         aria-label={`Loading ${tierCount} published ticket tier${tierCount === 1 ? "" : "s"}`}
       >
         {Array.from({ length: tierCount }, (_, index) => (

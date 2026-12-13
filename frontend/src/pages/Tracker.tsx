@@ -30,7 +30,7 @@ export function MatchHistoryArchive({ isInternal }: { isInternal: boolean }) {
     <section className="space-y-3" aria-labelledby="match-archive-title">
       <div>
         <h2 id="match-archive-title" className="text-lg font-semibold tracking-tight text-slate-900">Published match archive</h2>
-        <p className="mt-1 max-w-3xl text-base leading-relaxed text-slate-600">Older settled match groups are kept in a single archive. It is collapsed by default so the page stays fast and readable; open it to load every year, month and date group with the date filters inside.</p>
+        <p className="mt-1 text-base leading-relaxed text-slate-600">Older settled match groups are kept in a single archive. It is collapsed by default so the page stays fast and readable; open it to load every year, month and date group with the date filters inside.</p>
       </div>
       <details
         className="rounded-xl border border-slate-200 bg-white overflow-hidden"
@@ -63,7 +63,7 @@ export default function TrackerPage({ isInternal, onOpenValidation }: { isIntern
       <div>
         <span className="text-sm font-semibold text-slate-600">Auditable record</span>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Results</h1>
-        <p className="mt-1 max-w-3xl text-base leading-relaxed text-slate-600">Settled results for every published ticket and selection, plus the frozen prospective strategy test.</p>
+        <p className="mt-1 text-base leading-relaxed text-slate-600">Settled results for every published ticket and selection, plus the frozen prospective strategy test.</p>
       </div>
       <span className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 shadow-sm">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> {badge}

@@ -163,7 +163,7 @@ export default function AnalyticsPage() {
   return (
     <div className="page-content space-y-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div><span className="text-sm font-semibold text-slate-600">Evidence, not promises</span><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Performance</h1><p className="mt-1 max-w-3xl text-base leading-relaxed text-slate-600">Model performance, calibration, drawdown, and strict closing-odds backtests. Published-ticket performance uses the selected scope below; the methods views use their own filters.</p></div>
+        <div><span className="text-sm font-semibold text-slate-600">Evidence, not promises</span><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Performance</h1><p className="mt-1 text-base leading-relaxed text-slate-600">Model performance, calibration, drawdown, and strict closing-odds backtests. Published-ticket performance uses the selected scope below; the methods views use their own filters.</p></div>
         <span className="inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-600 shadow-sm"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Immutable pick record</span>
       </div>
       <DataFreshness run={latestRun} />

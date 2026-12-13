@@ -10,6 +10,7 @@ import {
 import {
   matchDisplayState,
   matchStatusText,
+  selectionStatusLabel,
   TODAY,
 } from "./helpers";
 import { BlockHeatmap } from "./BlockHeatmap";
@@ -32,13 +33,14 @@ import {
   probabilityBand,
 } from "./bandMix";
 import { quoteFreshness as sharedQuoteFreshness } from "./allMatchesShared";
-import MatchCard from "../../components/matchboard/MatchCard";
+import { matchKickoffPassed } from "../../components/matchboard/MarketTileGrid";
+import { useAccaSlip } from "../../components/matchboard/AccaSlipContext";
 import { ActiveFilterBar, type ActiveFilterChip } from "../../components/matchboard/ActiveFilterBar";
 
 // Re-exported so existing filter links/tests keep importing from this module.
 export { encodeBandMixPairs, matchesBandMix, parseBandMixPairs } from "./bandMix";
 
-type MatchSortKey = "match" | "kickoff" | "league" | "q" | "fair" | "markets" | "spread" | "edge" | "odds" | "result" | "status";
+type MatchSortKey = "match" | "kickoff" | "league" | "q" | "fair" | "markets" | "spread" | "edge" | "odds" | "model" | "pick" | "result" | "status";
 type OutcomeFilter = "" | "won" | "lost" | "void" | "pending";
 type RecommendationFilter = "" | "BET" | "WATCH" | "PASS";
 type MatchFilterState = "all" | MatchDisplayState | "today";
@@ -69,7 +71,7 @@ function saveSavedPresets(presets: SavedPreset[]) {
   }
 }
 const MATCH_STATUSES: MatchDisplayState[] = ["finished", "live", "scheduled", "postponed", "cancelled", "abandoned", "awarded"];
-const MATCH_SORT_KEYS: MatchSortKey[] = ["match", "kickoff", "league", "q", "fair", "markets", "spread", "edge", "odds", "result", "status"];
+const MATCH_SORT_KEYS: MatchSortKey[] = ["match", "kickoff", "league", "q", "fair", "markets", "spread", "edge", "odds", "model", "pick", "result", "status"];
 const STATUS_SORT_ORDER: MatchDisplayState[] = ["live", "scheduled", "finished", "postponed", "cancelled", "abandoned", "awarded"];
 const statusSortValue = (state: MatchDisplayState) => {
   const index = STATUS_SORT_ORDER.indexOf(state);
@@ -658,6 +660,14 @@ export function AllMatches({
         spread: [a[0].model_agreement ?? 999, b[0].model_agreement ?? 999],
         edge: [Math.max(...a.map((row) => row.edge ?? -999)), Math.max(...b.map((row) => row.edge ?? -999))],
         odds: [Math.max(...a.map((row) => row.best_odds ?? -1)), Math.max(...b.map((row) => row.best_odds ?? -1))],
+        model: [
+          Math.max(...a.map((row) => row.model_probability ?? -1)),
+          Math.max(...b.map((row) => row.model_probability ?? -1)),
+        ],
+        pick: [
+          formatSelection(a[0].selection),
+          formatSelection(b[0].selection),
+        ],
         result: [resultSortValue(a), resultSortValue(b)],
         status: [statusSortValue(matchDisplayState(left)), statusSortValue(matchDisplayState(right))],
       };
@@ -692,7 +702,7 @@ export function AllMatches({
     setSort((current) =>
       current.key === key
         ? { key, direction: current.direction === "asc" ? "desc" : "asc" }
-        : { key, direction: key === "kickoff" ? "asc" : "desc" },
+        : { key, direction: key === "kickoff" || key === "match" || key === "pick" ? "asc" : "desc" },
     );
   const headerSort = (key: MatchSortKey, label: string) => {
     const active = sort.key === key;
@@ -702,10 +712,10 @@ export function AllMatches({
         aria-pressed={active}
         aria-label={`Sort by ${label}${active ? `, currently ${sort.direction === "asc" ? "ascending" : "descending"}` : ""}`}
         onClick={() => changeSort(key)}
-        className={`inline-flex min-h-11 items-center justify-start gap-0 rounded text-left text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${active ? "text-slate-900" : "text-slate-600 hover:text-slate-900"} lg:px-2`}
+        className={`flex h-8 items-center gap-1 rounded text-left text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${active ? "text-slate-900" : "text-slate-600 hover:text-slate-900"}`}
       >
         {label}
-        <span aria-hidden="true" className={active ? "text-emerald-700" : "text-slate-400"}>{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
+        <span aria-hidden="true" className={`text-xs ${active ? "text-emerald-700" : "text-slate-600"}`}>{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
       </button>
     );
   };
@@ -781,7 +791,6 @@ export function AllMatches({
     saveSavedPresets(next);
   };
   const [perfOpen, setPerfOpen] = useState(false);
-  const [compactCards, setCompactCards] = useState(false);
   const [perfDays, setPerfDays] = useState(60);
   const [performance, setPerformance] = useState<BlockPerformance | null>(null);
   const [perfLoading, setPerfLoading] = useState(false);
@@ -837,7 +846,7 @@ export function AllMatches({
               <button type="button" className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => onClearFocus?.()} aria-label="Clear the fixture focus">✕ Clear</button>
             </div>
           )}
-          <div className="picks-controls space-y-5 border-b border-slate-200 bg-slate-50/70 px-4 py-4 sm:px-5">
+          <div className="picks-controls space-y-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 sm:px-5">
             <div className="picks-controls-row picks-controls-search grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
               <label className="picks-field picks-search block">
                 <span className="mb-1.5 block text-sm font-semibold text-slate-600">Search</span>
@@ -855,7 +864,7 @@ export function AllMatches({
                   <span className="mb-1.5 block text-sm font-semibold text-slate-600">Sort by</span>
                   <select aria-label="Sort matches" value={sort.key} onChange={(event) => changeSort(event.target.value as MatchSortKey)} className={inputBase}>
                     <option value="kickoff">Kickoff</option><option value="match">Match</option><option value="league">Competition</option>
-                    <option value="q">Q-score</option><option value="fair">Market probability (no-vig)</option><option value="markets">Markets</option><option value="spread">Model agreement</option><option value="edge">Model edge</option><option value="odds">Best odds</option><option value="result">Pick result</option><option value="status">Status</option>
+                    <option value="q">Q-score</option><option value="fair">Market probability (no-vig)</option><option value="markets">Markets</option><option value="spread">Model agreement</option><option value="edge">Model edge</option><option value="odds">Best odds</option><option value="model">Model chance</option><option value="pick">Pick</option><option value="result">Pick result</option><option value="status">Status</option>
                   </select>
                 </label>
                 <button
@@ -1120,17 +1129,19 @@ export function AllMatches({
             </div>
           </details>
 
-          <div className="picks-list-head hidden border-t border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-600 lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,0.8fr)_auto_auto] lg:gap-3 sm:px-5">
+          {/* One-line column header for the dense match list below; every column sorts. */}
+          <div
+            className={`picks-list-head hidden border-t border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-600 sm:px-5 xl:grid xl:items-center xl:gap-x-3 ${LINE_GRID_COLS_CLASS}`}
+          >
+            {headerSort("kickoff", "Kickoff")}
             {headerSort("match", "Match")}
-            <span className="picks-list-stats grid grid-cols-5 gap-2">
-              {headerSort("kickoff", "Kickoff")}
-              {headerSort("q", "Q-score")}
-              {headerSort("markets", "Markets")}
-              {headerSort("odds", "Odds")}
-              {headerSort("spread", "Spread")}
-            </span>
-            {headerSort("result", "Pick result")}
             {headerSort("status", "Status")}
+            {headerSort("pick", "Pick")}
+            {headerSort("odds", "Odds")}
+            {headerSort("model", "Model")}
+            {headerSort("edge", "Edge")}
+            {headerSort("q", "Q")}
+            {headerSort("result", "Result")}
             <span />
           </div>
 
@@ -1141,29 +1152,16 @@ export function AllMatches({
                 : "No qualified matches match these filters."}
             </p>
           ) : (
-            <>
-              <div className="flex justify-end px-4 pt-3 sm:px-5">
-                <button
-                  type="button"
-                  onClick={() => setCompactCards((value) => !value)}
-                  aria-pressed={compactCards}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                >
-                  {compactCards ? "Comfortable cards" : "Compact cards"}
-                </button>
-              </div>
-              <div className="match-card-grid grid gap-3 border-t border-slate-200 p-3 sm:p-4">
-                {sortedRows.map(([matchId, selections]) => (
-                  <MatchMarketGroup
-                    key={matchId}
-                    selections={selections}
-                    onSelect={onSelect}
-                    onOpenMatch={onOpenMatch}
-                    compact={compactCards}
-                  />
-                ))}
-              </div>
-            </>
+            <ol className="picks-line-list border-t border-slate-200 bg-white" aria-label="System picks, one line per match">
+              {sortedRows.map(([matchId, selections]) => (
+                <MatchLineGroup
+                  key={matchId}
+                  selections={selections}
+                  onSelect={onSelect}
+                  onOpenMatch={onOpenMatch}
+                />
+              ))}
+            </ol>
           )}
           {onLoadMore && loadedSelections < totalSelections && (
             <div className="border-t border-slate-200 px-4 py-4 sm:px-5">
@@ -1178,38 +1176,231 @@ export function AllMatches({
   );
 }
 
-function MatchMarketGroup({
+/** Shared grid for the one-line match list: kickoff · match · status · pick · odds · model · edge · Q · result · actions.
+ *  The numeric columns use FIXED widths, not `auto`: every row is its own grid
+ *  container, and `auto` tracks resolve per container — the header's "Odds ↑"
+ *  and a row's "2.91×" would size differently and the columns would drift.
+ *  Fixed rem widths keep the header and all rows on identical tracks.
+ *  The grid needs ≥1280px to fit ten columns on one line; below that the two
+ *  wrap-groups fall back to a tidy two-row sentence. */
+const LINE_GRID_COLS_CLASS =
+  "xl:grid-cols-[4.5rem_minmax(0,1.6fr)_4.5rem_minmax(0,2.1fr)_4rem_4rem_4.5rem_4rem_4.5rem_7rem]";
+
+const LINE_GRID =
+  `flex flex-wrap items-baseline gap-x-3 gap-y-1 xl:grid xl:items-baseline xl:gap-x-3 xl:gap-y-1 ${LINE_GRID_COLS_CLASS}`;
+
+const LINE_STATUS_TONE: Record<MatchDisplayState, string> = {
+  live: "text-emerald-700",
+  scheduled: "text-sky-700",
+  finished: "text-slate-600",
+  postponed: "text-amber-800",
+  cancelled: "text-amber-800",
+  abandoned: "text-amber-800",
+  awarded: "text-amber-800",
+};
+
+const LINE_STATUS_LABEL: Record<MatchDisplayState, string> = {
+  live: "In play",
+  scheduled: "Upcoming",
+  finished: "Finished",
+  postponed: "Postponed",
+  cancelled: "Cancelled",
+  abandoned: "Abandoned",
+  awarded: "Awarded",
+};
+
+const RESULT_TONE: Record<string, string> = {
+  won: "text-emerald-700",
+  lost: "text-red-600",
+  void: "text-amber-700",
+  inplay: "text-sky-700",
+  pending: "text-slate-600",
+};
+
+/** One group per match: a lead line for the best pick, then one extra line per remaining pick. */
+function MatchLineGroup({
   selections,
   onSelect,
   onOpenMatch,
-  compact = false,
 }: {
   selections: SelectionSummary[];
   onSelect: (row: SelectionSummary) => void;
   onOpenMatch?: (matchId: number, predictionId?: number) => void;
-  compact?: boolean;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const sorted = [...selections].sort((a, b) => b.q_score - a.q_score);
 
   return (
-    <section className={`match-card ${matchDisplayState(selections[0])} p-3 sm:p-4`}>
-      <MatchCard
-        selections={selections}
+    <li
+      className={`picks-match-line border-b border-slate-100 px-4 py-2 sm:px-5 ${matchDisplayState(sorted[0]) === "live" ? "live" : matchDisplayState(sorted[0])}`}
+      aria-label={`${sorted[0].home_team} vs ${sorted[0].away_team}`}
+    >
+      <MatchPickLine
+        row={sorted[0]}
+        showTeams
         onSelect={onSelect}
-        onOpenMatch={onOpenMatch}
         onOpenDetails={() => setDetailsOpen(true)}
-        compact={compact}
+        onOpenMatch={onOpenMatch}
       />
+      {sorted.slice(1).map((row) => (
+        <MatchPickLine
+          key={row.prediction_id}
+          row={row}
+          showTeams={false}
+          onSelect={onSelect}
+          onOpenDetails={() => setDetailsOpen(true)}
+          onOpenMatch={onOpenMatch}
+        />
+      ))}
       {detailsOpen && (
         <MatchDetailsDialog
           selections={sorted}
           onClose={() => setDetailsOpen(false)}
-          onSelect={row => { setDetailsOpen(false); onSelect(row) }}
+          onSelect={(row) => { setDetailsOpen(false); onSelect(row) }}
           onOpenMatch={onOpenMatch}
         />
       )}
-    </section>
+    </li>
+  );
+}
+
+/** One pick rendered as a single dense line: fixture, status, market, price and evidence. */
+function MatchPickLine({
+  row,
+  showTeams,
+  onSelect,
+  onOpenDetails,
+  onOpenMatch,
+}: {
+  row: SelectionSummary;
+  showTeams: boolean;
+  onSelect: (row: SelectionSummary) => void;
+  onOpenDetails: () => void;
+  onOpenMatch?: (matchId: number, predictionId?: number) => void;
+}) {
+  const { isInSlip, toggleLeg, legForMatch } = useAccaSlip();
+  const inSlip = isInSlip(row.prediction_id);
+  const swapsLeg = legForMatch(row.match_id)?.prediction_id !== row.prediction_id && legForMatch(row.match_id) != null;
+  const kickoffPassed = matchKickoffPassed(row);
+  const noPrice = row.best_odds == null || !Number.isFinite(row.best_odds);
+  const slipDisabled = kickoffPassed || noPrice;
+  const state = matchDisplayState(row);
+  const score = row.home_goals != null && row.away_goals != null ? `${row.home_goals}–${row.away_goals}` : null;
+  const resultState = (row.result ?? (row.match_status === "live" ? "inplay" : "pending")) as "won" | "lost" | "void" | "inplay" | "pending";
+  const edgeValue = row.edge != null && Number.isFinite(row.edge) ? row.edge : null;
+
+  return (
+    <div className={`${LINE_GRID} py-1.5`}>
+      {/* Fixture group: kickoff · teams · status. Dissolves into grid columns at lg. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 lg:contents">
+        {/* Kickoff */}
+        <span className="font-mono text-sm tabular-nums text-slate-600">{formatKickoff(row.kickoff_at)}</span>
+
+        {/* Match name + score; opens the details dialog (keeps the .match-row-teams hook). */}
+        {showTeams ? (
+          <button
+            type="button"
+            className="match-row-teams min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            title={`Open details for ${row.home_team} vs ${row.away_team}`}
+            aria-haspopup="dialog"
+            onClick={onOpenDetails}
+          >
+            <span className="font-semibold text-slate-900">{row.home_team}</span>
+            {score ? (
+              <b className="mx-1.5 font-mono tabular-nums text-slate-900">{score}</b>
+            ) : (
+              <span className="mx-1 font-normal text-slate-600">vs</span>
+            )}
+            <span className="font-semibold text-slate-900">{row.away_team}</span>
+          </button>
+        ) : (
+          <span aria-hidden="true" />
+        )}
+
+        {/* Status */}
+        <span className={`whitespace-nowrap text-sm font-medium ${LINE_STATUS_TONE[state]}`}>{LINE_STATUS_LABEL[state]}</span>
+      </span>
+
+      {/* Pick group: market · price · evidence · actions. Dissolves into grid columns at lg. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 lg:contents">
+        {/* Pick: market + selection; opens the pick's full evidence drawer. The
+            market label is hidden when it reads the same as the selection. */}
+        <button
+          type="button"
+          className="min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          title={`Open pick evidence for ${formatSelection(row.selection)}`}
+          onClick={() => onSelect(row)}
+        >
+          <b className="font-semibold text-slate-900">{formatSelection(row.selection)}</b>
+          {formatMarket(row.market) !== formatSelection(row.selection) && (
+            <span className="ml-1.5 whitespace-nowrap text-slate-600">{formatMarket(row.market)}</span>
+          )}
+        </button>
+
+        {/* Odds */}
+        <span className="whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-slate-900">
+          {row.best_odds != null && Number.isFinite(row.best_odds) ? `${row.best_odds.toFixed(2)}×` : "—"}
+        </span>
+
+        {/* Model chance */}
+        <span className="whitespace-nowrap font-mono text-sm tabular-nums text-slate-700" title="QwantEj model probability">
+          {row.model_probability != null && Number.isFinite(row.model_probability) ? `${(row.model_probability * 100).toFixed(1)}%` : "—"}
+        </span>
+
+        {/* Edge */}
+        <span
+          className={`whitespace-nowrap font-mono text-sm tabular-nums ${edgeValue != null && edgeValue > 0 ? "font-semibold text-emerald-700" : "text-slate-600"}`}
+          title="Model chance minus market chance"
+        >
+          {edgeValue != null ? `${edgeValue >= 0 ? "+" : ""}${(edgeValue * 100).toFixed(1)}pp` : "—"}
+        </span>
+
+        {/* Q-score + grade */}
+        <span className="whitespace-nowrap font-mono text-sm tabular-nums text-slate-700" title={`Q ${row.q_score.toFixed(1)}${row.q_grade ? ` · grade ${row.q_grade}` : ""}`}>
+          {row.q_score.toFixed(1)}
+          {row.q_grade ? <b className="ml-1 font-mono text-slate-900">{row.q_grade}</b> : null}
+        </span>
+
+        {/* Result */}
+        <b className={`whitespace-nowrap text-sm font-semibold ${RESULT_TONE[resultState] ?? RESULT_TONE.pending}`}>
+          {selectionStatusLabel(resultState)}
+        </b>
+
+        {/* Actions: ACCA slip toggle + full match analysis. */}
+        <span className="flex items-center justify-start gap-1 lg:justify-end">
+        <button
+          type="button"
+          onClick={slipDisabled ? undefined : () => toggleLeg(row)}
+          disabled={slipDisabled}
+          aria-pressed={inSlip}
+          title={[
+            inSlip ? "In the ACCA slip" : "Add to the ACCA slip",
+            kickoffPassed ? "Kickoff has passed — price no longer available." : null,
+            noPrice ? "No captured bookmaker price for this market." : null,
+            swapsLeg && !slipDisabled ? "Swaps the leg on this match." : null,
+          ].filter(Boolean).join(" ")}
+          className={`inline-flex min-h-9 items-center whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 ${
+            inSlip
+              ? "border-emerald-700 bg-emerald-700 text-white"
+              : "border-slate-200 bg-white text-slate-700 hover:border-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+          }`}
+        >
+          {inSlip ? "In slip ✓" : swapsLeg ? "Swap leg" : "+ Slip"}
+        </button>
+        {onOpenMatch && (
+          <button
+            type="button"
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md border border-slate-200 bg-white text-sm text-slate-600 transition-colors hover:border-emerald-700 hover:text-emerald-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            title="Full match analysis"
+            aria-label={`Full match analysis for ${row.home_team} vs ${row.away_team}`}
+            onClick={() => onOpenMatch(row.match_id, row.prediction_id)}
+          >
+            ↗
+          </button>
+        )}
+        </span>
+      </span>
+    </div>
   );
 }
 

@@ -204,7 +204,7 @@ export default function MyBetsPage() {
     <header className="space-y-2">
       <span className="text-sm font-semibold text-slate-600">Manually recorded bookmaker activity</span>
       <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">My bets</h1>
-      <p className="max-w-3xl text-base leading-relaxed text-slate-600">Record bets you placed yourself, then enter the bookmaker’s final return. QwantEj does not place, verify, or settle bets on your behalf. This journal is private to the operator account.</p>
+      <p className="text-base leading-relaxed text-slate-600">Record bets you placed yourself, then enter the bookmaker’s final return. QwantEj does not place, verify, or settle bets on your behalf. This journal is private to the operator account.</p>
     </header>
 
     {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{error}<button className="ml-3 font-semibold underline" onClick={() => void load()}>Retry</button></div>}

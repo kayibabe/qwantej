@@ -357,7 +357,7 @@ export default function PublicHome({ date, onDateChange, onSignIn, onCreateAccou
 
   const sectionKickerClass = 'text-sm font-bold leading-normal text-emerald-700'
   const sectionTitleClass = 'mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl font-display'
-  const sectionCopyClass = 'mt-3 max-w-3xl text-base leading-relaxed text-slate-700'
+  const sectionCopyClass = 'mt-3 text-base leading-relaxed text-slate-700'
   const primaryButtonClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-base font-semibold leading-normal text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer ${focusRingClass}`
   const secondaryButtonClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-base font-semibold leading-normal text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer ${focusRingClass}`
   const textLinkClass = `inline-flex min-h-11 items-center gap-1 rounded text-base font-semibold leading-normal text-emerald-700 hover:text-emerald-800 ${focusRingClass}`
@@ -391,7 +391,7 @@ export default function PublicHome({ date, onDateChange, onSignIn, onCreateAccou
           <div>
             <span className={sectionKickerClass}>EVIDENCE-LED FOOTBALL SELECTIONS</span>
             <h1 id="public-hero-title" className="mt-3 max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl font-display">Football picks, <em className="not-italic text-emerald-700">with a record.</em></h1>
-            <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-700">Free accounts follow dated published tickets: the matches, kickoff and final settlement. Pro adds each selection, the captured odds and the model chance behind it.</p>
+            <p className="mt-4 text-base leading-relaxed text-slate-700">Free accounts follow dated published tickets: the matches, kickoff and final settlement. Pro adds each selection, the captured odds and the model chance behind it.</p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button type="button" className={primaryButtonClass} onClick={onCreateAccount}>Follow the daily slate</button>
               <a className={secondaryButtonClass} href="#public-matches">Browse fixtures</a>
