@@ -29,8 +29,8 @@ type Page = ModulePage | 'home' | 'match' | 'upgrade' | 'login' | 'reset-passwor
 type Workspace = 'football' | 'research' | 'betting'
 type ResearchTab = 'picks' | 'odds-policy' | 'market-roi' | 'band-mix' | 'passed'
 const RESEARCH_TABS: ResearchTab[] = ['picks', 'odds-policy', 'market-roi', 'band-mix', 'passed']
-type OverviewTab = 'fixtures' | 'picks' | 'tickets' | 'passed'
-const OVERVIEW_TABS: OverviewTab[] = ['fixtures', 'picks', 'tickets', 'passed']
+type OverviewTab = 'fixtures' | 'picks' | 'published' | 'tickets' | 'passed'
+const OVERVIEW_TABS: OverviewTab[] = ['fixtures', 'picks', 'published', 'tickets', 'passed']
 const MATCH_RETURN_ROUTES = new Set(['/tickets', '/matches', '/research', '/bets', '/tracker', '/live', '/insights'])
 
 class RouteErrorBoundary extends Component<{ children: ReactNode; onRetry: () => void }, { failed: boolean }> {
@@ -159,13 +159,19 @@ function DateNav({ date, onChange, context }: { date: string; onChange: (value: 
   </div>
 }
 
+/** The former standalone /published page preselects the published tab of Today. */
+function overviewTabFromLocation(): OverviewTab {
+  if (window.location.pathname.replace(/\/$/, '') === '/published') return 'published'
+  return overviewTabFromSearch(window.location.search)
+}
+
 export default function App() {
   const { user, loading: authLoading } = useAuth()
   const isInternal = user?.role === 'admin'
   const [page, setPage] = useState<Page>(() => routePage(window.location.pathname))
   const [routeAttempt, setRouteAttempt] = useState(0)
   const [researchTab, setResearchTab] = useState<ResearchTab>(() => researchTabFromSearch(window.location.search))
-  const [overviewTab, setOverviewTab] = useState<OverviewTab>(() => overviewTabFromSearch(window.location.search))
+  const [overviewTab, setOverviewTab] = useState<OverviewTab>(() => overviewTabFromLocation())
   const [matchId, setMatchId] = useState<number | null>(() => routeMatchId(window.location.pathname))
   const [predictionId, setPredictionId] = useState<number | null>(() => routePredictionId(window.location.search))
   const [matchReturnTo, setMatchReturnTo] = useState<string>(() => matchReturnPath(window.location.search))
@@ -194,6 +200,11 @@ export default function App() {
     const url = new URL(window.location.href)
     // The former standalone /matches page now lives inside Today.
     if (url.pathname.replace(/\/$/, '') === '/matches') url.pathname = '/tickets'
+    // The former standalone Published picks page now lives inside Today.
+    if (url.pathname.replace(/\/$/, '') === '/published') {
+      url.pathname = '/tickets'
+      url.searchParams.set('tab', 'published')
+    }
     if (date === TODAY) url.searchParams.delete('date')
     else url.searchParams.set('date', date)
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
@@ -207,7 +218,7 @@ export default function App() {
       setPredictionId(routePredictionId(window.location.search))
       setMatchReturnTo(matchReturnPath(window.location.search))
       setResearchTab(researchTabFromSearch(window.location.search))
-      setOverviewTab(overviewTabFromSearch(window.location.search))
+      setOverviewTab(overviewTabFromLocation())
       setDate(dateFromSearch(window.location.search))
     }
     window.addEventListener('popstate', onPopState)
@@ -431,6 +442,7 @@ export default function App() {
     ...(isInternal ? [
       { id: 'today-picks', label: 'Open system picks', group: 'Today', hint: 'Qualified selections for the selected date', keywords: 'today candidates', onRun: () => openOverviewTab('picks') },
       { id: 'today-tickets', label: 'Open accumulator tickets', group: 'Today', hint: 'Published tiers for the selected date', keywords: 'today acca', onRun: () => openOverviewTab('tickets') },
+      { id: 'today-published', label: 'Open published picks', group: 'Today', hint: 'Market × Model simulation ledger for the selected date', keywords: 'published picks simulation ledger', onRun: () => openOverviewTab('published') },
       { id: 'today-rejected', label: 'Open rejection ledger', group: 'Today', hint: 'Why candidates were passed', keywords: 'today passed why', onRun: () => openOverviewTab('passed') },
     ] : []),
   ]
@@ -630,8 +642,10 @@ function routePage(pathname: string): Page {
   if (path === '/verify-email') return 'verify-email'
   if (path === '/upgrade') return 'upgrade'
   if (/^\/match\/\d+$/.test(path)) return 'match'
-  // The former /matches page is now the "System picks" tab of Today.
+  // The former standalone /matches page is now the "System picks" tab of Today.
   if (path === '/matches') return 'tickets'
+  // The former standalone Published picks page is now a Today tab.
+  if (path === '/published') return 'tickets'
   if (path === '/tickets' || path === '/live' || path === '/insights' || path === '/research' || path === '/bets') return path.slice(1) as ModulePage
   if (path === '/tracker' || path === '/analytics' || path === '/admin') return path.slice(1) as ModulePage
   return 'tickets'

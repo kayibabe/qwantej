@@ -10,6 +10,7 @@ export interface DailyTicketsPageProps {
 export type DailyTab =
   | "tickets"
   | "picks"
+  | "published"
   | "fixtures"
   | "passed"
   | "odds-policy"

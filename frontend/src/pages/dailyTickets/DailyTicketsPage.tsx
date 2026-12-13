@@ -24,6 +24,7 @@ import SelectionDetail, {
   type DetailSelection,
 } from "../../components/SelectionDetail";
 import type { MarketRoiDailyData } from "./MarketRoiDaily";
+import type { DailyUniquePicks } from "../Analytics";
 import { TicketGridSkeleton } from "./TicketGridSkeleton";
 import PipelineRibbon, { type PipelineStep } from "./PipelineRibbon";
 import {
@@ -39,6 +40,7 @@ const MarketRoiDaily = lazy(() => import("./MarketRoiDaily").then((module) => ({
 const BandMixDaily = lazy(() => import("./BandMixDaily").then((module) => ({ default: module.BandMixDaily })));
 const AllMatches = lazy(() => import("./AllMatches").then((module) => ({ default: module.AllMatches })));
 const FixtureExplorer = lazy(() => import("./FixtureExplorer").then((module) => ({ default: module.FixtureExplorer })));
+const PublishedSimulationCard = lazy(() => import("../Analytics").then((module) => ({ default: module.PublishedSimulationCard })));
 
 export default function DailyTicketsPage({ date, initialTab = "fixtures", mode = "overview", onOpenMatch, onTabChange, onUpgrade }: DailyTicketsPageProps & { onOpenMatch?: (matchId: number, predictionId?: number) => void }) {
   const { user, loading: authLoading } = useAuth();
@@ -69,6 +71,9 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
   const [pickCountsStale, setPickCountsStale] = useState(false);
   const [marketRoiRefreshing, setMarketRoiRefreshing] = useState(false);
   const [marketRoiRequestDate, setMarketRoiRequestDate] = useState<string | null>(null);
+  const [publishedDaily, setPublishedDaily] = useState<DailyUniquePicks | null>(null);
+  const [publishedLoadedDate, setPublishedLoadedDate] = useState<string | null>(null);
+  const [publishedLoaded, setPublishedLoaded] = useState(false);
   const [focusMatchId, setFocusMatchId] = useState<number | null>(null);
   const [candidatesLoaded, setCandidatesLoaded] = useState(false);
   const [rejectedLoaded, setRejectedLoaded] = useState(false);
@@ -96,7 +101,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
   // start of the funnel rather than rendering an empty workspace.
   useEffect(() => {
     if (authLoading || mode !== "overview") return;
-    if (tab === "passed" && !isAdmin) {
+    if ((tab === "passed" || tab === "published") && !isAdmin) {
       setTab("fixtures");
       onTabChange?.("fixtures");
     }
@@ -155,6 +160,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
       const wantsCandidates = canExploreMarkets && (overview || tab === "picks" || tab === "passed");
       const wantsRejected = isAdmin && (overview || tab === "passed");
       const wantsMarketRoi = isAdmin && tab === "market-roi";
+      const wantsPublished = isAdmin && (overview || tab === "published");
       if (wantsMarketRoi) {
         setMarketRoiRefreshing(true);
         setMarketRoiRequestDate(targetDate);
@@ -167,19 +173,25 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           return null;
         })
         : Promise.resolve(null);
+      // Published simulation picks come from the performance ledger API, which
+      // is admin-only; a failure leaves the tab showing its empty state.
+      const publishedPromise = wantsPublished
+        ? import("../Analytics").then(({ fetchDailyUniquePicks }) => fetchDailyUniquePicks(targetDate))
+        : Promise.resolve(null);
       // Coverage counts are public to signed-in accounts, so every role gets
       // them alongside the fixture list. A failure must not hide fixtures: a
       // null result leaves the badge out rather than claiming "no picks".
       const pickCountsPromise = wantsFixtures
         ? fetchQualifiedPickCounts(targetDate, minQScore).catch(() => null)
         : Promise.resolve(null);
-      const [tickets, fixtureRows, countRows, allRows, rejectedRows, marketRoiRows] = await Promise.all([
+      const [tickets, fixtureRows, countRows, allRows, rejectedRows, marketRoiRows, publishedRows] = await Promise.all([
         wantsTickets ? fetchDailyTickets(targetDate) : Promise.resolve(null),
         wantsFixtures ? fetchMatchFixtures(targetDate) : Promise.resolve(null),
         pickCountsPromise,
         wantsCandidates ? fetchQualifiedSelections(targetDate, minQScore) : Promise.resolve(null),
         wantsRejected ? fetchRejectedSelections(targetDate) : Promise.resolve(null),
         marketRoiPromise,
+        publishedPromise,
       ]);
       if (request !== requestVersion.current) return;
       setError(null);
@@ -209,6 +221,11 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
         setMarketRoi(marketRoiRows);
         if (marketRoiRows) setMarketRoiError(null);
         setMarketRoiRefreshing(false);
+      }
+      if (wantsPublished) {
+        setPublishedDaily(publishedRows?.daily ?? null);
+        setPublishedLoadedDate(publishedRows?.loadedDate ?? null);
+        setPublishedLoaded(true);
       }
       loadedKey.current = requestedKey;
       setDataCheckedAt(new Date());
@@ -315,6 +332,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
     ? [
         ["fixtures", "All fixtures"],
         ["picks", "System picks"],
+        ...(isAdmin ? [["published", "Published picks"] as [DailyTab, string]] : []),
         ["tickets", "Accumulator tickets"],
         ...(isAdmin ? [["passed", "Rejected / why"] as [DailyTab, string]] : []),
       ]
@@ -371,6 +389,15 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
 
   const pickCount = canExploreMarkets && candidatesLoaded ? pickedMatchTotal || qScoreMatchCount : null;
   const publishedCount = publicPublishedTickets.length;
+  const publishedSimulation = publishedDaily?.published_simulation ?? null;
+  const publishedSimulationCount = publishedSimulation?.rows.length ?? 0;
+  const publishedNote = !publishedLoaded
+    ? "open the ledger"
+    : publishedSimulationCount > 0
+      ? "qualifying Market × Model picks"
+      : publishedSimulation?.qualifies
+        ? "combinations qualify, no picks today"
+        : "no combinations qualify";
   const latestPublicationTime = latestPublication
     ? new Date(latestPublication).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Blantyre" })
     : null;
@@ -400,6 +427,12 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
           value: pickCount ?? "—",
           note: canExploreMarkets ? "matches with a qualified pick" : "Pro · open to preview",
         },
+        ...(isAdmin ? [{
+          key: "published" as DailyTab,
+          label: "Published picks",
+          value: publishedLoaded ? publishedSimulationCount : "—",
+          note: publishedNote,
+        }] : []),
         {
           key: "tickets",
           label: "Accumulator tickets",
@@ -417,6 +450,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
   const tabCounts: Partial<Record<DailyTab, number>> = {
     fixtures: fixtures.length,
     ...(pickCount != null ? { picks: pickCount } : {}),
+    ...(isAdmin && publishedLoaded ? { published: publishedSimulationCount } : {}),
     ...(data ? { tickets: publishedCount } : {}),
     ...(isAdmin && rejectedLoaded ? { passed: rejected.length } : {}),
   };
@@ -585,6 +619,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
 
           {tab === "fixtures" && <ViewIntro eyebrow="Fixtures" title="All fixtures for this date" body="Every scheduled fixture for this date. Use search and filters to narrow the list, then open picks where available." />}
           {tab === "picks" && canExploreMarkets && <ViewIntro eyebrow="System picks" title="System picks for this date" body="Qualified picks grouped by match. Use the filters below to narrow the list. A pick shown here is not the same as a published accumulator ticket." />}
+          {isAdmin && tab === "published" && <ViewIntro eyebrow="Published picks" title="Published simulation picks for this date" body="Market × Model combinations that clear the all-time 5% ROI ledger, listed at their frozen odds with settlement and profit and loss, plus the model ticket preview." />}
           {tab === "tickets" && <ViewIntro eyebrow="Accumulator tickets" title="Tickets assembled from this date’s picks" body={canExploreMarkets ? "Each published tier is a fixed combination of qualified picks. Open a leg to review its evidence. The stake field is a what-if calculation only." : "Each published tier is a fixed combination of qualified picks. Free shows the match legs and settlement status; Pro unlocks selections, prices, and evidence."} />}
 
           {tab === "fixtures" && <Suspense fallback={<RouteLoading label="Loading fixtures…" />}><FixtureExplorer fixtures={fixtures} pickCounts={pickCounts} countsStale={pickCountsStale || Boolean(error)} onOpenPicks={canExploreMarkets ? openFixturePicks : undefined} /></Suspense>}
@@ -609,6 +644,20 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
                 <p className="text-sm text-slate-600">Recommendations are informational. Football outcomes are uncertain; no result is guaranteed.</p>
               </div>
             </section>
+          )}
+          {isAdmin && tab === "published" && (
+            <Suspense fallback={<RouteLoading label="Loading published picks…" />}>
+              <PublishedSimulationCard
+                daily={publishedDaily}
+                date={date}
+                dateLabel={formatDate(date)}
+                loading={loading && !publishedLoaded}
+                failed={publishedLoaded && publishedDaily == null}
+                snapshotIsOtherDate={publishedDaily != null && publishedLoadedDate != null && publishedLoadedDate !== date}
+                loadedDate={publishedLoadedDate}
+                stake={1}
+              />
+            </Suspense>
           )}
           {isAdmin && tab === "odds-policy" && (
             <Suspense fallback={<RouteLoading label="Loading policy review…" />}><ParameterSweepPicks

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import './Analytics.css'
 import { fmtUnits, fmtUnitPnl } from '../utils/currency'
 import { handleArrowTab } from '../utils/tabs'
@@ -34,7 +34,7 @@ interface WalkForwardAccumulators {
   all_unique: WalkForwardAccumulatorSet
   published: WalkForwardAccumulatorSet
 }
-interface DailyLedgerSnapshot { rows: RecommendationPick[]; roi_combinations: PickRoiCombination[]; walk_forward?: WalkForwardAccumulators | null }
+export interface DailyLedgerSnapshot { rows: RecommendationPick[]; roi_combinations: PickRoiCombination[]; walk_forward?: WalkForwardAccumulators | null }
 interface MarketGateStatus {
   market: string
   status: 'qualifying' | 'decayed' | 'below_threshold'
@@ -540,7 +540,7 @@ function PickLedger() {
   </>
 }
 
-function todayInBlantyre() {
+export function todayInBlantyre() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Blantyre', year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(new Date())
@@ -570,20 +570,30 @@ export function emptyDayCopy(ungatedCount: number) {
       }
 }
 
-function DailyQualifyingMatches() {
-  const [date, setDate] = useState(todayInBlantyre)
+export interface DailyRecommendationPicksState {
+  daily: DailyUniquePicks | null
+  ledgerSnapshot: DailyLedgerSnapshot | null
+  loadedDate: string | null
+  loading: boolean
+  failed: boolean
+  dateLabel: string
+}
+
+/**
+ * Fetches the recommendation-picks payload for one date. Keeps the last
+ * successful snapshot visible while a new date or refresh loads, so the
+ * ledger views never flash empty between refetches.
+ */
+export function useDailyRecommendationPicks(date: string): DailyRecommendationPicksState {
   const [daily, setDaily] = useState<DailyUniquePicks | null>(null)
   const [ledgerSnapshot, setLedgerSnapshot] = useState<DailyLedgerSnapshot | null>(null)
   const [loadedDate, setLoadedDate] = useState<string | null>(null)
-  const [flatStake, setFlatStake] = useState(1)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const requestSeq = useRef(0)
-  const today = todayInBlantyre()
   const dateLabel = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'full', timeZone: 'Africa/Blantyre',
   }).format(dateAtBlantyreNoon(date))
-  const ungatedCount = daily?.ungated?.rows.length ?? 0
 
   useEffect(() => {
     let active = true
@@ -620,8 +630,52 @@ function DailyQualifyingMatches() {
     }
   }, [date])
 
-  const selectedDate = date
+  return { daily, ledgerSnapshot, loadedDate, loading, failed, dateLabel }
+}
+
+export interface DailyUniquePicksFetch { daily: DailyUniquePicks | null; loadedDate: string | null }
+
+/**
+ * One-shot fetch of the recommendation-picks payload for a date, for callers
+ * that manage their own refresh loop (the Today page preloads the Published
+ * picks tab alongside its other headline tabs). Returns null on any failure.
+ */
+export async function fetchDailyUniquePicks(date: string): Promise<DailyUniquePicksFetch | null> {
+  try {
+    const params = new URLSearchParams({ daily_date: date, source: 'all', limit: '2000' })
+    const response = await fetch(`/api/v1/performance/recommendation-picks?${params}`)
+    if (!response.ok) return null
+    const value = await response.json()
+    return { daily: value.daily_unique ?? null, loadedDate: value.daily_unique?.date ?? date }
+  } catch {
+    return null
+  }
+}
+
+/** Shared date stepper for the daily ledger views (±2 day strip, calendar, arrows). */
+export function DailyDateNav({ date, setDate, today }: { date: string; setDate: (value: string) => void; today: string }) {
+  const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700'
   const dateOptions = [-2, -1, 0, 1, 2].map(offset => shiftIsoDate(date, offset))
+  return <div className="daily-date-nav" role="group" aria-label="Choose qualifying match date">
+    <button type="button" className={`daily-date-arrow min-h-11 min-w-11 ${focusClass}`} aria-label="Previous day" onClick={() => setDate(shiftIsoDate(date, -1))}>‹</button>
+    <div className="daily-date-strip">{dateOptions.map(option => {
+      const optionDate = dateAtBlantyreNoon(option)
+      const weekday = option === today ? 'Today' : new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'Africa/Blantyre' }).format(optionDate)
+      const day = new Intl.DateTimeFormat(undefined, { day: '2-digit', timeZone: 'Africa/Blantyre' }).format(optionDate)
+      return <button type="button" key={option} className={`daily-date-option min-h-11 ${focusClass}${option === date ? ' selected' : ''}`} aria-pressed={option === date} aria-label={new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'Africa/Blantyre' }).format(optionDate)} onClick={() => setDate(option)}><span>{weekday}</span><strong>{day}</strong></button>
+    })}</div>
+    {date !== today && <button type="button" className={`daily-date-today min-h-11 ${focusClass}`} aria-label="Go to today" onClick={() => setDate(today)}>Today</button>}
+    <label className="daily-date-calendar" title="Choose date"><span aria-hidden="true">▦</span><input className={analyticsInputClass} type="date" aria-label="Choose date" value={date} onChange={event => event.target.value && setDate(event.target.value)} /></label>
+    <button type="button" className={`daily-date-arrow min-h-11 min-w-11 ${focusClass}`} aria-label="Next day" onClick={() => setDate(shiftIsoDate(date, 1))}>›</button>
+  </div>
+}
+
+function DailyQualifyingMatches() {
+  const [date, setDate] = useState(todayInBlantyre)
+  const today = todayInBlantyre()
+  const { daily, ledgerSnapshot, loadedDate, loading, failed, dateLabel } = useDailyRecommendationPicks(date)
+  const [flatStake, setFlatStake] = useState(1)
+  const ungatedCount = daily?.ungated?.rows.length ?? 0
   const stale = failed && (daily != null || ledgerSnapshot != null)
   const snapshotIsOtherDate = daily != null && loadedDate != null && loadedDate !== date
   const status = stale && snapshotIsOtherDate
@@ -631,24 +685,12 @@ function DailyQualifyingMatches() {
         : loading ? `Loading ledger picks and results for ${dateLabel}…`
           : failed ? `Ledger picks are unavailable for ${dateLabel}. No snapshot has loaded yet.`
             : `Ledger picks for ${dateLabel} are up to date.`
-  const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700'
   return <div className="daily-qualifying-stack">
     <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-base leading-relaxed text-slate-600" aria-live="polite">{status}</p>
     <DailyAccumulatorSummary snapshot={ledgerSnapshot} stake={flatStake} onStakeChange={setFlatStake} throughDate={shiftIsoDate(today, -1)} loading={loading} failed={failed} stale={stale} />
     <section className="rounded-xl border border-slate-200 bg-white overflow-hidden daily-qualifying-card">
     <div className="section-header daily-qualifying-header"><div><span className="eyebrow">All Unique · all markets</span><h2 className="section-title">Ledger picks</h2></div>
-      <div className="daily-date-nav" role="group" aria-label="Choose qualifying match date">
-        <button type="button" className={`daily-date-arrow min-h-11 min-w-11 ${focusClass}`} aria-label="Previous day" onClick={() => setDate(value => shiftIsoDate(value, -1))}>‹</button>
-        <div className="daily-date-strip">{dateOptions.map(option => {
-          const optionDate = dateAtBlantyreNoon(option)
-          const weekday = option === today ? 'Today' : new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'Africa/Blantyre' }).format(optionDate)
-          const day = new Intl.DateTimeFormat(undefined, { day: '2-digit', timeZone: 'Africa/Blantyre' }).format(optionDate)
-          return <button type="button" key={option} className={`daily-date-option min-h-11 ${focusClass}${option === selectedDate ? ' selected' : ''}`} aria-pressed={option === selectedDate} aria-label={new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'Africa/Blantyre' }).format(optionDate)} onClick={() => setDate(option)}><span>{weekday}</span><strong>{day}</strong></button>
-        })}</div>
-        {date !== today && <button type="button" className={`daily-date-today min-h-11 ${focusClass}`} aria-label="Go to today" onClick={() => setDate(today)}>Today</button>}
-        <label className="daily-date-calendar" title="Choose date"><span aria-hidden="true">▦</span><input className={analyticsInputClass} type="date" aria-label="Choose date" value={date} onChange={event => event.target.value && setDate(event.target.value)} /></label>
-        <button type="button" className={`daily-date-arrow min-h-11 min-w-11 ${focusClass}`} aria-label="Next day" onClick={() => setDate(value => shiftIsoDate(value, 1))}>›</button>
-      </div>
+      <DailyDateNav date={date} setDate={setDate} today={today} />
     </div>
     <span className="daily-selected-date text-base text-slate-600">{dateLabel}</span>
     {snapshotIsOtherDate && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-base leading-relaxed text-amber-800" role="status">Showing the saved snapshot for {loadedDate}, not the selected date {date}.</p>}
@@ -673,8 +715,28 @@ function DailyQualifyingMatches() {
         </>}
   </section>
   {daily && <UngatedDailyPicks daily={daily} />}
-  <section className="rounded-xl border border-slate-200 bg-white overflow-hidden daily-qualifying-card published-simulation-card" aria-labelledby="published-simulation-title">
-    <div className="section-header daily-qualifying-header"><div><span className="eyebrow">Published · Market × Model · 5% simulation</span><h2 className="section-title" id="published-simulation-title">Published simulation picks</h2></div></div>
+  <PublishedSimulationCard daily={daily} date={date} dateLabel={dateLabel} loading={loading} failed={failed} snapshotIsOtherDate={snapshotIsOtherDate} loadedDate={loadedDate} stake={flatStake} />
+</div>
+}
+
+/**
+ * The "Published · Market × Model · 5% simulation" card. Shared between the
+ * daily ledger view and the standalone Published picks page; the standalone
+ * page renders its own date navigation in the card header via `dateNav`.
+ */
+export function PublishedSimulationCard({ daily, date, dateLabel, loading, failed, snapshotIsOtherDate, loadedDate, stake, dateNav }: {
+  daily: DailyUniquePicks | null
+  date: string
+  dateLabel: string
+  loading: boolean
+  failed: boolean
+  snapshotIsOtherDate: boolean
+  loadedDate: string | null
+  stake: number
+  dateNav?: ReactNode
+}) {
+  return <section className="rounded-xl border border-slate-200 bg-white overflow-hidden daily-qualifying-card published-simulation-card" aria-labelledby="published-simulation-title">
+    <div className="section-header daily-qualifying-header"><div><span className="eyebrow">Published · Market × Model · 5% simulation</span><h2 className="section-title" id="published-simulation-title">Published simulation picks</h2></div>{dateNav}</div>
     <span className="daily-selected-date text-base text-slate-600">For {dateLabel}</span>
     {snapshotIsOtherDate && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-base leading-relaxed text-amber-800" role="status">Showing the Published simulation snapshot for {loadedDate}, not the selected date {date}.</p>}
     {loading && !daily ? <div className="daily-qualifying-status">Loading Published picks for {dateLabel}…</div>
@@ -692,11 +754,11 @@ function DailyQualifyingMatches() {
         </div>}
         {daily.published_simulation.qualifies
           ? daily.published_simulation.rows.length > 0
-            ? <><DailyQualifyingMatchTable rows={daily.published_simulation.rows} /><DailyAccumulatorPreview title="Published simulation" rows={daily.published_simulation.rows} stake={flatStake} /></>
+            ? <><DailyQualifyingMatchTable rows={daily.published_simulation.rows} /><DailyAccumulatorPreview title="Published simulation" rows={daily.published_simulation.rows} stake={stake} /></>
             : <AnalyticsEmpty title="No Published picks from qualifying combinations on this date" body="The all-time combinations meet the simulation thresholds, but none have a Published pick on the selected date." compact />
           : <p className="px-4 py-3 text-base leading-relaxed text-slate-600">Published matches appear when a Market × Model combination meets both all-time thresholds. This is an empty result for the selected date, not a failed request.</p>}
       </>}
-  </section></div>
+  </section>
 }
 
 function DailyQualifyingMatchTable({ rows }: { rows: RecommendationPick[] }) {
@@ -937,7 +999,7 @@ function DailyAccumulatorPreview({ title, rows, stake }: { title: string; rows: 
         </div>}
     <details className="daily-acca-legs"><summary className="min-h-11 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Review ticket legs</summary><ul className="text-base text-slate-600">{rows.map(row => <li key={row.pick_id}>
       <span><strong>{row.home_team} vs {row.away_team}</strong><small>{formatMarket(row.market)} · {formatSelection(row.selection)}</small></span>
-      <span>{row.odds == null ? 'Odds unavailable' : row.odds.toFixed(2)} · {formatResult(row.result)}</span>
+      <span>{row.odds == null ? 'Odds unavailable' : row.odds.toFixed(2)} · <span className={`selection-outcome ${row.result}`}>{formatResult(row.result)}</span></span>
     </li>)}</ul></details>
     <p className="daily-acca-note">Uses each pick’s frozen ledger odds. Model preview only — confirm the combined price with your bookmaker before staking.</p>
   </section>

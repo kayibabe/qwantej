@@ -304,6 +304,14 @@
 .daily-acca-status.open { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); }
 .daily-acca-status.won { background: color-mix(in srgb, var(--positive) 12%, var(--surface)); color: var(--positive); }
 .daily-acca-status.lost { background: color-mix(in srgb, var(--negative) 12%, var(--surface)); color: var(--negative); }
+.daily-acca-status.void { background: color-mix(in srgb, var(--warning) 12%, var(--surface)); color: var(--warning); }
+
+/* One distinct colour per settlement outcome in every ledger table:
+   won = green, lost = red, void = amber, pending = muted slate. */
+.selection-outcome.won { color: var(--positive); }
+.selection-outcome.lost { color: var(--negative); }
+.selection-outcome.void { color: var(--warning); }
+.selection-outcome.pending { color: var(--muted); }
 .daily-acca-stake { display: flex; align-items: flex-start; flex-direction: column; gap: 0.375rem; color: var(--text2); font-size: var(--type-small); font-weight: 600; text-align: left; white-space: nowrap; }
 .daily-acca-stake input { width: 150px; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; }
 .daily-acca-stake-display { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; color: var(--muted); font-size: var(--type-small); font-weight: 600; }

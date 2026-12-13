@@ -17,7 +17,7 @@ interface Props {
 export default function PipelineRibbon({ steps, active, onSelect }: Props) {
   return (
     <div
-      className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"
+      className={`grid gap-2 sm:grid-cols-2 ${steps.length > 4 ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}
       data-steps={steps.length}
       role="group"
       aria-label="Daily decision pipeline"
