@@ -1,8 +1,11 @@
 from types import SimpleNamespace
 
+import pytest
+
 from app.models import SelectionResult, TicketType
 from app.services.daily_accumulator import (
     aggregated_leg_conflicts,
+    aggregated_pricing_metrics,
     daily_accumulator_source_snapshots,
     merged_aggregated_legs,
     merged_source_selection_provenance,
@@ -175,3 +178,32 @@ def test_aggregated_conflicts_flag_matches_wanted_by_multiple_sources():
     )
 
     assert conflicts == {10}
+
+
+def test_aggregated_pricing_metrics_market_math():
+    # Fair leg probabilities of 0.8 and 0.7 price a 6.97x-style market ticket:
+    # joint chance is the product of the fair probabilities, no correlation
+    # haircut, and EV = joint chance * combined odds - 1.
+    legs = [
+        SimpleNamespace(probability_snapshot=0.8, odds_snapshot=1.30),
+        SimpleNamespace(probability_snapshot=0.7, odds_snapshot=1.50),
+    ]
+
+    metrics = aggregated_pricing_metrics(legs)
+
+    assert metrics["combined_probability"] == pytest.approx(0.56)
+    assert metrics["adjusted_probability"] == pytest.approx(0.56)
+    assert metrics["correlation_penalty"] == 0.0
+    assert metrics["expected_value"] == pytest.approx(0.56 * 1.95 - 1.0)
+
+
+def test_aggregated_pricing_metrics_unavailable_without_leg_probabilities():
+    legs = [
+        SimpleNamespace(probability_snapshot=0.8, odds_snapshot=1.30),
+        SimpleNamespace(probability_snapshot=None, odds_snapshot=1.50),
+    ]
+
+    metrics = aggregated_pricing_metrics(legs)
+
+    assert metrics["adjusted_probability"] is None
+    assert metrics["expected_value"] is None

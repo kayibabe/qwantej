@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -395,7 +396,14 @@ def _ledger_legs(ledger_rows: list[dict]) -> list[tuple[AggregatedLeg, str]]:
                     market=ledger_row["market"],
                     selection=ledger_row["selection"],
                     odds_snapshot=float(odds),
-                    probability_snapshot=ledger_row.get("model_probability"),
+                    # Market-priced sources carry the fair (de-vigged) market
+                    # probability separately from the model's own view. Use
+                    # the fair probability so the ticket's joint chance and
+                    # EV are consistent with the ticket legs beside it.
+                    probability_snapshot=(
+                        ledger_row.get("published_fair_probability")
+                        or ledger_row.get("model_probability")
+                    ),
                     q_score_snapshot=ledger_row.get("q_score"),
                     edge_snapshot=ledger_row.get("edge"),
                     kickoff_at=kickoff_at,
@@ -450,6 +458,37 @@ def aggregated_leg_conflicts(
     for leg, _ in candidates:
         match_counts[leg.match_id] += 1
     return {match_id for match_id, count in match_counts.items() if count > 1}
+
+
+def aggregated_pricing_metrics(legs: list[CustomAccumulatorLeg]) -> dict:
+    """Joint chance and expected value for an Aggregated ticket.
+
+    Mirrors the builder's market pricing (accumulator_builder._find_best_ticket):
+    legs are distinct matches priced at their fair (de-vigged) probability, so
+    the joint chance is the product of fair leg probabilities with no
+    correlation haircut, and EV = adjusted_probability * combined_odds - 1.
+    Metrics are unavailable (None) when any leg lacks a probability snapshot,
+    rather than silently understating the chance.
+    """
+    probabilities: list[float] = []
+    for leg in legs:
+        probability = leg.probability_snapshot
+        if probability is None or probability <= 0:
+            return {
+                "combined_probability": None,
+                "adjusted_probability": None,
+                "correlation_penalty": None,
+                "expected_value": None,
+            }
+        probabilities.append(float(probability))
+    combined_probability = math.prod(probabilities)
+    combined_odds = math.prod(float(leg.odds_snapshot) for leg in legs)
+    return {
+        "combined_probability": round(combined_probability, 8),
+        "adjusted_probability": round(combined_probability, 8),
+        "correlation_penalty": 0.0,
+        "expected_value": round(combined_probability * combined_odds - 1.0, 6),
+    }
 
 
 async def published_simulation_rows(
@@ -545,6 +584,7 @@ async def create_aggregated_ticket(db: AsyncSession, target_date: date) -> dict:
                 leg.market,
                 leg.selection,
                 leg.odds_snapshot,
+                leg.probability_snapshot,
             )
             for leg in legs
         )
@@ -558,6 +598,7 @@ async def create_aggregated_ticket(db: AsyncSession, target_date: date) -> dict:
                 saved.market,
                 saved.selection,
                 saved.odds_snapshot,
+                saved.probability_snapshot,
             )
             for saved in existing.legs
         )

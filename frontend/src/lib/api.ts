@@ -191,6 +191,10 @@ export interface AggregatedTicket {
   target_date: string
   status: string
   combined_odds: number
+  combined_probability?: number | null
+  adjusted_probability?: number | null
+  correlation_penalty?: number | null
+  expected_value?: number | null
   leg_count: number
   ledger_pick_legs: number
   source_ticket_snapshots: Record<string, { ticket_id?: number; ticket_type?: string; version?: number; publication_hash?: string }>

@@ -30,6 +30,7 @@ from app.services.accumulator_builder import PUBLIC_TICKET_TYPES as BUILDER_PUBL
 from app.services.daily_accumulator import (
     AGGREGATED_SOURCE,
     LEDGER_PICK_SOURCE,
+    aggregated_pricing_metrics,
     is_aggregated_ticket,
 )
 from app.services.ticket_publisher import get_latest_published_tickets, get_ticket_by_id
@@ -240,6 +241,10 @@ class AggregatedTicketOut(BaseModel):
     target_date: str
     status: str
     combined_odds: float
+    combined_probability: Optional[float] = None
+    adjusted_probability: Optional[float] = None
+    correlation_penalty: Optional[float] = None
+    expected_value: Optional[float] = None
     leg_count: int
     ledger_pick_legs: int
     source_ticket_snapshots: dict = Field(default_factory=dict)
@@ -345,12 +350,17 @@ async def _aggregated_ticket(
     if row is None:
         return None
     details = row.settlement_details or {}
+    metrics = aggregated_pricing_metrics(row.legs)
     return AggregatedTicketOut(
         accumulator_id=row.id,
         name=row.name,
         target_date=row.target_date.isoformat(),
         status=row.status.value if hasattr(row.status, "value") else str(row.status),
         combined_odds=round(row.combined_odds, 4),
+        combined_probability=metrics["combined_probability"],
+        adjusted_probability=metrics["adjusted_probability"],
+        correlation_penalty=metrics["correlation_penalty"],
+        expected_value=metrics["expected_value"],
         leg_count=len(row.legs),
         ledger_pick_legs=sum(
             1 for leg in row.legs if leg.source_ticket_type == LEDGER_PICK_SOURCE

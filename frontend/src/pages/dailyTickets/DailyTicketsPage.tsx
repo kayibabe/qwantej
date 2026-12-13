@@ -479,6 +479,8 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
 
   // The Aggregated tier is an automated merge, not an AccumulatorTicket, so
   // its legs lack the model-provenance fields TicketCard tolerates as null.
+  // Joint chance and EV are computed by the backend from the fair (de-vigged)
+  // leg probabilities, matching the market-priced Conservative/Balanced math.
   const aggregatedAsTicket = (row: AggregatedTicket): Ticket => ({
     ticket_id: row.accumulator_id,
     ticket_type: "aggregated",
@@ -506,10 +508,10 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
       result: leg.result,
     })),
     combined_odds: row.combined_odds,
-    combined_probability: null,
-    adjusted_probability: null,
-    correlation_penalty: null,
-    expected_value: null,
+    combined_probability: row.combined_probability ?? null,
+    adjusted_probability: row.adjusted_probability ?? null,
+    correlation_penalty: row.correlation_penalty ?? null,
+    expected_value: row.expected_value ?? null,
     risk_score: null,
     confidence_score: null,
     avg_q_score: null,
@@ -520,6 +522,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
     relaxed_tier: false,
     relaxation_level: 0,
     horizon_days: 0,
+    pricing: data?.pricing ?? "market",
     internal_only: true,
     result: null,
     profit_loss: null,
