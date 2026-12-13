@@ -897,6 +897,15 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
                   </div>
                 </section>
               )}
+
+              {isAdmin && !data?.aggregated && publicPublishedTickets.length > 0 && (
+                <section className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 space-y-2" role="status" aria-label="Aggregated ticket pending">
+                  <strong className="block text-sm font-bold text-amber-900">Aggregated ticket not built yet</strong>
+                  <p className="text-sm leading-relaxed text-amber-900">
+                    It is generated automatically once both Conservative and Balanced are published for this date (the automation watchdog retries the merge every few minutes). If this message persists after today's pipeline finished, the backend may still be running the previous version — redeploy and check the worker logs for <code className="font-mono">pipeline.generate_daily_accumulator</code>.
+                  </p>
+                </section>
+              )}
             </>
           )}
 
