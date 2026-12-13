@@ -47,6 +47,7 @@ async def test_daily_tickets_keeps_candidate_count_when_generation_publishes_not
                 _Result(scalar=generation),
                 _Result(rows=[]),
                 _Result(rows=[]),
+                _Result(rows=[]),
             ]
         )
     )
@@ -89,6 +90,7 @@ async def test_daily_tickets_exposes_valid_partial_generation_rows(monkeypatch):
         execute=AsyncMock(
             side_effect=[
                 _Result(scalar=generation),
+                _Result(rows=[]),
                 _Result(rows=[]),
                 _Result(rows=[safe_ticket]),
             ]
@@ -146,6 +148,7 @@ async def test_daily_tickets_exposes_fallback_pool_context(monkeypatch):
         execute=AsyncMock(
             side_effect=[
                 _Result(scalar=generation),
+                _Result(rows=[]),
                 _Result(rows=[]),
                 _Result(rows=[]),
             ]

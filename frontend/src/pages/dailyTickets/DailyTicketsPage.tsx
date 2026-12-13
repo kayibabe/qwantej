@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth";
-import type { DailyTickets, Leg, MatchFixture, SelectionSummary, Ticket } from "../../lib/api";
+import type { AggregatedTicket, DailyTickets, Leg, MatchFixture, SelectionSummary, Ticket } from "../../lib/api";
 import {
   fetchDailyTickets,
   fetchMatchFixtures,
@@ -477,6 +477,54 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
     }] : []),
   ];
 
+  // The Aggregated tier is an automated merge, not an AccumulatorTicket, so
+  // its legs lack the model-provenance fields TicketCard tolerates as null.
+  const aggregatedAsTicket = (row: AggregatedTicket): Ticket => ({
+    ticket_id: row.accumulator_id,
+    ticket_type: "aggregated",
+    name: row.name,
+    status: row.status,
+    version: 1,
+    legs: row.legs.map((leg) => ({
+      selection_id: leg.prediction_id,
+      prediction_id: leg.prediction_id,
+      match_id: leg.match_id,
+      home_team: leg.home_team,
+      away_team: leg.away_team,
+      competition: leg.competition,
+      kickoff_at: leg.kickoff_at,
+      market: leg.market,
+      selection: leg.selection,
+      model_probability: null,
+      model_agreement: null,
+      best_odds: leg.odds_snapshot,
+      q_score: null,
+      q_grade: null,
+      edge: null,
+      expected_value: null,
+      source_odds_at: null,
+      result: leg.result,
+    })),
+    combined_odds: row.combined_odds,
+    combined_probability: null,
+    adjusted_probability: null,
+    correlation_penalty: null,
+    expected_value: null,
+    risk_score: null,
+    confidence_score: null,
+    avg_q_score: null,
+    avg_edge: null,
+    model_version: "",
+    published_at: row.target_date,
+    publication_hash: "",
+    relaxed_tier: false,
+    relaxation_level: 0,
+    horizon_days: 0,
+    internal_only: true,
+    result: null,
+    profit_loss: null,
+  });
+
   const matchGroups = Object.entries(matches.reduce<Record<number, SelectionSummary[]>>((groups, row) => {
     (groups[row.match_id] ??= []).push(row);
     return groups;
@@ -818,6 +866,34 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
                         />
                       ))}
                     </div>
+                  </div>
+                </section>
+              )}
+
+              {isAdmin && data?.aggregated && (
+                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                  <header className="flex flex-col gap-1 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                      <strong className="block text-sm font-bold text-slate-600">Aggregated ticket</strong>
+                      <small className="block mt-1 text-sm leading-relaxed text-slate-600">
+                        Distinct matches merged from Conservative, Balanced and the day's Published simulation picks — no duplicate legs. Conservative wins when a match appears in more than one source.
+                      </small>
+                    </div>
+                    <span className="font-mono text-sm tabular-nums text-slate-600">
+                      {data.aggregated.leg_count} legs · {data.aggregated.combined_odds.toFixed(2)}×
+                    </span>
+                  </header>
+                  <div className="p-4 grid grid-cols-1 gap-4 w-full">
+                    <TicketCard
+                      ticket={aggregatedAsTicket(data.aggregated)}
+                      tierName="Aggregated"
+                      tierDesc="distinct-match union of the day's sources"
+                      color="#7c3aed"
+                      internal
+                      locked={!canExploreMarkets}
+                      flatStake={flatStakeForTicket(aggregatedAsTicket(data.aggregated))}
+                      showMarketSelections={canExploreMarkets}
+                    />
                   </div>
                 </section>
               )}

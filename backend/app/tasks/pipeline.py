@@ -407,10 +407,14 @@ def generate_tickets(
 
 @celery_app.task(name="pipeline.generate_daily_accumulator", bind=True, max_retries=2)
 def generate_daily_accumulator(self, target_date: str):
-    """Merge the committed Conservative and Balanced tickets once published."""
+    """Merge the committed Conservative and Balanced tickets plus the day's
+    published simulation picks into the daily and Aggregated accumulators."""
     from app.database import AsyncSessionLocal
     from app.services import cache
-    from app.services.daily_accumulator import create_daily_accumulator
+    from app.services.daily_accumulator import (
+        create_aggregated_ticket,
+        create_daily_accumulator,
+    )
 
     async def _run():
         async with cache.lock(
@@ -418,8 +422,9 @@ def generate_daily_accumulator(self, target_date: str):
         ):
             async with AsyncSessionLocal() as db:
                 result = await create_daily_accumulator(db, date.fromisoformat(target_date))
+                aggregated = await create_aggregated_ticket(db, date.fromisoformat(target_date))
                 await db.commit()
-                return result
+                return {"daily_accumulator": result, "aggregated": aggregated}
 
     try:
         result = _run_async(_run())

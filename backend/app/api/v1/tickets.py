@@ -16,6 +16,8 @@ from app.api.security import get_optional_current_user, require_authenticated_us
 from app.database import get_db
 from app.models import (
     AccumulatorTicket,
+    CustomAccumulator,
+    CustomAccumulatorLeg,
     Match,
     PipelineRun,
     TicketGeneration,
@@ -25,6 +27,11 @@ from app.models import (
     RunStatus,
 )
 from app.services.accumulator_builder import PUBLIC_TICKET_TYPES as BUILDER_PUBLIC_TICKET_TYPES
+from app.services.daily_accumulator import (
+    AGGREGATED_SOURCE,
+    LEDGER_PICK_SOURCE,
+    is_aggregated_ticket,
+)
 from app.services.ticket_publisher import get_latest_published_tickets, get_ticket_by_id
 from app.services.pipeline_tracker import infer_pipeline_run_type
 from app.services.ticket_visibility import (
@@ -204,6 +211,41 @@ class PublicProofOut(BaseModel):
     generated_at: str
 
 
+class AggregatedLegOut(BaseModel):
+    model_config = {"protected_namespaces": ()}
+    position: int
+    prediction_id: int
+    match_id: int
+    home_team: str
+    away_team: str
+    competition: str
+    kickoff_at: str
+    market: str
+    selection: str
+    odds_snapshot: float
+    result: str
+    source_ticket_type: Optional[str]
+    source_conflict: bool
+
+
+class AggregatedTicketOut(BaseModel):
+    """The automated Aggregated ticket (Conservative ∪ Balanced ∪ ledger picks).
+
+    Admin-only: its inputs include the observation-only Balanced tier and the
+    admin-only published simulation picks.
+    """
+
+    accumulator_id: int
+    name: str
+    target_date: str
+    status: str
+    combined_odds: float
+    leg_count: int
+    ledger_pick_legs: int
+    source_ticket_snapshots: dict = Field(default_factory=dict)
+    legs: list[AggregatedLegOut]
+
+
 class DailyTicketsOut(BaseModel):
     target_date: str
     qualified_pool: int
@@ -237,6 +279,7 @@ class DailyTicketsOut(BaseModel):
     conservative: Optional[TicketOut]
     balanced: Optional[TicketOut]
     high_odds: Optional[TicketOut]
+    aggregated: Optional[AggregatedTicketOut] = None
     superseded_versions: list[TicketHistoryOut] = Field(default_factory=list)
 
 
@@ -284,6 +327,54 @@ class MatchHistoryOut(BaseModel):
     ticket_types: list[str]
     selections: list[str]
     selection_evidence: list[dict]
+
+
+async def _aggregated_ticket(
+    db: AsyncSession, target: date
+) -> Optional[AggregatedTicketOut]:
+    """Load the automated Aggregated row for a date, if it exists."""
+    result = await db.execute(
+        select(CustomAccumulator)
+        .where(CustomAccumulator.automation_key == f"aggregated:{target.isoformat()}")
+        .options(selectinload(CustomAccumulator.legs))
+    )
+    row = next(
+        (candidate for candidate in result.scalars().all() if is_aggregated_ticket(candidate)),
+        None,
+    )
+    if row is None:
+        return None
+    details = row.settlement_details or {}
+    return AggregatedTicketOut(
+        accumulator_id=row.id,
+        name=row.name,
+        target_date=row.target_date.isoformat(),
+        status=row.status.value if hasattr(row.status, "value") else str(row.status),
+        combined_odds=round(row.combined_odds, 4),
+        leg_count=len(row.legs),
+        ledger_pick_legs=sum(
+            1 for leg in row.legs if leg.source_ticket_type == LEDGER_PICK_SOURCE
+        ),
+        source_ticket_snapshots=dict(details.get("source_ticket_snapshots") or {}),
+        legs=[
+            AggregatedLegOut(
+                position=leg.position,
+                prediction_id=leg.prediction_id,
+                match_id=leg.match_id,
+                home_team=leg.home_team,
+                away_team=leg.away_team,
+                competition=leg.competition,
+                kickoff_at=leg.kickoff_at.isoformat(),
+                market=leg.market,
+                selection=leg.selection,
+                odds_snapshot=leg.odds_snapshot,
+                result=leg.result.value if hasattr(leg.result, "value") else str(leg.result),
+                source_ticket_type=leg.source_ticket_type,
+                source_conflict=leg.source_conflict,
+            )
+            for leg in row.legs
+        ],
+    )
 
 
 @router.get("/daily", response_model=DailyTicketsOut)
@@ -465,6 +556,7 @@ async def get_daily_tickets(
         conservative=mapped.get(TicketType.SAFE),
         balanced=mapped.get(TicketType.BALANCED),
         high_odds=None,
+        aggregated=await _aggregated_ticket(db, target) if admin else None,
         superseded_versions=superseded,
     )
 

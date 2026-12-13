@@ -162,7 +162,39 @@ export interface DailyTickets {
   conservative: Ticket | null
   balanced: Ticket | null
   high_odds: Ticket | null
+  aggregated?: AggregatedTicket | null
   superseded_versions: TicketHistoryItem[]
+}
+
+export interface AggregatedLeg {
+  position: number
+  prediction_id: number
+  match_id: number
+  home_team: string
+  away_team: string
+  competition: string
+  kickoff_at: string
+  market: string
+  selection: string
+  odds_snapshot: number
+  result: string
+  source_ticket_type: string | null
+  source_conflict: boolean
+}
+
+/** Automated Aggregated ticket: distinct matches from Conservative, Balanced
+ *  and the day's published simulation picks. Admin-only (its inputs include
+ *  observation-only tiers). */
+export interface AggregatedTicket {
+  accumulator_id: number
+  name: string
+  target_date: string
+  status: string
+  combined_odds: number
+  leg_count: number
+  ledger_pick_legs: number
+  source_ticket_snapshots: Record<string, { ticket_id?: number; ticket_type?: string; version?: number; publication_hash?: string }>
+  legs: AggregatedLeg[]
 }
 
 export interface TicketHistoryItem {

@@ -1,15 +1,54 @@
 from types import SimpleNamespace
 
-from app.models import TicketType
+from app.models import SelectionResult, TicketType
 from app.services.daily_accumulator import (
+    aggregated_leg_conflicts,
     daily_accumulator_source_snapshots,
+    merged_aggregated_legs,
     merged_source_selection_provenance,
     merged_source_selections,
 )
 
 
-def selection(match_id: int, position: int, picked: str):
-    return SimpleNamespace(match_id=match_id, position=position, selection=picked)
+def selection(match_id: int, position: int, picked: str, *, market: str = "1x2", odds: float = 1.50):
+    return SimpleNamespace(
+        match_id=match_id,
+        position=position,
+        selection=picked,
+        market=market,
+        prediction_id=match_id * 10,
+        odds_snapshot=odds,
+        probability_snapshot=0.55,
+        q_score_snapshot=72.0,
+        edge_snapshot=0.06,
+        result=SelectionResult.PENDING,
+        match=SimpleNamespace(
+            kickoff_at=SimpleNamespace(isoformat=lambda: "2026-12-13T15:30:00+00:00"),
+            home_team=SimpleNamespace(name="Home"),
+            away_team=SimpleNamespace(name="Away"),
+            competition=SimpleNamespace(name="League"),
+        ),
+    )
+
+
+def ledger_row(match_id: int, market: str, picked: str, *, odds=1.40, q_score=60.0, result="pending"):
+    return {
+        "pick_id": f"2026-12-13|{match_id}|{market}|{picked}",
+        "match_id": match_id,
+        "market": market,
+        "selection": picked,
+        "odds": odds,
+        "kickoff_at": "2026-12-13T15:30:00+00:00",
+        "home_team": "Home",
+        "away_team": "Away",
+        "competition": "League",
+        "prediction_ids": [match_id * 10 + 1],
+        "published_ticket_ids": [77],
+        "q_score": q_score,
+        "edge": 0.05,
+        "model_probability": 0.5,
+        "result": result,
+    }
 
 
 def ticket(ticket_type, *selections, ticket_id=1, version=1):
@@ -88,3 +127,51 @@ def test_source_snapshots_change_when_a_source_ticket_is_republished():
     assert first != current
     assert first["safe"]["version"] == 1
     assert current["safe"]["version"] == 2
+
+
+def test_aggregated_union_dedupes_and_conservative_wins():
+    conservative = ticket(TicketType.SAFE, selection(10, 1, "home_win"), ticket_id=46)
+    balanced = ticket(TicketType.BALANCED, selection(30, 1, "btts_yes"), ticket_id=47)
+    ledger_rows = [
+        # Match 10 duplicates a Conservative leg and must be dropped.
+        ledger_row(10, "1x2", "home_win"),
+        # Match 30 duplicates a Balanced leg and must be dropped.
+        ledger_row(30, "btts", "btts_yes"),
+        # Match 40 is a genuinely new ledger-only pick.
+        ledger_row(40, "over_1.5", "over_1.5"),
+    ]
+
+    merged = merged_aggregated_legs(
+        {TicketType.SAFE: conservative, TicketType.BALANCED: balanced}, ledger_rows
+    )
+
+    assert [(leg.match_id, leg.selection) for leg in merged] == [
+        (10, "home_win"),
+        (30, "btts_yes"),
+        (40, "over_1.5"),
+    ]
+    assert merged[0].source_ticket_type == TicketType.SAFE.value
+    assert merged[2].source_ticket_type == "ledger_pick"
+
+
+def test_aggregated_ledger_rows_without_frozen_odds_are_skipped():
+    conservative = ticket(TicketType.SAFE, selection(10, 1, "home_win"), ticket_id=46)
+
+    merged = merged_aggregated_legs(
+        {TicketType.SAFE: conservative},
+        [ledger_row(20, "over_1.5", "over_1.5", odds=None)],
+    )
+
+    assert [leg.match_id for leg in merged] == [10]
+
+
+def test_aggregated_conflicts_flag_matches_wanted_by_multiple_sources():
+    conservative = ticket(TicketType.SAFE, selection(10, 1, "home_win"), ticket_id=46)
+    balanced = ticket(TicketType.BALANCED, selection(10, 1, "away_win"), ticket_id=47)
+    ledger_rows = [ledger_row(40, "over_1.5", "over_1.5")]
+
+    conflicts = aggregated_leg_conflicts(
+        {TicketType.SAFE: conservative, TicketType.BALANCED: balanced}, ledger_rows
+    )
+
+    assert conflicts == {10}
