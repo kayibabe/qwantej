@@ -28,20 +28,33 @@ DAILY_ACCUMULATOR_SOURCE = "daily_ticket_merge"
 async def daily_accumulator_merge_pending(
     db: AsyncSession, target_date: date
 ) -> bool:
-    """Return whether both source tiers exist but their merge is missing."""
+    """Return whether both source tiers exist but a merge is missing.
+
+    Covers the automated Conservative+Balanced merge and the Aggregated
+    ticket, so the watchdog can self-heal either one after a deployment,
+    a crashed task, or a source republication.
+    """
     source_tickets = await get_latest_published_tickets(
         db, target_date, include_internal=False
     )
     source_types = {ticket.ticket_type for ticket in source_tickets}
     if not {TicketType.SAFE, TicketType.BALANCED}.issubset(source_types):
         return False
-    existing = await db.scalar(
+    daily_row = await db.scalar(
         select(CustomAccumulator).where(
             CustomAccumulator.automation_key
             == f"daily_accumulator:{target_date.isoformat()}"
         )
     )
-    return existing is None
+    if daily_row is None:
+        return True
+    aggregated_row = await db.scalar(
+        select(CustomAccumulator).where(
+            CustomAccumulator.automation_key
+            == f"aggregated:{target_date.isoformat()}"
+        )
+    )
+    return aggregated_row is None
 
 
 def is_daily_accumulator(row: CustomAccumulator) -> bool:
