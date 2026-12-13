@@ -33,7 +33,11 @@ export default function InsightsPage() {
   const [matchResults, setMatchResults] = useState<CompletedMatchSearchResult[]>([])
   const [searchingMatches, setSearchingMatches] = useState(false)
   const [matchSearchError, setMatchSearchError] = useState('')
+  const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null)
   const requestId = useRef(0)
+  // The scope used by background refreshes: the explicit picker selection,
+  // or the server-chosen default scope after the first load.
+  const scopeRef = useRef<{ competitionId?: number; season?: string }>({})
 
   // The first response already carries the default scope. Applying it to the
   // selects must not trigger a duplicate request with the same parameters.
@@ -45,9 +49,15 @@ export default function InsightsPage() {
       const result = await fetchLeagueInsights(nextCompetitionId, nextSeason)
       if (id !== requestId.current) return
       setData(result)
+      setLastCheckedAt(new Date())
       if (nextCompetitionId == null && result.competitions.length) {
-        setCompetitionId(String(result.competition_id ?? result.competitions[0].id))
-        setSeason(result.season ?? result.competitions[0].seasons[0] ?? '')
+        const defaultId = result.competition_id ?? result.competitions[0].id
+        const defaultSeason = result.season ?? result.competitions[0].seasons[0] ?? ''
+        setCompetitionId(String(defaultId))
+        setSeason(defaultSeason)
+        scopeRef.current = { competitionId: defaultId, season: defaultSeason || undefined }
+      } else {
+        scopeRef.current = { competitionId: nextCompetitionId, season: nextSeason }
       }
     } catch {
       if (id === requestId.current) setError('League insights are temporarily unavailable. Showing the last loaded scope, if any.')
@@ -59,6 +69,25 @@ export default function InsightsPage() {
   useEffect(() => {
     void load()
     return () => { requestId.current += 1 }
+  }, [load])
+
+  // Completed results move with the daily pipeline and settlement ticks.
+  // Re-read the current scope every five minutes and whenever the tab is
+  // revisited, so an open page never shows a stale league table.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      const scope = scopeRef.current
+      void load(scope.competitionId, scope.season)
+    }
+    const timer = window.setInterval(refresh, 5 * 60_000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [load])
 
   const selectCompetition = (value: string) => {
@@ -148,6 +177,10 @@ export default function InsightsPage() {
             {selectedCompetition?.seasons.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
+        <p className="text-sm leading-relaxed text-slate-600 sm:ml-auto sm:text-right" role="status">
+          Refreshes automatically every 5 minutes
+          {lastCheckedAt && <span className="block font-mono tabular-nums">Checked {lastCheckedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Blantyre' })} CAT</span>}
+        </p>
       </section>
       <div aria-live="polite">
         {error && <p className={`rounded-xl border px-4 py-3 text-base leading-relaxed ${isStale ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-red-200 bg-red-50 text-red-700'}`} role="alert">{error}</p>}
@@ -158,6 +191,9 @@ export default function InsightsPage() {
       {summary && data && (
         <>
           <p className="text-base text-slate-700" role="status"><strong>Applied scope:</strong> {selectedCompetition?.name ?? 'All competitions'} · {appliedSeason ?? 'all seasons'} · <span className="font-mono tabular-nums font-semibold text-slate-900">{summary.played}</span> completed matches in this scope.</p>
+          <p className="text-sm text-slate-600" role="status">
+            Latest completed match in this scope: <span className="font-mono tabular-nums">{summary.last_match_at ? `${new Date(summary.last_match_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Blantyre' })} CAT` : 'Unavailable'}</span>
+          </p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
             {[['Average goals', summary.average_goals?.toFixed(2) ?? 'Unavailable'], ['Home wins', percent(summary.home_win_pct)], ['Draws', percent(summary.draw_pct)], ['Away wins', percent(summary.away_win_pct)], ['Both teams scored', percent(summary.btts_pct)], ['Over 2.5 goals', percent(summary.over_2_5_pct)], ['xG coverage', percent(summary.xg_coverage_pct)]].map(([label, value]) => (
               <article key={label} className="rounded-xl border border-slate-200 bg-white px-4 py-3"><span className="block text-sm font-medium text-slate-600">{label}</span><strong className="mt-1 block font-mono text-xl font-bold tabular-nums text-slate-900">{value}</strong></article>

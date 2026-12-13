@@ -617,6 +617,7 @@ export interface InsightsCompetition {
   country: string
   seasons: string[]
   completed_matches: number
+  latest_match_at: string | null
 }
 
 export interface LeagueInsights {
@@ -632,6 +633,7 @@ export interface LeagueInsights {
     btts_pct: number | null
     over_2_5_pct: number | null
     xg_coverage_pct: number | null
+    last_match_at: string | null
   } | null
   teams: Array<{
     team_id: number

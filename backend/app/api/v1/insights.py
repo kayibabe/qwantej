@@ -25,6 +25,7 @@ class CompetitionOption(BaseModel):
     country: str
     seasons: list[str]
     completed_matches: int
+    latest_match_at: datetime | None = None
 
 
 class TeamTrend(BaseModel):
@@ -52,6 +53,7 @@ class LeagueSummary(BaseModel):
     btts_pct: float | None
     over_2_5_pct: float | None
     xg_coverage_pct: float | None
+    last_match_at: datetime | None = None
 
 
 class MatchTrend(BaseModel):
@@ -84,6 +86,24 @@ def _normalize_team_name(value: str) -> str:
 
 def _team_name_matches_word(team_name: str, word: str) -> bool:
     return word in _normalize_team_name(team_name).split()
+
+
+def default_competition_id(competitions: list[CompetitionOption]) -> int | None:
+    """Pick the most recently active competition as the default scope.
+
+    Stats & trends should open on the league whose results moved most
+    recently, not the first name alphabetically. Falls back to the first
+    option when no competition has a dated completed match.
+    """
+    if not competitions:
+        return None
+    return max(
+        competitions,
+        key=lambda item: (
+            item.latest_match_at.timestamp() if item.latest_match_at else 0.0,
+            -item.id,
+        ),
+    ).id
 
 
 @router.get("/matches/search", response_model=list[MatchSearchResult])
@@ -175,6 +195,7 @@ async def get_league_insights(
             Competition.country,
             Match.season,
             func.count(Match.id),
+            func.max(Match.kickoff_at),
         )
         .join(Match, Match.competition_id == Competition.id)
         .where(
@@ -187,15 +208,24 @@ async def get_league_insights(
     )).all()
 
     grouped: dict[int, dict] = {}
-    for comp_id, name, country, comp_season, count in competition_rows:
+    for comp_id, name, country, comp_season, count, latest_kickoff in competition_rows:
         option = grouped.setdefault(comp_id, {
-            "id": comp_id, "name": name, "country": country, "seasons": [], "completed_matches": 0,
+            "id": comp_id, "name": name, "country": country, "seasons": [],
+            "completed_matches": 0, "latest_match_at": None,
         })
         option["seasons"].append(comp_season)
         option["completed_matches"] += count
+        if latest_kickoff is not None and (
+            option["latest_match_at"] is None or latest_kickoff > option["latest_match_at"]
+        ):
+            option["latest_match_at"] = latest_kickoff
     competitions = [CompetitionOption(**item) for item in grouped.values()]
     if competition_id is None:
-        return InsightsOut(competitions=competitions, competition_id=None, season=None, summary=None, teams=[])
+        if not competitions:
+            return InsightsOut(competitions=competitions, competition_id=None, season=None, summary=None, teams=[])
+        # Serve a useful default scope in the same response: the league with
+        # the freshest completed results, rather than an empty picker state.
+        competition_id = default_competition_id(competitions)
 
     option = next((item for item in competitions if item.id == competition_id), None)
     if option is None:
@@ -213,6 +243,7 @@ async def get_league_insights(
             Match.away_goals,
             Match.home_xg,
             Match.away_xg,
+            Match.kickoff_at,
         )
         .join(Team, Team.id == Match.home_team_id)
         .where(
@@ -234,7 +265,7 @@ async def get_league_insights(
     home_wins = draws = away_wins = btts = over_2_5 = 0
     xg_available = 0
     total_goals = 0
-    for home_id, home_name, away_id, home_goals, away_goals, home_xg, away_xg in match_rows:
+    for home_id, home_name, away_id, home_goals, away_goals, home_xg, away_xg, _kickoff in match_rows:
         total_goals += home_goals + away_goals
         home_wins += int(home_goals > away_goals)
         away_wins += int(home_goals < away_goals)
@@ -289,6 +320,7 @@ async def get_league_insights(
         btts_pct=btts * 100 / total,
         over_2_5_pct=over_2_5 * 100 / total,
         xg_coverage_pct=xg_available * 100 / (total * 2),
+        last_match_at=match_rows[0].kickoff_at,
     )
     return InsightsOut(
         competitions=competitions,
