@@ -183,13 +183,13 @@ export interface AggregatedLeg {
 }
 
 /** Automated Aggregated ticket: distinct matches from Conservative, Balanced
- *  and the day's published simulation picks. Admin-only (its inputs include
- *  observation-only tiers). */
+ *  and the day's published simulation picks, the latter being admin-only. */
 export interface AggregatedTicket {
   accumulator_id: number
   name: string
   target_date: string
   status: string
+  stake?: number | null
   combined_odds: number
   combined_probability?: number | null
   adjusted_probability?: number | null

@@ -232,14 +232,16 @@ class AggregatedLegOut(BaseModel):
 class AggregatedTicketOut(BaseModel):
     """The automated Aggregated ticket (Conservative ∪ Balanced ∪ ledger picks).
 
-    Admin-only: its inputs include the observation-only Balanced tier and the
-    admin-only published simulation picks.
+    Admin-only: its third source is the admin-only published simulation picks
+    from the recommendation ledger.
     """
 
     accumulator_id: int
     name: str
     target_date: str
     status: str
+    # Actual flat model stake used for settlement and portfolio accounting.
+    stake: Optional[float] = None
     combined_odds: float
     combined_probability: Optional[float] = None
     adjusted_probability: Optional[float] = None
@@ -356,6 +358,7 @@ async def _aggregated_ticket(
         name=row.name,
         target_date=row.target_date.isoformat(),
         status=row.status.value if hasattr(row.status, "value") else str(row.status),
+        stake=row.stake,
         combined_odds=round(row.combined_odds, 4),
         combined_probability=metrics["combined_probability"],
         adjusted_probability=metrics["adjusted_probability"],
@@ -764,8 +767,8 @@ async def get_public_proof(
     ``days`` limits the window to the most recent calendar days. Only public
     ticket tiers are counted. Per-leg odds, model probability, Q score and
     decision evidence stay behind the paid workspace boundary. Observation-only
-    tiers (Balanced while ``balanced_tier_admin_only`` is on) never appear on
-    this unauthenticated surface.
+    tiers (Balanced while ``balanced_tier_admin_only`` is on; off by default
+    since 2026-12-13) never appear on this unauthenticated surface.
     """
     proof_ticket_types = public_ticket_types()
     latest_versions = (

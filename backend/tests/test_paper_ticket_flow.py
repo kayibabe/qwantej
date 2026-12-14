@@ -132,12 +132,13 @@ async def test_paper_ticket_generation_to_settlement():
             settlement = await SettlementService(db).ingest_results(payloads, "integration_test")
             assert settlement["tickets_settled"] == 3
             summary = await performance_summary(db)
-            # High Odds and the admin-only Balanced cohort are settled but
-            # excluded from the production portfolio totals.
-            assert summary["settled_tickets"] == 1
-            assert summary["wins"] == 1
-            assert summary["observation_only"]["ticket_types"] == ["balanced"]
-            assert summary["observation_only"]["totals"]["settled_tickets"] == 1
+            # High Odds stays an internal research cohort and never counts.
+            # Balanced is a normal public tier by default (flag off), so it
+            # counts alongside Conservative; every synthetic leg wins under
+            # the 2-1 scorelines, so both counted tickets are wins.
+            assert summary["settled_tickets"] == 2
+            assert summary["wins"] == 2
+            assert summary["observation_only"]["ticket_types"] == []
             calibration = await aggregate_calibration_snapshots(db, target)
             assert calibration["prediction_sample_size"] == 10
             assert calibration["model_performance_rows"] > 0

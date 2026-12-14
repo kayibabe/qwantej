@@ -1,15 +1,18 @@
 """Tier visibility and portfolio-counting rules.
 
-Balanced is an observation-only cohort while ``settings.balanced_tier_admin_only``
-is on. It is still generated, published and settled, but:
+Balanced is a normal public tier by default (``settings.balanced_tier_admin_only``
+is false since 2026-12-13): visible to every signed-in reader and counted in
+every portfolio ROI/P&L/calibration aggregate and the public proof.
+
+While the flag is on, Balanced reverts to an observation-only cohort. It is
+still generated, published and settled, but:
 
 * only administrators may read it from the daily, history, ticket-detail and
   match-history APIs;
 * it is excluded from public-facing surfaces (the landing-page record); and
 * it is excluded from every portfolio ROI/P&L/calibration aggregate.
 
-The flag is the single switch for the policy. Turning it off restores Balanced
-as a normal public tier without touching generation.
+The flag is the single switch for the policy; generation never changes.
 """
 
 from __future__ import annotations

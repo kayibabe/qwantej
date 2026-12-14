@@ -291,11 +291,13 @@ class Settings(BaseSettings):
     # toward the active slate or its release floor.
     min_daily_public_tickets: int = 2
     # Balanced is generated, published and settled exactly as before so its
-    # forward record stays auditable, but while this flag is on it is an
-    # observation-only cohort: hidden from every non-admin surface and excluded
-    # from portfolio ROI/P&L, drawdown and calibration totals. Set to false to
-    # restore Balanced as a normal public tier without a code change.
-    balanced_tier_admin_only: bool = True
+    # forward record stays auditable. Since 2026-12-13 the default is false:
+    # Balanced is a fully public tier that counts in portfolio ROI/P&L,
+    # drawdown, calibration and the public proof, exactly like Conservative.
+    # Set to true to return it to observation-only monitoring (hidden from
+    # non-admin surfaces, excluded from portfolio aggregates) without a code
+    # change.
+    balanced_tier_admin_only: bool = False
     # How ticket legs are priced. "market" (default since 2026-09-23): the
     # bookmaker's de-vigged probability — on both the frozen production
     # archive and the local DB it beat the ensemble, and the model's ">=3%

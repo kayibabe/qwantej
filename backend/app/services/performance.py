@@ -111,7 +111,8 @@ async def performance_summary(db: AsyncSession, date_from: date | None = None, d
     # Observation-only tiers (Balanced while the admin-only flag is on) are
     # settled and reported separately so administrators can monitor them, but
     # they never enter headline stakes, returns, P&L, ROI, drawdown or
-    # calibration metrics.
+    # calibration metrics. With the flag off (the default since 2026-12-13)
+    # this set is empty and every tier counts normally.
     hidden_types = admin_only_ticket_types()
     tickets = [ticket for ticket in active_cohorts if ticket.ticket_type not in hidden_types]
     observation_tickets = [
@@ -230,16 +231,19 @@ async def performance_summary(db: AsyncSession, date_from: date | None = None, d
         accumulators = [row for row in accumulators if row.target_date >= date_from]
     if date_to:
         accumulators = [row for row in accumulators if row.target_date <= date_to]
-    # The automatic daily merge is built from Conservative + Balanced legs.
-    # While Balanced is observation-only, that merged accumulator must not
-    # carry its result into portfolio ROI/P&L either. Inline the source check
-    # to avoid a circular import through daily_accumulator -> ticket_publisher.
+    # Automated merge accumulators (the Conservative+Balanced daily merge and
+    # the Aggregated union) re-use published ticket legs. While Balanced is
+    # observation-only (flag on), both merges carry its legs, so they stay out
+    # of portfolio ROI/P&L alongside it. With no hidden tiers — the flag-off
+    # default since 2026-12-13 — every automated accumulator counts like any
+    # other ticket. Inline the source check to avoid a circular import through
+    # daily_accumulator -> ticket_publisher.
     excluded_merges = 0
     if hidden_types:
         portfolio_accumulators = []
         for row in accumulators:
             source = (getattr(row, "settlement_details", None) or {}).get("source")
-            if source == "daily_ticket_merge":
+            if source in {"daily_ticket_merge", "aggregated_ticket_merge"}:
                 excluded_merges += 1
                 continue
             portfolio_accumulators.append(row)

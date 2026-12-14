@@ -524,7 +524,9 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
     horizon_days: 0,
     pricing: data?.pricing ?? "market",
     internal_only: true,
-    result: null,
+    // Once auto-settled, surface the terminal result on the card badge the
+    // same way published tickets do.
+    result: ["won", "lost", "void"].includes(row.status) ? row.status : null,
     profit_loss: null,
   });
 
@@ -849,7 +851,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
               {isAdmin && data?.aggregated && (
                 <div className="space-y-2">
                   <p className="text-sm leading-relaxed text-slate-600">
-                    Aggregated merges distinct matches from Conservative, Balanced and the day's Published simulation picks — no duplicate legs; Conservative wins when a match appears in more than one source.
+                    Aggregated merges distinct matches from Conservative, Balanced and the day's Published simulation picks — no duplicate legs; Conservative wins when a match appears in more than one source. It is auto-placed with a flat 1-unit stake, settles with its matches, and counts in portfolio P&amp;L and ROI.
                   </p>
                   <TicketCard
                     ticket={aggregatedAsTicket(data.aggregated)}
@@ -858,7 +860,7 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
                     color="#7c3aed"
                     internal
                     locked={!canExploreMarkets}
-                    flatStake={flatStakeForTicket(aggregatedAsTicket(data.aggregated))}
+                    flatStake={data.aggregated.stake ?? null}
                     showMarketSelections={canExploreMarkets}
                   />
                 </div>

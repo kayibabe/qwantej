@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,11 +29,13 @@ DAILY_ACCUMULATOR_SOURCE = "daily_ticket_merge"
 async def daily_accumulator_merge_pending(
     db: AsyncSession, target_date: date
 ) -> bool:
-    """Return whether both source tiers exist but a merge is missing.
+    """Return whether a merge is missing, or Aggregated still needs placement.
 
     Covers the automated Conservative+Balanced merge and the Aggregated
     ticket, so the watchdog can self-heal either one after a deployment,
-    a crashed task, or a source republication.
+    a crashed task, or a source republication. An existing draft Aggregated
+    row also triggers the merge task: it auto-places the row with its flat
+    model stake, upgrading rows built before tracking was enabled.
     """
     source_tickets = await get_latest_published_tickets(
         db, target_date, include_internal=False
@@ -55,7 +57,9 @@ async def daily_accumulator_merge_pending(
             == f"aggregated:{target_date.isoformat()}"
         )
     )
-    return aggregated_row is None
+    if aggregated_row is None:
+        return True
+    return aggregated_row.status == CustomAccumulatorStatus.DRAFT
 
 
 def is_daily_accumulator(row: CustomAccumulator) -> bool:
@@ -306,6 +310,30 @@ def is_aggregated_ticket(row: CustomAccumulator) -> bool:
 def is_automated_accumulator(row: CustomAccumulator) -> bool:
     """System-generated rows: the Conservative+Balanced merge and Aggregated."""
     return is_daily_accumulator(row) or is_aggregated_ticket(row)
+
+
+# Flat model stake for the automated Aggregated ticket. It is a model record,
+# not a user bet: one unit keeps its P&L directly comparable with the published
+# ticket cohorts (which stake one unit per ticket) in the portfolio lens.
+AGGREGATED_STAKE = 1.0
+
+
+def place_aggregated_row(row: CustomAccumulator, now: datetime) -> bool:
+    """Auto-place a draft Aggregated row so settlement and tracking pick it up.
+
+    The Aggregated ticket is tracked like the published tiers: it is placed
+    with a flat ``AGGREGATED_STAKE`` unit stake the moment it is built (or
+    refreshed while still a draft), then settles with its matches and enters
+    portfolio ROI/P&L. Already-settled or user-owned rows are never touched.
+    Returns True when the row changed.
+    """
+    if row.status is not CustomAccumulatorStatus.DRAFT:
+        return False
+    row.stake = AGGREGATED_STAKE
+    row.status = CustomAccumulatorStatus.PLACED
+    row.placed_at = now
+    row.potential_return = round(AGGREGATED_STAKE * (row.combined_odds or 0.0), 4)
+    return True
 
 
 @dataclass(frozen=True)
@@ -607,6 +635,11 @@ async def create_aggregated_ticket(db: AsyncSession, target_date: date) -> dict:
             and current_details.get("published_simulation") == ledger_identity
             and saved_legs == expected_legs
         ):
+            # Rows built before Aggregated tracking was enabled may still be
+            # drafts; place them now so settlement and the portfolio lens
+            # pick them up. No-op for placed or settled rows.
+            if place_aggregated_row(existing, datetime.now(timezone.utc)):
+                await db.flush()
             return {
                 "status": "already_exists",
                 "target_date": target_date.isoformat(),
@@ -669,6 +702,10 @@ async def create_aggregated_ticket(db: AsyncSession, target_date: date) -> dict:
             )
         )
     row.combined_odds = round(combined_odds, 4)
+    # Track the ticket like the published tiers: auto-place with a flat
+    # 1-unit stake so settlement settles it with its matches and portfolio
+    # ROI/P&L includes it. No-op when the row is already placed or settled.
+    place_aggregated_row(row, datetime.now(timezone.utc))
     await db.flush()
     return {
         "status": "refreshed" if existing is not None else "created",
@@ -677,4 +714,5 @@ async def create_aggregated_ticket(db: AsyncSession, target_date: date) -> dict:
         "leg_count": len(legs),
         "ledger_pick_count": len(ledger_rows),
         "source_ticket_ids": source_ticket_ids,
+        "stake": row.stake,
     }
