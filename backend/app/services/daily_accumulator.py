@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,13 +29,17 @@ DAILY_ACCUMULATOR_SOURCE = "daily_ticket_merge"
 async def daily_accumulator_merge_pending(
     db: AsyncSession, target_date: date
 ) -> bool:
-    """Return whether a merge is missing, or Aggregated still needs placement.
+    """Return whether a merge is missing, stale, or Aggregated needs placement.
 
     Covers the automated Conservative+Balanced merge and the Aggregated
     ticket, so the watchdog can self-heal either one after a deployment,
     a crashed task, or a source republication. An existing draft Aggregated
     row also triggers the merge task: it auto-places the row with its flat
     model stake, upgrading rows built before tracking was enabled.
+
+    A placed Aggregated row is requeued only when its sources moved on — a
+    republished tier, or a published-simulation pick the stored union does
+    not have yet. Settled rows are immutable and never requeued.
     """
     source_tickets = await get_latest_published_tickets(
         db, target_date, include_internal=False
@@ -52,14 +56,51 @@ async def daily_accumulator_merge_pending(
     if daily_row is None:
         return True
     aggregated_row = await db.scalar(
-        select(CustomAccumulator).where(
+        select(CustomAccumulator)
+        .where(
             CustomAccumulator.automation_key
             == f"aggregated:{target_date.isoformat()}"
         )
+        .options(selectinload(CustomAccumulator.legs))
     )
     if aggregated_row is None:
         return True
-    return aggregated_row.status == CustomAccumulatorStatus.DRAFT
+    if aggregated_row.status is CustomAccumulatorStatus.DRAFT:
+        return True
+    if aggregated_row.status is not CustomAccumulatorStatus.PLACED:
+        return False
+    return await aggregated_row_sources_changed(
+        db, aggregated_row, target_date, source_tickets
+    )
+
+
+async def draft_aggregated_dates(
+    db: AsyncSession, *, lookback_days: int = 3
+) -> list[date]:
+    """Return dates whose Aggregated row exists but was never auto-placed.
+
+    The watchdog only inspects the latest due pipeline window, so a row
+    created once a later window was already current would stay a draft
+    forever. The lookback bounds the work so an unmergeable old row cannot
+    requeue itself indefinitely.
+    """
+    from app.config import cat_today
+
+    cutoff = cat_today() - timedelta(days=lookback_days)
+    result = await db.execute(
+        select(CustomAccumulator)
+        .where(
+            CustomAccumulator.automation_key.like("aggregated:%"),
+            CustomAccumulator.status == CustomAccumulatorStatus.DRAFT,
+            CustomAccumulator.target_date >= cutoff,
+        )
+        .order_by(CustomAccumulator.target_date)
+    )
+    return [
+        row.target_date
+        for row in result.scalars().all()
+        if is_aggregated_ticket(row)
+    ]
 
 
 def is_daily_accumulator(row: CustomAccumulator) -> bool:
@@ -237,6 +278,10 @@ async def create_daily_accumulator(
         }
         row.actual_return = None
         row.settled_at = None
+        # Flush the orphaned legs before the rebuild inserts their
+        # replacements: a single flush runs the INSERTs ahead of these
+        # DELETEs, which trips uq_custom_accumulator_one_leg_per_match.
+        await db.flush()
     else:
         row = None
 
@@ -488,6 +533,41 @@ def aggregated_leg_conflicts(
     return {match_id for match_id, count in match_counts.items() if count > 1}
 
 
+async def aggregated_row_sources_changed(
+    db: AsyncSession,
+    row: CustomAccumulator,
+    target_date: date,
+    source_tickets: list[AccumulatorTicket],
+) -> bool:
+    """Return whether a placed Aggregated row no longer matches its sources.
+
+    Compares the stored legs against a freshly computed union so the watchdog
+    re-runs the merge only when a leg would actually change: a republished
+    source tier, or a published-simulation pick that arrived after the row was
+    built. An identity-only drift (the qualifying combination set moved while
+    the legs stayed identical) deliberately does not requeue, because a
+    refresh resets a placed row's settlement fields for no visible gain.
+    """
+    details = row.settlement_details or {}
+    source_by_type = {ticket.ticket_type: ticket for ticket in source_tickets}
+    required = (TicketType.SAFE, TicketType.BALANCED)
+    if any(ticket_type not in source_by_type for ticket_type in required):
+        return False
+    snapshots = daily_accumulator_source_snapshots(source_by_type, required)
+    if (details.get("source_ticket_snapshots") or {}) != snapshots:
+        return True
+    ledger_rows, _ = await published_simulation_rows(db, target_date)
+    expected = {
+        (leg.match_id, leg.prediction_id, leg.market, leg.selection, leg.odds_snapshot)
+        for leg in merged_aggregated_legs(source_by_type, ledger_rows)
+    }
+    stored = {
+        (leg.match_id, leg.prediction_id, leg.market, leg.selection, leg.odds_snapshot)
+        for leg in row.legs
+    }
+    return stored != expected
+
+
 def aggregated_pricing_metrics(legs: list[CustomAccumulatorLeg]) -> dict:
     """Joint chance and expected value for an Aggregated ticket.
 
@@ -543,6 +623,23 @@ async def published_simulation_rows(
         "pick_ids": sorted(row.get("pick_id") or "" for row in rows),
     }
     return rows, identity
+
+
+def published_match_ids(details: dict | None) -> set[int]:
+    """Match IDs the day's Published simulation wanted, from a stored identity.
+
+    Pick IDs are the canonical ``date|match_id|market|selection`` key written
+    by ``published_simulation_rows``, so the second field recovers the match
+    without re-running the ledger. Rows built before this helper existed are
+    covered the same way, since the key format is part of the stored identity.
+    """
+    payload = (details or {}).get("published_simulation") or {}
+    match_ids: set[int] = set()
+    for pick_id in payload.get("pick_ids") or []:
+        parts = str(pick_id).split("|")
+        if len(parts) >= 2 and parts[1].isdigit():
+            match_ids.add(int(parts[1]))
+    return match_ids
 
 
 async def create_aggregated_ticket(db: AsyncSession, target_date: date) -> dict:
@@ -664,6 +761,10 @@ async def create_aggregated_ticket(db: AsyncSession, target_date: date) -> dict:
         row.settlement_details = settlement_details
         row.actual_return = None
         row.settled_at = None
+        # Flush the orphaned legs before the rebuild inserts their
+        # replacements: a single flush runs the INSERTs ahead of these
+        # DELETEs, which trips uq_custom_accumulator_one_leg_per_match.
+        await db.flush()
     else:
         row = CustomAccumulator(
             name=f"Aggregated-{target_date.isoformat()}",
@@ -702,6 +803,10 @@ async def create_aggregated_ticket(db: AsyncSession, target_date: date) -> dict:
             )
         )
     row.combined_odds = round(combined_odds, 4)
+    # A refresh of an already-placed row changes its price without passing
+    # through placement again, so keep the what-if return in step with it.
+    if row.status is CustomAccumulatorStatus.PLACED and row.stake is not None:
+        row.potential_return = round(row.stake * row.combined_odds, 4)
     # Track the ticket like the published tiers: auto-place with a flat
     # 1-unit stake so settlement settles it with its matches and portfolio
     # ROI/P&L includes it. No-op when the row is already placed or settled.

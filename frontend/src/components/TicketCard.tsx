@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Leg, Ticket } from '../lib/api'
-import { formatKickoff, formatMarket, formatResult, formatSelection, selectionRepeatsMarket, selectionTone } from '../lib/api'
+import { formatKickoff, formatMarket, formatResult, formatSelection, formatTicketType, selectionRepeatsMarket, selectionTone } from '../lib/api'
 import GradeBadge from './GradeBadge'
 import { fmt } from '../utils/currency'
 
@@ -281,6 +281,22 @@ export default function TicketCard({ ticket, tierName, tierDesc, color, research
                   </span>
                   {leg.home_goals != null && leg.away_goals != null && <span className="live-score-badge inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 font-mono font-semibold tabular-nums text-slate-900" aria-label={`Score ${leg.home_goals} to ${leg.away_goals}`}>{leg.home_goals}–{leg.away_goals}</span>}
                   {showMarketSelections && <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-semibold ${toneClass(selectionTone(leg.selection))}`}>{selectionRepeatsMarket(leg.market, leg.selection) ? formatSelection(leg.selection) : `${formatMarket(leg.market)}: ${formatSelection(leg.selection)}`}</span>}
+                  {leg.source_ticket_type && (
+                    <span
+                      className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 font-semibold text-violet-700"
+                      title="Which source contributed this leg to the automated Aggregated merge"
+                    >
+                      {formatTicketType(leg.source_ticket_type)}
+                    </span>
+                  )}
+                  {leg.also_published && leg.source_ticket_type !== 'ledger_pick' && (
+                    <span
+                      className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700"
+                      title="The day's Published simulation selected this match too. The merge keeps one leg per match, so the ticket leg wins."
+                    >
+                      also Published
+                    </span>
+                  )}
                 </div>
                 <div className="mt-2 text-sm">
                   <span className="text-slate-600">Pick </span>

@@ -291,4 +291,37 @@ describe('audited ticket surfaces', () => {
     expect(html).toContain('Learning evidence recorded')
     expect(html).toContain('offline challenger windows')
   })
+
+  it('labels which source contributed each Aggregated leg', () => {
+    const aggregated: Ticket = {
+      ...ticket,
+      ticket_type: 'aggregated',
+      legs: [
+        { ...ticket.legs[0], prediction_id: 1, source_ticket_type: 'safe' },
+        { ...ticket.legs[0], prediction_id: 2, source_ticket_type: 'balanced' },
+        { ...ticket.legs[0], prediction_id: 3, source_ticket_type: 'safe', also_published: true },
+        { ...ticket.legs[0], prediction_id: 4, source_ticket_type: 'ledger_pick', also_published: true },
+      ],
+    }
+    const html = renderToStaticMarkup(
+      <TicketCard ticket={aggregated} tierName="Aggregated" tierDesc="" color="#7c3aed" internal />,
+    )
+
+    expect(html).toContain('>Conservative</span>')
+    expect(html).toContain('>Balanced</span>')
+    expect(html).toContain('>Published</span>')
+    // The overlap badge marks a ticket leg the Published simulation also
+    // wanted; a published-only leg already carries the Published label.
+    expect(html.match(/also Published/g) ?? []).toHaveLength(1)
+  })
+
+  it('leaves published tiers unlabelled when they carry no merge provenance', () => {
+    const html = renderToStaticMarkup(
+      <TicketCard ticket={ticket} tierName="Balanced" tierDesc="Q ≥80" color="blue" />,
+    )
+
+    expect(html).not.toContain('also Published')
+    expect(html).not.toContain('>Conservative</span>')
+    expect(html).not.toContain('>Published</span>')
+  })
 })

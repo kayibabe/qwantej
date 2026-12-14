@@ -32,6 +32,7 @@ from app.services.daily_accumulator import (
     LEDGER_PICK_SOURCE,
     aggregated_pricing_metrics,
     is_aggregated_ticket,
+    published_match_ids,
 )
 from app.services.ticket_publisher import get_latest_published_tickets, get_ticket_by_id
 from app.services.pipeline_tracker import infer_pipeline_run_type
@@ -227,6 +228,10 @@ class AggregatedLegOut(BaseModel):
     result: str
     source_ticket_type: Optional[str]
     source_conflict: bool
+    # True when the day's Published simulation also selected this match, so the
+    # card can show the overlap the merge deduplicated rather than leaving it
+    # invisible.
+    also_published: bool = False
 
 
 class AggregatedTicketOut(BaseModel):
@@ -353,6 +358,7 @@ async def _aggregated_ticket(
         return None
     details = row.settlement_details or {}
     metrics = aggregated_pricing_metrics(row.legs)
+    published_matches = published_match_ids(details)
     return AggregatedTicketOut(
         accumulator_id=row.id,
         name=row.name,
@@ -384,6 +390,7 @@ async def _aggregated_ticket(
                 result=leg.result.value if hasattr(leg.result, "value") else str(leg.result),
                 source_ticket_type=leg.source_ticket_type,
                 source_conflict=leg.source_conflict,
+                also_published=leg.match_id in published_matches,
             )
             for leg in row.legs
         ],

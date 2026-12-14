@@ -4,7 +4,7 @@ FastAPI application entry point — spec §32, §35.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -271,7 +271,10 @@ async def _run_automation_watchdog(trigger_source: str):
 
     from app.database import AsyncSessionLocal
     from app.services.automation import assess_due_pipeline, latest_due_pipeline_window
-    from app.services.daily_accumulator import daily_accumulator_merge_pending
+    from app.services.daily_accumulator import (
+        daily_accumulator_merge_pending,
+        draft_aggregated_dates,
+    )
     from app.tasks.pipeline import generate_daily_accumulator, run_daily_pipeline
 
     window = latest_due_pipeline_window()
@@ -281,14 +284,27 @@ async def _run_automation_watchdog(trigger_source: str):
     async with AsyncSessionLocal() as db:
         decision = await assess_due_pipeline(db, window)
         merge_pending = False
+        stuck_drafts: list[date] = []
         if not decision.should_queue:
             merge_pending = await daily_accumulator_merge_pending(db, window.target_date)
+            # The window check only ever looks at the current date, so a row
+            # left as a draft by an earlier window would never be placed.
+            stuck_drafts = await draft_aggregated_dates(db)
     if not decision.should_queue:
+        queued: set[date] = set()
         if merge_pending:
             generate_daily_accumulator.delay(window.target_date.isoformat())
+            queued.add(window.target_date)
             logger.warning(
                 "Pipeline watchdog queued missing daily accumulator merge for %s",
                 window.target_date,
+            )
+        for target in stuck_drafts:
+            if target in queued:
+                continue
+            generate_daily_accumulator.delay(target.isoformat())
+            logger.warning(
+                "Pipeline watchdog queued stuck draft Aggregated row for %s", target
             )
         logger.info(
             "Pipeline watchdog: no catch-up needed for %s/%s (%s, run=%s)",

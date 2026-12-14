@@ -14,6 +14,7 @@ import {
   selectionRepeatsMarket,
   selectionTone,
   formatStage,
+  formatTicketType,
 } from "../../lib/api";
 import TicketCard from "../../components/TicketCard";
 import RejectionReasons from "../../components/RejectionReasons";
@@ -505,6 +506,9 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
       edge: null,
       expected_value: null,
       source_odds_at: null,
+      source_ticket_type: leg.source_ticket_type,
+      source_conflict: leg.source_conflict,
+      also_published: leg.also_published ?? false,
       result: leg.result,
     })),
     combined_odds: row.combined_odds,
@@ -529,6 +533,32 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
     result: ["won", "lost", "void"].includes(row.status) ? row.status : null,
     profit_loss: null,
   });
+
+  // Make the merge auditable at a glance: how many legs each source contributed
+  // and how many of them the day's Published simulation also wanted. The UI
+  // otherwise looks like a plain Conservative+Balanced merge whenever every
+  // published pick is already covered by a ticket leg.
+  const aggregatedComposition = (() => {
+    const legs = data?.aggregated?.legs ?? [];
+    if (legs.length === 0) return null;
+    const counts: Record<string, number> = {};
+    for (const leg of legs) {
+      const key = leg.source_ticket_type ?? "unknown";
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    const preferred = ["safe", "balanced", "ledger_pick"];
+    const orderedKeys = [
+      ...preferred.filter((key) => counts[key]),
+      ...Object.keys(counts).filter((key) => !preferred.includes(key)),
+    ];
+    const parts = orderedKeys.map((key) => `${counts[key] ?? 0} ${formatTicketType(key)}`);
+    const alsoPublished = legs.filter((leg) => leg.also_published).length;
+    return [
+      `${legs.length} legs`,
+      ...parts,
+      ...(alsoPublished > 0 ? [`${alsoPublished} also Published`] : []),
+    ].join(" · ");
+  })();
 
   const matchGroups = Object.entries(matches.reduce<Record<number, SelectionSummary[]>>((groups, row) => {
     (groups[row.match_id] ??= []).push(row);
@@ -853,6 +883,11 @@ export default function DailyTicketsPage({ date, initialTab = "fixtures", mode =
                   <p className="text-sm leading-relaxed text-slate-600">
                     Aggregated merges distinct matches from Conservative, Balanced and the day's Published simulation picks — no duplicate legs; Conservative wins when a match appears in more than one source. It is auto-placed with a flat 1-unit stake, settles with its matches, and counts in portfolio P&amp;L and ROI.
                   </p>
+                  {aggregatedComposition && (
+                    <p className="text-sm font-semibold text-slate-900" aria-label="Aggregated ticket composition">
+                      Composition: {aggregatedComposition}
+                    </p>
+                  )}
                   <TicketCard
                     ticket={aggregatedAsTicket(data.aggregated)}
                     tierName="Aggregated"

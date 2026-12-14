@@ -97,6 +97,11 @@ export interface Leg {
   expected_value: number | null
   source_odds_at: string | null
   result: string
+  /** Provenance of an automated merge leg; absent on published tiers. */
+  source_ticket_type?: string | null
+  source_conflict?: boolean
+  /** The day's Published simulation also selected this match. */
+  also_published?: boolean
   live_phase?: string | null
   elapsed_minutes?: number | null
   selection_settled_at?: string | null
@@ -180,6 +185,8 @@ export interface AggregatedLeg {
   result: string
   source_ticket_type: string | null
   source_conflict: boolean
+  /** True when this match was also one of the day's Published simulation picks. */
+  also_published?: boolean
 }
 
 /** Automated Aggregated ticket: distinct matches from Conservative, Balanced
@@ -1106,6 +1113,7 @@ export function formatTicketType(type: string): string {
     safe: 'Conservative',
     balanced: 'Balanced',
     high_odds: 'High Odds',
+    ledger_pick: 'Published',
   }
   return labels[type] ?? type.replace(/_/g, ' ').replace(/\b\w/g, character => character.toUpperCase())
 }

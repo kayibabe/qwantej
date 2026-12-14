@@ -10,6 +10,7 @@ from app.services.daily_accumulator import (
     merged_aggregated_legs,
     merged_source_selection_provenance,
     merged_source_selections,
+    published_match_ids,
 )
 
 
@@ -207,3 +208,22 @@ def test_aggregated_pricing_metrics_unavailable_without_leg_probabilities():
 
     assert metrics["adjusted_probability"] is None
     assert metrics["expected_value"] is None
+
+
+def test_published_match_ids_recovers_matches_from_the_stored_identity():
+    details = {
+        "published_simulation": {
+            "qualifies": True,
+            "qualifying_combinations": ["double_chance_1x|0.3.0"],
+            "pick_ids": [
+                "2026-12-14|33791|double_chance_1x|double_chance_1x",
+                "2026-12-14|34230|over_1.5|over_1.5",
+            ],
+        }
+    }
+
+    assert published_match_ids(details) == {33791, 34230}
+    assert published_match_ids({}) == set()
+    assert published_match_ids(None) == set()
+    # A malformed stored entry must not break reading an existing row.
+    assert published_match_ids({"published_simulation": {"pick_ids": ["", "nope"]}}) == set()
