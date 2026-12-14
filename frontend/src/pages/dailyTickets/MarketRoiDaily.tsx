@@ -11,6 +11,8 @@ interface MarketRoiRow {
   roi: number;
   average_odds: number;
   qualifies: boolean;
+  status: "established" | "exploratory" | "below";
+  roi_lower_bound: number | null;
   evidence_label: string;
 }
 
@@ -43,23 +45,31 @@ interface MarketCandidate {
 export interface MarketRoiDailyData {
   target_date: string;
   refreshed_at: string;
+  policy_version: string;
   hit_rate_threshold: number;
   roi_threshold: number;
   min_q_score: number;
   min_decimal_odds: number;
   max_decimal_odds_exclusive: number;
   max_quote_age_hours: number;
+  min_sample_established: number;
+  min_sample_exploratory: number;
+  min_bootstrap_roi_lower_bound: number;
+  bootstrap_cluster: string;
   historical_through: string;
   historical_unique_selections: number;
   historical_fixture_summary: { unique_fixtures: number; all_won: number; all_lost: number; mixed: number };
   historical_markets: MarketRoiRow[];
   qualifying_markets: string[];
+  exploratory_markets: string[];
   candidate_count: number;
   candidate_fixture_count: number;
   candidates: MarketCandidate[];
   settled_daily_pick_market_performance: {
     date_from: string;
     calculated_at: string;
+    policy: string;
+    policy_label: string;
     completed_through: string | null;
     included_days: string[];
     waiting_for_settlement_days: string[];
@@ -113,6 +123,21 @@ function pnlClass(value: number | null | undefined) {
   if (value > 0) return "text-emerald-700";
   if (value < 0) return "text-red-700";
   return "text-slate-700";
+}
+
+// Three tiers, not two: an exploratory market keeps its amber badge so the
+// report never hides a near-miss, but it can never wear the green that
+// reserved for a lower bound clear of zero.
+function statusTone(status: MarketRoiRow["status"]) {
+  if (status === "established") return "border-emerald-200 bg-emerald-50 text-emerald-800";
+  if (status === "exploratory") return "border-amber-200 bg-amber-50 text-amber-800";
+  return "border-slate-200 bg-slate-100 text-slate-700";
+}
+
+function statusLabel(status: MarketRoiRow["status"]) {
+  if (status === "established") return "Established edge";
+  if (status === "exploratory") return "Exploratory";
+  return "Below gates";
 }
 
 export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | null; error: string | null }) {
@@ -187,8 +212,9 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
     hit: (row) => row.hit_rate,
     pnl: (row) => row.flat_stake_pnl,
     picks: (row) => row.sample_size,
+    lb: (row) => row.roi_lower_bound ?? Number.NEGATIVE_INFINITY,
     evidence: (row) => row.evidence_label,
-    status: (row) => row.qualifies ? 1 : 0,
+    status: (row) => (row.status === "established" ? 2 : row.status === "exploratory" ? 1 : 0),
   }, { key: "roi", direction: "desc" });
 
   return (
@@ -209,6 +235,10 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
                   <h3 className="text-base font-bold text-slate-900">Settled Daily Match Picks performance</h3>
                   <p className="text-sm leading-relaxed text-slate-600 mt-1">
                     From {settled.date_from} · Q ≥ {displayed.min_q_score} · odds {displayed.min_decimal_odds.toFixed(2)} to below {displayed.max_decimal_odds_exclusive.toFixed(2)}
+                  </p>
+                  <p className="text-sm leading-relaxed text-slate-600 mt-1">
+                    <span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-700">{settled.policy_label}</span>
+                    {' '}— the baseline the hardened gate has to beat.
                   </p>
                 </div>
                 <div className="text-sm leading-relaxed text-slate-600">
@@ -291,16 +321,16 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi label={`History through ${displayed.historical_through}`} value={`${displayed.historical_unique_selections} selections`} />
             <Kpi label="Historical fixtures" value={String(displayed.historical_fixture_summary.unique_fixtures)} />
-            <Kpi label="Markets meeting configured formula" value={String(displayed.qualifying_markets.length)} />
+            <Kpi label="Established / exploratory markets" value={`${displayed.qualifying_markets.length} / ${displayed.exploratory_markets.length}`} />
             <Kpi label={`${displayed.target_date} qualifying set`} value={`${fixtures.length} matches · ${fixtures.reduce((count, rows) => count + rows.length, 0)} picks`} />
           </div>
 
           <details id="market-roi-method" className="rounded-xl border border-slate-200 bg-white overflow-hidden">
             <summary className={`cursor-pointer px-4 py-3 text-base font-semibold text-slate-800 hover:bg-slate-50 ${focusRing}`}>Method, qualification gates and sample caveats</summary>
             <div className="space-y-3 border-t border-slate-200 px-4 py-4 text-base leading-relaxed text-slate-700">
-              <p>Historical performance uses the latest valid pre-kickoff prediction per fixture, market and selection. A market meets the configured formula when hit rate is above {pct(displayed.hit_rate_threshold)} and flat-stake ROI is above {pct(displayed.roi_threshold)}. This formula does not set a minimum sample size; check the evidence label and pick count before interpreting a result.</p>
-              <p>Daily picks require Q ≥ {displayed.min_q_score}, odds ≥ {displayed.min_decimal_odds.toFixed(2)} and &lt; {displayed.max_decimal_odds_exclusive.toFixed(2)}, and a bookmaker quote captured before kickoff and within {displayed.max_quote_age_hours} hours of the prediction decision. Quote age at refresh describes how old that saved quote is now.</p>
-              <p>One unit per settled selection at its captured odds; void picks and dates still awaiting settlement are excluded. The experimental shortlist applies the same historical rule with no minimum settled sample size. All figures are reconstructed model results, not recorded bets or a profitability guarantee.</p>
+              <p>Historical performance uses the latest valid pre-kickoff prediction per fixture, market and selection. A market is <b>established</b> only with at least {displayed.min_sample_established} settled selections, a hit rate above {pct(displayed.hit_rate_threshold)}, a flat-stake ROI above {pct(displayed.roi_threshold)}, and a day-cluster 95% lower bound on ROI above {pct(displayed.min_bootstrap_roi_lower_bound)} — {displayed.bootstrap_cluster} resamples that move whole matchdays together, so a lucky run inside one weekend cannot carry a market over the line. Markets with at least {displayed.min_sample_exploratory} selections that clear the hit rate and ROI thresholds but not the full standard are <b>exploratory</b>: worth watching, not an endorsement. Anything smaller is below gates regardless of how good it looks.</p>
+              <p>Daily picks require Q ≥ {displayed.min_q_score}, odds ≥ {displayed.min_decimal_odds.toFixed(2)} and &lt; {displayed.max_decimal_odds_exclusive.toFixed(2)}, and a bookmaker quote captured before kickoff and within {displayed.max_quote_age_hours} hours of the prediction decision. Quote age at refresh describes how old that saved quote is now. Candidates come from established markets only.</p>
+              <p>One unit per settled selection at its captured odds; void picks and dates still awaiting settlement are excluded. The settled table above is pinned to the incumbent formula so it stays the baseline to beat; the qualification tiers above apply to the historical ranking and today's shortlist. All figures are reconstructed model results, not recorded bets or a profitability guarantee.</p>
               <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Historical results grouped by unique fixture">
                 <b className="text-slate-800">Historical fixture outcomes</b>
                 <span>{displayed.historical_fixture_summary.all_won} all selections won</span>
@@ -316,7 +346,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
               <p className="px-4 py-4 text-base text-slate-600">No settled historical picks are available for Q ≥ {displayed.min_q_score}, odds {displayed.min_decimal_odds.toFixed(2)} to below {displayed.max_decimal_odds_exclusive.toFixed(2)}, and quote age ≤ {displayed.max_quote_age_hours} hours.</p>
             ) : (
               <div className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" role="region" aria-label="Historical market ranking columns" tabIndex={0}>
-                <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
+                <table className="w-full min-w-[1200px] border-collapse text-left text-sm">
                   <thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-700">
                     <tr>
                       {historicalTable.header("rank", "Rank", "px-4 py-3 font-semibold")}
@@ -326,6 +356,7 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
                       {historicalTable.header("hit", "Hit rate", "px-4 py-3 font-semibold")}
                       {historicalTable.header("pnl", "Flat P&L", "px-4 py-3 font-semibold")}
                       {historicalTable.header("picks", "Picks", "px-4 py-3 font-semibold")}
+                      {historicalTable.header("lb", <>95% LB<small className="block font-normal text-slate-600">day-cluster</small></>, "px-4 py-3 font-semibold")}
                       {historicalTable.header("evidence", "Evidence", "px-4 py-3 font-semibold")}
                       {historicalTable.header("status", "Status", "px-4 py-3 font-semibold")}
                     </tr>
@@ -334,16 +365,17 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
                     {historicalTable.sorted.map((row) => (
                       <tr key={row.market} className="hover:bg-slate-50/70">
                         <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">{row.rank}</td>
-                        <td className="px-4 py-2.5"><span className={`inline-flex rounded-md border px-2.5 py-1 text-sm font-semibold ${row.qualifies ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-slate-50 text-slate-700"}`}>{title(row.market)}</span></td>
+                        <td className="px-4 py-2.5"><span className={`inline-flex rounded-md border px-2.5 py-1 text-sm font-semibold ${statusTone(row.status)}`}>{title(row.market)}</span></td>
                         <td className={`px-4 py-2.5 font-mono font-semibold tabular-nums ${pnlClass(row.roi)}`}>{pct(row.roi)}</td>
                         <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">{row.wins}–{row.losses}</td>
                         <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">{pct(row.hit_rate)}</td>
                         <td className={`px-4 py-2.5 font-mono font-semibold tabular-nums ${pnlClass(row.flat_stake_pnl)}`}>{row.flat_stake_pnl >= 0 ? "+" : ""}{row.flat_stake_pnl.toFixed(2)}</td>
                         <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">{row.sample_size}</td>
+                        <td className={`px-4 py-2.5 font-mono tabular-nums ${pnlClass(row.roi_lower_bound)}`}>{row.roi_lower_bound == null ? "—" : pct(row.roi_lower_bound)}</td>
                         <td className="px-4 py-2.5 text-slate-700">{row.evidence_label}</td>
                         <td className="px-4 py-2.5">
-                          <span className={`inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold ${row.qualifies ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-slate-100 text-slate-700"}`}>
-                            {row.qualifies ? "Meets configured gates" : "Below one or both gates"}
+                          <span className={`inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold ${statusTone(row.status)}`}>
+                            {statusLabel(row.status)}
                           </span>
                         </td>
                       </tr>
@@ -376,7 +408,14 @@ export function MarketRoiDaily({ data, error }: { data: MarketRoiDailyData | nul
               </div>
             </div>
             {fixtures.length === 0 ? (
-              <p className="px-4 py-4 text-base text-slate-600">No matches on {displayed.target_date} currently meet Q ≥ {displayed.min_q_score} and odds {displayed.min_decimal_odds.toFixed(2)} to below {displayed.max_decimal_odds_exclusive.toFixed(2)} in a market with historical hit rate above {pct(displayed.hit_rate_threshold)} and ROI above {pct(displayed.roi_threshold)}.</p>
+              <div className="px-4 py-4 text-base text-slate-600">
+                <p>No matches on {displayed.target_date} currently meet Q ≥ {displayed.min_q_score} and odds {displayed.min_decimal_odds.toFixed(2)} to below {displayed.max_decimal_odds_exclusive.toFixed(2)} in a market with established edge — at least {displayed.min_sample_established} picks, hit rate above {pct(displayed.hit_rate_threshold)}, ROI above {pct(displayed.roi_threshold)}, and a day-cluster lower bound above {pct(displayed.min_bootstrap_roi_lower_bound)}.</p>
+                {displayed.exploratory_markets.length > 0 && (
+                  <p className="mt-2 text-sm">
+                    <b className="text-slate-700">Watched but not established:</b> {displayed.exploratory_markets.map((market) => title(market)).join(", ")}. These clear the hit rate and ROI thresholds on too small a sample (or a lower bound still below zero), so they stay off the shortlist.
+                  </p>
+                )}
+              </div>
             ) : filteredFixtures.length === 0 ? (
               <p className="px-4 py-4 text-base text-slate-600">No selections match these filters. Choose All or lower the Quality Score threshold.</p>
             ) : (

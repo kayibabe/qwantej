@@ -15,7 +15,11 @@ from app.models.match import Match, MatchStatus
 from app.models.prediction import Prediction
 from app.models.research import SelectionResult
 from app.models.team import Team
-from app.services.performance import _as_utc, _has_pre_kickoff_information
+from app.services.performance import (
+    _as_utc,
+    _has_pre_kickoff_information,
+    day_cluster_roi_lower_bound,
+)
 from app.services.settlement import evaluate_selection
 
 
@@ -25,6 +29,78 @@ MIN_Q_SCORE = 70
 MIN_DECIMAL_ODDS = 2.0
 MAX_DECIMAL_ODDS = 3.0
 MAX_QUOTE_AGE = timedelta(hours=3)
+
+# Qualification tiers (policy v2, 2026-12-14).
+#
+# v1 qualified a market on hit rate and ROI alone. Against settled data that
+# was not enough: 2 of the 3 markets it qualified rested on samples under 30
+# picks, and every one of them had a day-cluster 95% lower bound below zero.
+# The tiers separate "established" (the band-mix standard: a real sample with
+# a lower bound clear of zero) from "exploratory" (worth watching, not an
+# endorsement) so a small sample can never wear a green badge.
+#
+# MIN_EXPLORATORY_SAMPLE matches the existing "larger sample" evidence label
+# boundary, so the label and the tier agree.
+POLICY_VERSION = "qwant-market-roi-h45-r10-n150-boot-v1"
+MIN_ESTABLISHED_SAMPLE = 150
+MIN_EXPLORATORY_SAMPLE = 30
+MIN_BOOTSTRAP_LOWER_BOUND = 0.0
+
+
+def market_status(
+    sample_size: int,
+    hit_rate: float,
+    roi: float,
+    roi_lower_bound: float | None,
+) -> str:
+    """Tier a market: ``established``, ``exploratory`` or ``below``.
+
+    ``established`` requires the full standard - sample floor, hit rate, ROI
+    and a day-cluster lower bound above zero. A missing lower bound fails
+    closed: it can never promote a market, only leave it exploratory.
+    """
+    if (
+        hit_rate <= HIT_RATE_THRESHOLD
+        or roi <= ROI_THRESHOLD
+        or sample_size < MIN_EXPLORATORY_SAMPLE
+    ):
+        return "below"
+    if (
+        sample_size >= MIN_ESTABLISHED_SAMPLE
+        and roi_lower_bound is not None
+        and roi_lower_bound > MIN_BOOTSTRAP_LOWER_BOUND
+    ):
+        return "established"
+    return "exploratory"
+
+
+def method_description() -> str:
+    """Human-readable statement of the gates, built from the constants.
+
+    Kept as a function so the text can never drift from the thresholds it
+    describes (v1 claimed hit rate above 50% and ROI above 30% while the
+    code used 45% and 10%).
+    """
+    return (
+        "Historical hit rate and flat one-unit ROI use the latest valid "
+        "pre-kickoff prediction per unique fixture-market-selection across all "
+        "stored predictions, restricted to Q scores of at least "
+        f"{MIN_Q_SCORE}, decimal odds from {MIN_DECIMAL_ODDS:.2f} to below "
+        f"{MAX_DECIMAL_ODDS:.2f}, and captured bookmaker quotes no older than "
+        f"{MAX_QUOTE_AGE.total_seconds() / 3600:g} hours at decision time. "
+        "A market is established only when it has at least "
+        f"{MIN_ESTABLISHED_SAMPLE} settled selections, a hit rate above "
+        f"{HIT_RATE_THRESHOLD:.0%}, a flat-stake ROI above "
+        f"{ROI_THRESHOLD:.0%}, and a day-cluster 95% lower bound on ROI above "
+        f"{MIN_BOOTSTRAP_LOWER_BOUND:.0%} (2000 resamples of whole CAT "
+        "matchdays, seed 1729). Markets with at least "
+        f"{MIN_EXPLORATORY_SAMPLE} selections that clear the hit rate and ROI "
+        "thresholds but not the full standard are labelled exploratory. "
+        "Today's candidates come from established markets only, and use the "
+        "same Q and odds bounds, a quote no older than "
+        f"{MAX_QUOTE_AGE.total_seconds() / 3600:g} hours at refresh, and "
+        "valid pre-kickoff bookmaker provenance."
+    )
 
 
 def _fresh_pre_kickoff_prediction(
@@ -58,6 +134,19 @@ def _fresh_pre_kickoff_prediction(
     if require_current_freshness:
         valid = valid and timedelta(0) <= _as_utc(now) - quote_at <= max_age
     return valid
+
+
+def incumbent_policy_label() -> str:
+    """Self-describing label for the settled record's gates.
+
+    The label is built from the constants so it can never drift from the
+    formula it names - v1's prose claimed different thresholds than the code
+    used, and the numbers on screen are only trustworthy if the caption is.
+    """
+    return (
+        f"Incumbent formula: hit > {HIT_RATE_THRESHOLD:.0%}, "
+        f"ROI > {ROI_THRESHOLD:.0%}, no sample floor"
+    )
 
 
 async def daily_market_roi(db: AsyncSession, target_date: date | None = None) -> dict:
@@ -162,6 +251,15 @@ async def daily_market_roi(db: AsyncSession, target_date: date | None = None) ->
         )
         roi = pnl / len(items)
         hit_rate = wins / len(items)
+        # Below the exploratory floor the tier is already decided, so the
+        # bootstrap is skipped: an under-30 sample cannot be established and
+        # a lower bound on it would only add noise to the report.
+        lower_bound = (
+            day_cluster_roi_lower_bound(items)
+            if len(items) >= MIN_EXPLORATORY_SAMPLE
+            else None
+        )
+        status = market_status(len(items), hit_rate, roi, lower_bound)
         market_rows.append({
             "market": market,
             "sample_size": len(items),
@@ -171,11 +269,16 @@ async def daily_market_roi(db: AsyncSession, target_date: date | None = None) ->
             "flat_stake_pnl": pnl,
             "roi": roi,
             "average_odds": sum(prediction.source_decimal_odds for prediction, _result in items) / len(items),
-            "qualifies": hit_rate > HIT_RATE_THRESHOLD and roi > ROI_THRESHOLD,
+            "qualifies": status == "established",
+            "status": status,
+            "roi_lower_bound": lower_bound,
             "evidence_label": "very small sample" if len(items) < 10 else "small sample" if len(items) < 30 else "larger sample",
         })
     market_rows.sort(key=lambda row: (-row["roi"], -row["sample_size"], row["market"]))
     qualifying_markets = {row["market"] for row in market_rows if row["qualifies"]}
+    exploratory_markets = sorted(
+        row["market"] for row in market_rows if row["status"] == "exploratory"
+    )
     fixture_summary = {
         "unique_fixtures": len(fixture_outcomes),
         "all_won": sum(all(result == SelectionResult.WON for result in outcomes) for outcomes in fixture_outcomes.values()),
@@ -315,23 +418,29 @@ async def daily_market_roi(db: AsyncSession, target_date: date | None = None) ->
     return {
         "target_date": target_date.isoformat(),
         "refreshed_at": now.isoformat(),
+        "policy_version": POLICY_VERSION,
         "roi_threshold": ROI_THRESHOLD,
         "hit_rate_threshold": HIT_RATE_THRESHOLD,
         "min_q_score": MIN_Q_SCORE,
         "min_decimal_odds": MIN_DECIMAL_ODDS,
         "max_decimal_odds_exclusive": MAX_DECIMAL_ODDS,
         "max_quote_age_hours": MAX_QUOTE_AGE.total_seconds() / 3600,
+        "min_sample_established": MIN_ESTABLISHED_SAMPLE,
+        "min_sample_exploratory": MIN_EXPLORATORY_SAMPLE,
+        "min_bootstrap_roi_lower_bound": MIN_BOOTSTRAP_LOWER_BOUND,
+        "bootstrap_cluster": "cat_calendar_day",
         "historical_through": (target_date - timedelta(days=1)).isoformat(),
         "historical_unique_selections": sum(row["sample_size"] for row in market_rows),
         "historical_fixture_summary": fixture_summary,
         "historical_markets": market_rows,
         "qualifying_markets": sorted(qualifying_markets),
+        "exploratory_markets": exploratory_markets,
         "candidate_count": len(candidates),
         "candidate_fixture_count": len({row["match_id"] for row in candidates}),
         "candidates": candidates,
         "settled_daily_pick_market_performance": settled_market_performance,
         "unsupported_outcomes_excluded": unsupported,
-        "method": "Historical hit rate and flat one-unit ROI use the latest valid pre-kickoff prediction per unique fixture-market-selection across all stored predictions, restricted to Q scores of at least 70, decimal odds from 2.00 to below 3.00, and captured bookmaker quotes no older than three hours at decision time. A market qualifies only when its historical hit rate is strictly above 50% and ROI is strictly above 30%. Today's candidates use the same Q and odds bounds, a quote no older than three hours at refresh, and valid pre-kickoff bookmaker provenance for a qualifying market.",
+        "method": method_description(),
         "research_only": True,
     }
 
@@ -339,9 +448,17 @@ async def daily_market_roi(db: AsyncSession, target_date: date | None = None) ->
 async def settled_daily_pick_market_performance(db: AsyncSession) -> dict:
     """Cumulative settled performance of Daily Match Picks since 2026-10-01.
 
-    Rebuild each CAT day's pick set using only results known before that day,
-    matching daily_market_roi's historical market gates. A date is added only
-    after every reconstructed pick that day has a terminal match status.
+    Rebuild each CAT day's pick set using only results known before that day.
+    A date is added only after every reconstructed pick that day has a
+    terminal match status.
+
+    Deliberately pinned to the incumbent formula - hit rate and ROI only, with
+    no sample floor and no bootstrap gate - even though the forward
+    ``qualifies`` gate is harder. This table is the baseline to beat: the
+    record of the gates that were live while the picks were issued. Rewriting
+    it under a newer policy would trade the one honest measurement of the
+    incumbent for a backtest that has not accumulated any picks yet. The
+    ``policy_label`` in the payload states which gates produced the numbers.
     """
     start_date = date(2026, 10, 1)
     today = datetime.now(CAT).date()
@@ -531,6 +648,8 @@ async def settled_daily_pick_market_performance(db: AsyncSession) -> dict:
     return {
         "date_from": start_date.isoformat(),
         "calculated_at": now.isoformat(),
+        "policy": "incumbent_formula",
+        "policy_label": incumbent_policy_label(),
         "completed_through": max(included_dates) if included_dates else None,
         "included_days": included_dates,
         "waiting_for_settlement_days": incomplete_dates,

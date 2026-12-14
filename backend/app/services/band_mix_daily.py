@@ -1,13 +1,20 @@
 """Daily dynamic QwantEj-band × market-band qualification table and picks.
 
-Frozen research policy (v1):
+Frozen research policy (v2, ``qwant-market-h90-r350-n150-boot-v1``):
 
 * evidence is settled predictions with pre-kickoff prices, through the CAT day
   before ``target_date``;
-* a cell is active when ``hit_rate >= 0.90``, ``roi >= 0.035`` and
-  ``sample_size >= 8``;
+* a cell is active only when ``hit_rate >= 0.90``, ``roi >= 0.035``,
+  ``sample_size >= 150`` **and** the day-cluster bootstrap 95% lower bound on
+  ROI clears zero;
 * ``<50 × 90-95`` is held in ``review`` because the model/market disagreement
   is too large to treat as a clean favourite mispricing yet.
+
+v1 promoted cells on ``sample_size >= 8``. Against settled data that was not
+enough: every cell promoted on a sample under 50 had a confidence interval
+spanning zero, and the 48 October picks issued from the two cells promoted on
+n=35 and n=48 lost 16.9%. The sample floor plus the bootstrap lower bound are
+what make "active" mean "established" rather than "lucky".
 
 The scan is captured once per day, before the day's own results arrive. Daily
 picks are an append-only, outcome-blind ledger: one selection per fixture,
@@ -38,6 +45,8 @@ from app.models import (
     SelectionResult,
 )
 from app.services.performance import (
+    DAY_CLUSTER_BOOTSTRAP_SAMPLES,
+    DAY_CLUSTER_BOOTSTRAP_SEED,
     _has_pre_kickoff_information,
     _has_pre_kickoff_quote,
     _probability_band,
@@ -46,10 +55,12 @@ from app.services.performance import (
 from app.services.settlement import evaluate_selection
 
 
-POLICY_VERSION = "qwant-market-h90-r350-n8-v1"
+POLICY_VERSION = "qwant-market-h90-r350-n150-boot-v1"
 MIN_HIT_RATE = 0.90
 MIN_ROI = 0.035
-MIN_SAMPLE = 8
+MIN_SAMPLE = 150
+# Day-cluster bootstrap 95% lower bound on ROI must clear this to promote.
+MIN_BOOTSTRAP_LOWER_BOUND = 0.0
 RECENT_WINDOW_DAYS = 60
 
 # Kept visible in the table, but not eligible for promotion or daily picks
@@ -108,7 +119,10 @@ def evaluate_band_mixes(
         sample_ok = row["sample_size"] >= MIN_SAMPLE
         hit_ok = row["hit_rate"] is not None and row["hit_rate"] >= MIN_HIT_RATE
         roi_ok = row["roi"] is not None and row["roi"] >= MIN_ROI
-        qualifies = sample_ok and hit_ok and roi_ok
+        lower_bound = row.get("roi_lower_bound")
+        # A missing lower bound fails closed: no measurement, no promotion.
+        bound_ok = lower_bound is not None and lower_bound > MIN_BOOTSTRAP_LOWER_BOUND
+        qualifies = sample_ok and hit_ok and roi_ok and bound_ok
         in_review = (qwant_band, market_band) in REVIEW_CELLS
 
         if in_review and qualifies:
@@ -119,6 +133,8 @@ def evaluate_band_mixes(
             reason = "HIT_RATE_BELOW_THRESHOLD"
         elif not roi_ok:
             reason = "ROI_BELOW_THRESHOLD"
+        elif not bound_ok:
+            reason = "BOOTSTRAP_LOWER_BOUND_NOT_ABOVE_ZERO"
         else:
             reason = None
 
@@ -143,6 +159,7 @@ def evaluate_band_mixes(
                 else "not_qualified"
             ),
             "reason": reason,
+            "roi_lower_bound": lower_bound,
             "recent_sample_size": recent_row["sample_size"] if recent_row else 0,
             "recent_hit_rate": recent_row["hit_rate"] if recent_row else None,
             "recent_roi": recent_row["roi"] if recent_row else None,
@@ -160,10 +177,15 @@ def evaluate_band_mixes(
 
 async def _compute_scan_payload(db: AsyncSession, target_date: date) -> tuple[date, dict]:
     evidence_through = target_date - timedelta(days=1)
-    analysis = await probability_calibration_analysis(db, date_to=evidence_through)
+    analysis = await probability_calibration_analysis(
+        db, date_to=evidence_through, min_sample_for_bootstrap=MIN_SAMPLE
+    )
     recent_start = evidence_through - timedelta(days=RECENT_WINDOW_DAYS - 1)
     recent = await probability_calibration_analysis(
-        db, date_from=recent_start, date_to=evidence_through
+        db,
+        date_from=recent_start,
+        date_to=evidence_through,
+        min_sample_for_bootstrap=MIN_SAMPLE,
     )
     decision = evaluate_band_mixes(
         analysis["combined_matrix"], recent["combined_matrix"]
@@ -174,6 +196,10 @@ async def _compute_scan_payload(db: AsyncSession, target_date: date) -> tuple[da
             "min_hit_rate": MIN_HIT_RATE,
             "min_roi": MIN_ROI,
             "min_sample": MIN_SAMPLE,
+            "min_bootstrap_roi_lower_bound": MIN_BOOTSTRAP_LOWER_BOUND,
+            "bootstrap_samples": DAY_CLUSTER_BOOTSTRAP_SAMPLES,
+            "bootstrap_seed": DAY_CLUSTER_BOOTSTRAP_SEED,
+            "bootstrap_cluster": "cat_calendar_day",
             "recent_window_days": RECENT_WINDOW_DAYS,
             "review_cells": [f"{q}|{m}" for q, m in sorted(REVIEW_CELLS)],
             "one_selection_per_match": True,

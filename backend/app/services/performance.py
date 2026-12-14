@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import select
@@ -23,7 +24,10 @@ from app.models import (
 from app.services.clv import clv_is_valid
 from app.services.settlement import evaluate_selection
 from app.services.ticket_visibility import admin_only_ticket_types, is_admin_only
-from app.config import CURRENT_MODEL_VERSION
+from app.config import CAT, CURRENT_MODEL_VERSION
+
+DAY_CLUSTER_BOOTSTRAP_SAMPLES = 2000
+DAY_CLUSTER_BOOTSTRAP_SEED = 1729
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -720,11 +724,62 @@ def _market_family(market: str) -> str:
     return lowered
 
 
+def day_cluster_roi_lower_bound(
+    items: list[tuple[Prediction, SelectionResult]],
+    *,
+    samples: int = DAY_CLUSTER_BOOTSTRAP_SAMPLES,
+    seed: int = DAY_CLUSTER_BOOTSTRAP_SEED,
+) -> float | None:
+    """2.5th percentile of a day-cluster bootstrap of unit-stake ROI.
+
+    Resamples whole CAT calendar dates so that all picks sharing a matchday
+    move together, which is the standard used by ``singles_research.evaluate``
+    and by the 2026-11-10 market sweet-spot report: a cell only counts as
+    stable when this lower bound clears zero.
+
+    Unlike ``singles_research.evaluate`` (which replays a whole policy over a
+    date range and therefore resamples no-bet days too), a band-mix cell has no
+    meaning on days it produced no picks, so only observed bet days are
+    resampled. Returns ``None`` when fewer than two distinct bet days exist;
+    callers must treat that as "not established" rather than as a pass.
+    """
+    if not items:
+        return None
+    daily: dict[date, list[float]] = {}
+    for prediction, outcome in items:
+        if outcome == SelectionResult.VOID:
+            continue
+        day = _as_utc(prediction.match.kickoff_at).astimezone(CAT).date()
+        profit = (
+            prediction.source_decimal_odds - 1.0
+            if outcome == SelectionResult.WON
+            else -1.0
+        )
+        daily.setdefault(day, []).append(profit)
+    if len(daily) < 2:
+        return None
+    days = list(daily)
+    stakes = [len(daily[day]) for day in days]
+    profits = [sum(daily[day]) for day in days]
+    rng = random.Random(seed)
+    draws: list[float] = []
+    for _ in range(samples):
+        picked = rng.choices(range(len(days)), k=len(days))
+        stake = sum(stakes[index] for index in picked)
+        if stake:
+            draws.append(sum(profits[index] for index in picked) / stake)
+    if not draws:
+        return None
+    draws.sort()
+    return draws[int((len(draws) - 1) * 0.025)]
+
+
 async def probability_calibration_analysis(
     db: AsyncSession,
     date_from: date | None = None,
     date_to: date | None = None,
     model_version: str | None = None,
+    min_sample_for_bootstrap: int | None = None,
 ) -> dict:
     """Compare QwantEj model probability vs. market-implied probability across the whole system.
 
@@ -733,6 +788,11 @@ async def probability_calibration_analysis(
     information timestamp, a pre-kickoff price, and a settled outcome. This
     answers where each probability source is well-calibrated (bucketed by 5pp
     bands) and which model/market combinations perform best together.
+
+    ``min_sample_for_bootstrap`` opts cells with at least that many settled
+    picks into a day-cluster bootstrap, adding ``roi_lower_bound`` to their
+    combined-matrix row. It is left ``None`` for callers that only display the
+    matrix, because the bootstrap is the expensive part.
     """
     result = await db.execute(_research_predictions_query(date_from, date_to, model_version))
     latest: dict[tuple[int, str, str], Prediction] = {}
@@ -817,13 +877,16 @@ async def probability_calibration_analysis(
     for (qwantej_band, market_band), items in combined_groups.items():
         avg_qwantej = sum(p.model_probability for p, _ in items) / len(items)
         avg_market = sum(p.source_implied_probability for p, _ in items) / len(items)
-        combined_matrix.append({
+        cell = {
             "qwantej_band": qwantej_band,
             "market_band": market_band,
             **outcomes_aggregate(items),
             "avg_qwantej_probability": round(avg_qwantej, 4),
             "avg_market_probability": round(avg_market, 4),
-        })
+        }
+        if min_sample_for_bootstrap is not None and len(items) >= min_sample_for_bootstrap:
+            cell["roi_lower_bound"] = day_cluster_roi_lower_bound(items)
+        combined_matrix.append(cell)
     combined_matrix.sort(key=lambda row: (
         _PROBABILITY_BAND_ORDER.index(row["qwantej_band"]),
         _PROBABILITY_BAND_ORDER.index(row["market_band"]),

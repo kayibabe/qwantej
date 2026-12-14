@@ -114,6 +114,8 @@ async def band_mix_daily_lifecycle(
             "min_hit_rate": band_mix_daily_service.MIN_HIT_RATE,
             "min_roi": band_mix_daily_service.MIN_ROI,
             "min_sample": band_mix_daily_service.MIN_SAMPLE,
+            "min_bootstrap_roi_lower_bound": band_mix_daily_service.MIN_BOOTSTRAP_LOWER_BOUND,
+            "bootstrap_cluster": "cat_calendar_day",
             "review_cells": [f"{q}|{m}" for q, m in sorted(band_mix_daily_service.REVIEW_CELLS)],
         },
         "events": await band_mix_daily_service.band_mix_lifecycle_history(db, date_from, date_to),

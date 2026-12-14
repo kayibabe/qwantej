@@ -5,8 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.models import Match, Prediction, SelectionResult
 from app.services import band_mix_daily as svc
 from app.services.band_mix_daily import (
+    MIN_BOOTSTRAP_LOWER_BOUND,
     MIN_HIT_RATE,
     MIN_ROI,
     MIN_SAMPLE,
@@ -18,9 +20,10 @@ from app.services.band_mix_daily import (
     lifecycle_transition,
     summarize_picks,
 )
+from app.services.performance import day_cluster_roi_lower_bound
 
 
-def cell(q, m, n, wins, roi):
+def cell(q, m, n, wins, roi, bound=None):
     return {
         "qwantej_band": q,
         "market_band": m,
@@ -29,12 +32,14 @@ def cell(q, m, n, wins, roi):
         "losses": n - wins,
         "hit_rate": round(wins / n, 4),
         "roi": roi,
+        "roi_lower_bound": bound,
     }
 
 
 def test_policy_is_frozen():
-    assert POLICY_VERSION == "qwant-market-h90-r350-n8-v1"
-    assert (MIN_HIT_RATE, MIN_ROI, MIN_SAMPLE) == (0.90, 0.035, 8)
+    assert POLICY_VERSION == "qwant-market-h90-r350-n150-boot-v1"
+    assert (MIN_HIT_RATE, MIN_ROI, MIN_SAMPLE) == (0.90, 0.035, 150)
+    assert MIN_BOOTSTRAP_LOWER_BOUND == 0.0
     assert REVIEW_CELLS == frozenset({("<50", "90-95")})
 
 
@@ -49,14 +54,15 @@ def test_lifecycle_transitions_are_explicit_and_directional():
     assert lifecycle_transition("review", "active") == "promoted"
 
 
-def test_thresholds_gate_all_three_dimensions():
+def test_thresholds_gate_all_four_dimensions():
     matrix = [
-        cell("85-90", "95-100", 47, 46, 0.0385),   # active
-        cell("80-85", "95-100", 27, 27, 0.0585),   # active
-        cell("85-90", "90-95", 220, 188, -0.0481), # hit + sample fail
-        cell("95-100", "70-75", 3, 3, 0.4267),     # sample fail
-        cell("70-75", "95-100", 11, 10, 0.0300),   # roi fail
-        cell("<50", "90-95", 10, 9, 0.0430),       # review, not promoted
+        cell("85-90", "95-100", 470, 451, 0.0385, 0.004),  # active
+        cell("80-85", "95-100", 270, 257, 0.0585, 0.011),  # active
+        cell("85-90", "90-95", 220, 188, -0.0481, None),   # hit rate fail
+        cell("95-100", "70-75", 3, 3, 0.4267, None),       # sample fail
+        cell("60-65", "70-75", 200, 182, 0.02, None),      # roi fail
+        cell("75-80", "85-90", 300, 276, 0.04, -0.005),    # bootstrap fail
+        cell("<50", "90-95", 200, 190, 0.0430, 0.005),     # qualifies, held in review
     ]
     result = evaluate_band_mixes(matrix, matrix)
     by_key = {
@@ -66,15 +72,30 @@ def test_thresholds_gate_all_three_dimensions():
     assert {row["qwantej_band"] for row in result["watchlist"]} == {"85-90", "80-85"}
     assert by_key[("85-90", "90-95")]["reason"] == "HIT_RATE_BELOW_THRESHOLD"
     assert by_key[("95-100", "70-75")]["reason"] == "INSUFFICIENT_SAMPLE"
-    assert by_key[("70-75", "95-100")]["reason"] == "ROI_BELOW_THRESHOLD"
+    assert by_key[("60-65", "70-75")]["reason"] == "ROI_BELOW_THRESHOLD"
+    assert by_key[("75-80", "85-90")]["reason"] == "BOOTSTRAP_LOWER_BOUND_NOT_ABOVE_ZERO"
+    assert by_key[("75-80", "85-90")]["active"] is False
     assert by_key[("<50", "90-95")]["status"] == "review"
     assert by_key[("<50", "90-95")]["reason"] == "REVIEW_REQUIRED"
     assert by_key[("<50", "90-95")]["active"] is False
     assert len(result["review_cells"]) == 1
 
 
+def test_a_cell_without_a_bootstrap_measurement_fails_closed():
+    # Scans captured before the bootstrap existed carry no roi_lower_bound key.
+    legacy = {
+        key: value
+        for key, value in cell("85-90", "95-100", 470, 451, 0.0385, 0.004).items()
+        if key != "roi_lower_bound"
+    }
+    row = evaluate_band_mixes([legacy])["monitored"][0]
+    assert row["roi_lower_bound"] is None
+    assert row["active"] is False
+    assert row["reason"] == "BOOTSTRAP_LOWER_BOUND_NOT_ABOVE_ZERO"
+
+
 def test_review_cell_is_reviewed_even_when_it_fails_a_gate():
-    matrix = [cell("<50", "90-95", 10, 8, 0.01)]
+    matrix = [cell("<50", "90-95", 200, 160, 0.01)]
     row = evaluate_band_mixes(matrix)["monitored"][0]
     assert row["status"] == "review"
     assert row["reason"] == "HIT_RATE_BELOW_THRESHOLD"
@@ -82,12 +103,60 @@ def test_review_cell_is_reviewed_even_when_it_fails_a_gate():
 
 
 def test_recent_window_is_diagnostic_only():
-    matrix = [cell("85-90", "95-100", 47, 46, 0.0385)]
+    matrix = [cell("85-90", "95-100", 470, 446, 0.0385, 0.004)]
     recent = [cell("85-90", "95-100", 9, 8, -0.20)]
     row = evaluate_band_mixes(matrix, recent)["monitored"][0]
     assert row["active"] is True
     assert row["recent_sample_size"] == 9
     assert row["recent_roi"] == -0.20
+
+
+def _prediction(odds: float, kickoff: datetime) -> Prediction:
+    prediction = Prediction(source_decimal_odds=odds)
+    prediction.match = Match(kickoff_at=kickoff)
+    return prediction
+
+
+def _matchday(odds: float, day: int, outcomes: list[SelectionResult]):
+    return [
+        (_prediction(odds, datetime(2026, 11, day, 12, tzinfo=timezone.utc)), outcome)
+        for outcome in outcomes
+    ]
+
+
+def test_day_cluster_bootstrap_needs_two_matchdays():
+    assert day_cluster_roi_lower_bound([]) is None
+    assert day_cluster_roi_lower_bound(
+        _matchday(1.5, 1, [SelectionResult.WON, SelectionResult.LOST])
+    ) is None
+
+
+def test_day_cluster_bootstrap_is_deterministic():
+    items = _matchday(1.5, 1, [SelectionResult.WON, SelectionResult.LOST]) + _matchday(
+        1.5, 8, [SelectionResult.WON, SelectionResult.LOST]
+    )
+    assert day_cluster_roi_lower_bound(items) == day_cluster_roi_lower_bound(items)
+
+
+def test_day_cluster_bootstrap_resamples_matchdays_not_picks():
+    # Ten winning picks on one matchday, one losing pick on another. The cell
+    # ROI is positive and a pick-level bootstrap would clear zero (only about
+    # 1% of its resamples land at or below zero), but resampling whole
+    # matchdays can draw the losing day twice. Clustering is what removes that
+    # false confidence, so the lower bound must not clear zero.
+    point_estimate = (10 * (1.5 - 1.0) - 1.0) / 11
+    items = _matchday(1.5, 1, [SelectionResult.WON] * 10) + _matchday(
+        1.5, 8, [SelectionResult.LOST]
+    )
+    assert point_estimate > 0.0
+    assert day_cluster_roi_lower_bound(items) <= 0.0
+
+
+def test_day_cluster_bootstrap_is_positive_when_every_matchday_wins():
+    items = _matchday(1.5, 1, [SelectionResult.WON] * 3) + _matchday(
+        1.5, 8, [SelectionResult.WON] * 3
+    )
+    assert day_cluster_roi_lower_bound(items) > 0.0
 
 
 def test_one_selection_per_match_prefers_established_larger_sample():
@@ -362,6 +431,43 @@ async def test_initial_capture_attaches_manifest_before_scan_is_pending(monkeypa
     result = await svc.get_or_capture_scan(db, target)
     assert db.commits == 1
     assert result["candidate_manifest"][0]["prediction_id"] == 1
+
+
+def test_lifecycle_route_advertises_the_bootstrap_gate(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.security import require_research_access
+    from app.api.v1 import performance as performance_api
+    from app.api.v1.performance import router
+    from app.database import get_db
+
+    async def fake_history(db, date_from=None, date_to=None):
+        return []
+
+    async def fake_states(db):
+        return []
+
+    monkeypatch.setattr(
+        performance_api.band_mix_daily_service, "band_mix_lifecycle_history", fake_history
+    )
+    monkeypatch.setattr(
+        performance_api.band_mix_daily_service, "current_band_mix_states", fake_states
+    )
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[require_research_access] = lambda: None
+    app.dependency_overrides[get_db] = lambda: object()
+    response = TestClient(app).get("/performance/band-mix-daily/lifecycle")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["policy_version"] == POLICY_VERSION
+    thresholds = body["thresholds"]
+    assert thresholds["min_sample"] == MIN_SAMPLE
+    assert thresholds["min_bootstrap_roi_lower_bound"] == MIN_BOOTSTRAP_LOWER_BOUND
+    assert thresholds["bootstrap_cluster"] == "cat_calendar_day"
 
 
 def test_band_mix_daily_route_uses_the_service_module(monkeypatch):
