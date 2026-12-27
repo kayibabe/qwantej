@@ -245,12 +245,8 @@ export function PositiveReadDrillDown({
           </div>
 
           <p className="text-xs leading-relaxed text-slate-600">
-            Counts are faceted: each selector shows how many qualifying parameters
-            remain with the other filters applied. Market choices follow the
-            selected section and band. Qualified and Confirmed describe
-            parameters, not fixtures — Qualified requires the interval to clear
-            zero, and Confirmed also stayed positive one matchday earlier. Search
-            narrows the fixture cards only.
+            Counts are faceted by the other filters. Market follows section and band.
+            Qualified/Confirmed are parameter evidence labels, not fixture guarantees. Search narrows fixture cards only.
           </p>
         </div>
       </DataCard>

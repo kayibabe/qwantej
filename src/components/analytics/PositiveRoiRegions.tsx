@@ -129,13 +129,7 @@ export function PositiveRoiOverview({
         eyebrow={`${displayDate} · Prematch, flat stake`}
         title={<span id="roi-overview-title">ROI Research</span>}
         scope="research"
-        description={
-          <>
-            Only selections whose strategy/source/key is promoted after a
-            clustered ROI check are admitted. Every other card stays in the
-            table with the reason it was withheld. This is a read-only study.
-          </>
-        }
+        description="Promoted, cluster-checked selections only. Other cards stay visible with their withheld reason."
         actions={
           <>
             <button
@@ -173,12 +167,8 @@ export function PositiveRoiOverview({
         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
         <p>
           <span className="font-semibold">{researchCopy.notRecommendation}</span>{' '}
-          Promoted selections must also clear every framework gate, and the
-          accumulator is capped at five legs. A 5.00 target may therefore be
-          left short rather than padded. Bookmaker margins compound with every
-          leg, so no ticket here is presented as positive-EV or recommended.
-          Flat staking and exposure caps still apply. Closing line value is
-          tracked in the simulated ledger, not on this screen.
+          Promoted legs must also clear the framework gate; capped at five legs and may
+          stop short of 5.00 rather than pad. Margins compound with every leg.{' '}
           <InfoHint infoKey="clv" /> {simulatedLedgerNote()}
         </p>
       </div>
@@ -616,7 +606,7 @@ export function QualifiedPicksTable({
                   ? 'No cards on this slate are promoted'
                   : 'No cards on this slate yet'
             }
-            description="Results appear after matchdays settle — refresh the research data or show all cards to review the full slate."
+            description="Refresh after matchdays settle, or show all cards to review the full slate."
             action={
               pickFilter !== 'all' ? (
                 <button

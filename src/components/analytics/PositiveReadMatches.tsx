@@ -530,9 +530,15 @@ export function PositiveReadMatches({
           role="status"
           className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
         >
-          {fmtCount(lastAdded)} {lastAdded === 1 ? 'pick' : 'picks'} sent to your slip. Open the
-          ticket to check the final shape — qualifying reads keep every pending pick, one per
-          fixture.
+          {fmtCount(lastAdded)} {lastAdded === 1 ? 'pick' : 'picks'} sent to your slip.
+          {onOpenTicket && (
+            <>
+              {' '}
+              <button type="button" onClick={onOpenTicket} className="font-semibold underline cursor-pointer">
+                Open ticket
+              </button>
+            </>
+          )}
         </p>
       )}
 
@@ -541,7 +547,7 @@ export function PositiveReadMatches({
           role="status"
           className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
         >
-          These archived picks are already settled, so they cannot join a slip.{' '}
+          Archived picks on this date are settled.{' '}
           <button
             type="button"
             onClick={() => setLive(true)}
@@ -549,7 +555,7 @@ export function PositiveReadMatches({
           >
             Switch to Live prices
           </button>{' '}
-          to add upcoming fixtures.
+          for upcoming fixtures.
         </p>
       )}
 
@@ -566,38 +572,26 @@ export function PositiveReadMatches({
         <>
           <div className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
             <span>
-              Study as of <strong className="font-semibold">{fmtShortDate(data.studyGeneratedAt)}</strong>
+              Study <strong className="font-semibold">{fmtShortDate(data.studyGeneratedAt)}</strong>
             </span>
             <span aria-hidden="true">·</span>
-            <span>
-              Universe: <strong className="font-semibold">{universeLabel}</strong>, fixed for every
-              read
-            </span>
+            <span>ROI <strong className="font-semibold">≥ {POSITIVE_READ_ROI_LABEL}</strong></span>
             <span aria-hidden="true">·</span>
             <span>
-              Qualifying reads: ROI <strong className="font-semibold">≥ {POSITIVE_READ_ROI_LABEL}</strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              <strong className="font-semibold">{fmtCount(data.qualifiedCount)}</strong> qualified
-              parameters
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
+              <strong className="font-semibold">{fmtCount(data.qualifiedCount)}</strong> qualified /{' '}
               <strong className="font-semibold">{fmtCount(data.confirmedCount)}</strong> confirmed
-              parameters
             </span>
             <span aria-hidden="true">·</span>
-            <span>min sample {fmtCount(data.minSample)} for evidence badges</span>
+            <span>min sample {fmtCount(data.minSample)}</span>
+            <span aria-hidden="true">·</span>
+            <span className="text-slate-500">{universeLabel}</span>
             <span aria-hidden="true">·</span>
             {data.studyExcludedDateIso ? (
               <span className="font-medium text-emerald-700">
-                {fmtShortDate(data.studyExcludedDateIso)} excluded from study (out-of-sample)
+                {fmtShortDate(data.studyExcludedDateIso)} out of sample
               </span>
             ) : (
-              <span className="font-medium text-emerald-700">
-                Live study includes every archived matchday
-              </span>
+              <span className="font-medium text-emerald-700">all archived matchdays included</span>
             )}
           </div>
 
@@ -619,14 +613,14 @@ export function PositiveReadMatches({
 
           <DataCard
             title="Qualifying parameters"
-            subtitle={`${fmtCount(filtered?.combos.length ?? 0)} of ${fmtCount(data.combos.length)} qualifying ${data.combos.length === 1 ? 'combination' : 'combinations'} with ROI ≥ ${POSITIVE_READ_ROI_LABEL}`}
+            subtitle={`${fmtCount(filtered?.combos.length ?? 0)} of ${fmtCount(data.combos.length)} shown`}
             actions={
               <div className="flex items-center gap-2">
                 {pendingPicks.length > 0 && (
                   <button
                     type="button"
                     onClick={() => addPicks(pendingPicks)}
-                    title="Add every currently filtered, pending pick without the five-leg cut"
+                    title="Add every filtered pending pick (one per fixture)"
                     className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
                   >
                     Add all pending picks
@@ -640,7 +634,7 @@ export function PositiveReadMatches({
               <div className="p-4">
                 <EmptyState
                   title="No parameters match these filters"
-                  description="Loosen the section, band, market, sample or ROI filters to bring parameters back."
+                  description="Loosen or reset the filters to bring parameters back."
                   action={
                     <button
                       type="button"
@@ -654,10 +648,6 @@ export function PositiveReadMatches({
               </div>
             ) : (
               <div className="space-y-4 p-4">
-                <p className="text-xs text-slate-600">
-                  Select a section or parameter to jump to its fixtures on{' '}
-                  {fmtShortDate(displayedDate)}.
-                </p>
                 {groups.map((group) => {
                   const sectionFixtureIds = matchIdsBySection.get(group.combos[0]?.section ?? '') ?? [];
                   return (
@@ -714,8 +704,8 @@ export function PositiveReadMatches({
                 title={`No fixtures on ${data.dateIso}`}
                 description={
                   data.source === 'archive'
-                    ? 'No fixture on this matchday produced one of the qualifying parameters. Try another date or switch to Live for upcoming games.'
-                    : 'No upcoming fixture currently produces one of the qualifying parameters. Try another date or switch back to Archive.'
+                    ? 'No fixture on this matchday matched a qualifying parameter. Try another date or Live.'
+                    : 'No upcoming fixture matches a qualifying parameter right now. Try Archive or another date.'
                 }
                 action={
                   <button
@@ -730,7 +720,7 @@ export function PositiveReadMatches({
             ) : (
               <EmptyState
                 title="No fixtures match these filters"
-                description="Those parameters exist in the study, but no fixture on this matchday matches the current drill-down or search. Reset the filters or change the matchday."
+                description="No fixture on this matchday matches the current filters."
                 action={
                   <button
                     type="button"
