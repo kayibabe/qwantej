@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MapPin, X } from 'lucide-react';
 import type { AccaLeg, Fixture, MarketOption, SavedTicket } from '../types/fixtures.ts';
@@ -19,6 +19,7 @@ import { MatchDetailSections } from './fixtures/MatchDetailSections.tsx';
 import { SettlementLabel } from './SettlementLabel.tsx';
 import { MarketLabelText } from './ui/MarketLabel.tsx';
 import { SortableTh } from './SortableTh.tsx';
+import { useModalBehavior } from './ui/useModalBehavior.ts';
 
 interface SavedMatchDetailDialogProps {
   ticket: SavedTicket;
@@ -66,62 +67,17 @@ export function SavedMatchDetailDialog({
 }: SavedMatchDetailDialogProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
   const [marketSort, setMarketSort] = useState<SortState>({
     key: null,
     direction: SORT_DESC,
   });
   const handleMarketSort = makeSortHandler(setMarketSort, SORT_DESC);
 
-  // Focus is handed back to whatever opened the dialog. This runs only on
-  // mount so a changing onClose callback cannot overwrite the saved opener.
-  useEffect(() => {
-    openerRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    closeButtonRef.current?.focus({ preventScroll: true });
-    return () => {
-      const opener = openerRef.current;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
-      if (!focusable || focusable.length === 0) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      const outside = !dialogRef.current?.contains(active);
-      if (event.shiftKey && (active === first || outside)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (active === last || outside)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [onClose]);
+  useModalBehavior({
+    onClose,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+  });
 
   const leg = legs[0];
   const detailSource = fixture ?? settlementFixture;

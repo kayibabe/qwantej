@@ -18,6 +18,7 @@ import { isPriced } from '../src/utils/pickResolver.ts';
 import { inferPriceQuality } from '../src/utils/priceQuality.ts';
 import { studyPickForFixture } from '../server/lib/combinationRoi.ts';
 import { clusterRoiCi } from '../server/lib/roiPromotion.ts';
+import { isDecidedStatus } from './lib/research.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SLATE_DIR = path.join(ROOT, 'data', 'slates');
@@ -65,10 +66,6 @@ interface Tally {
 
 const round = (value: number, digits = 1): number =>
   Math.round(value * 10 ** digits) / 10 ** digits;
-
-function isDecided(status: SettlementStatus): boolean {
-  return status === 'Win' || status === 'Lost' || status === 'Void';
-}
 
 function isSampleFixture(fixture: Fixture): boolean {
   const home = fixture.score?.home;
@@ -185,7 +182,7 @@ function run(strategy: AccaStrategy, quality: QualityMode) {
     for (const fixture of slate.fixtures) {
       if (quality === 'prematch' && inferPriceQuality(fixture) !== 'prematch') continue;
       const pick = studyPickForFixture(fixture, strategy, 'angle');
-      if (!pick || !isDecided(pick.status) || !(pick.band in Object.fromEntries(BANDS.map((b) => [b, true])))) continue;
+      if (!pick || !isDecidedStatus(pick.status) || !(pick.band in Object.fromEntries(BANDS.map((b) => [b, true])))) continue;
       fixturesUsed += 1;
       contributingDays.add(slate.dateIso);
       record(tallies.get(pick.band as Band)!, pick.market.odds, pick.status, slate.dateIso);

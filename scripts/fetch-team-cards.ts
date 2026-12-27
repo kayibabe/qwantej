@@ -18,6 +18,13 @@ import {
   type RawApiTeamStatistics,
   type TeamCardsFile,
 } from '../server/lib/teamCards.ts';
+import {
+  isIsoDate,
+  limitFrom,
+  parseCliArgs,
+  requestsPerMinuteFrom,
+  sleep,
+} from './lib/cli.ts';
 
 /**
  * Caches API-Football season card totals for every team on an archived slate.
@@ -50,45 +57,18 @@ interface Target {
   season: number;
 }
 
-const isIsoDate = (value: string | undefined): value is string =>
-  Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
-
 function parseOptions(argv: string[]): Options {
-  let fromDateIso: string | undefined;
-  let toDateIso: string | undefined;
-  let limit = 50;
-  let requestsPerMinute = Number(process.env.API_RATE_LIMIT_PER_MIN);
-  let dryRun = false;
-
-  for (const arg of argv) {
-    if (arg === '--dry-run') dryRun = true;
-    else if (arg.startsWith('--from=')) fromDateIso = arg.slice('--from='.length);
-    else if (arg.startsWith('--to=')) toDateIso = arg.slice('--to='.length);
-    else if (arg.startsWith('--limit=')) {
-      const parsed = Number(arg.slice('--limit='.length));
-      if (Number.isFinite(parsed)) limit = parsed;
-    } else if (arg.startsWith('--rate=')) {
-      requestsPerMinute = Number(arg.slice('--rate='.length));
-    }
-  }
-
+  const parsed = parseCliArgs(argv);
+  const fromDateIso = parsed.values.get('from');
+  const toDateIso = parsed.values.get('to');
   return {
     fromDateIso: isIsoDate(fromDateIso) ? fromDateIso : undefined,
     toDateIso: isIsoDate(toDateIso) ? toDateIso : undefined,
-    limit: Math.max(0, Math.min(Math.floor(limit), 500)),
-    requestsPerMinute:
-      Number.isFinite(requestsPerMinute) && requestsPerMinute > 0
-        ? Math.min(requestsPerMinute, 600)
-        : 60,
-    dryRun,
+    limit: limitFrom(parsed.values.get('limit'), 50),
+    requestsPerMinute: requestsPerMinuteFrom(parsed.values.get('rate')),
+    dryRun: parsed.flags.has('dry-run'),
   };
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function isSystemic(error: unknown): boolean {
+}function isSystemic(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /quota|request limit|token|api key|subscription/i.test(message);
 }

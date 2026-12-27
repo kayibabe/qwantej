@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { getO25Scans } from '../lib/o25Scans.ts';
 import {
   buildRoiAccaTicket,
   getCombinationRoi,
@@ -16,12 +15,6 @@ import {
 
 /** Express adapter for the shared pick-analytics API handler. */
 export const analyticsRouter = Router();
-
-analyticsRouter.get('/o25-scans', async (req: Request, res: Response) => {
-  const scan = typeof req.query.scan === 'string' ? req.query.scan : undefined;
-  const result = await getO25Scans({ scan });
-  res.status(result.status).json(result.body);
-});
 
 analyticsRouter.post('/picks', async (req: Request, res: Response) => {
   const result = await getPickAnalytics(req.body);

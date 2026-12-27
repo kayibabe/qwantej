@@ -457,13 +457,6 @@ export function competitionCounts(
     .map(([name, count]) => ({ name, count }));
 }
 
-export function countAwaitingKickoff(rows: ScoredPickRow[]): number {
-  return rows.filter(
-    (row) =>
-      row.fixture.status === 'Scheduled' && !row.fixture.awaitingResult
-  ).length;
-}
-
 export function countQualifiedPicks(rows: ScoredPickRow[]): number {
   return rows.filter((row) => row.qualified).length;
 }

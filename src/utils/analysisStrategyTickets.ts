@@ -160,12 +160,12 @@ function compareStrategyRows(
   a: AnalysisStrategyRow,
   b: AnalysisStrategyRow
 ): number {
-  const edgeDiff = (b.row.edgePts ?? 0) - (a.row.edgePts ?? 0);
-  if (edgeDiff !== 0) return edgeDiff;
   const kickoffDiff =
     (a.row.kickoffTimestamp ?? Number.MAX_SAFE_INTEGER) -
     (b.row.kickoffTimestamp ?? Number.MAX_SAFE_INTEGER);
   if (kickoffDiff !== 0) return kickoffDiff;
+  const edgeDiff = (b.row.edgePts ?? 0) - (a.row.edgePts ?? 0);
+  if (edgeDiff !== 0) return edgeDiff;
   return a.row.key.localeCompare(b.row.key);
 }
 

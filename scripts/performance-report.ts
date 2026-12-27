@@ -19,6 +19,7 @@ import {
 import { clusterRoiCi, fixtureClusterRoiCi } from '../server/lib/roiPromotion.ts';
 import { readLedger } from '../server/lib/ticketLedger.ts';
 import { computeSelectionClv } from '../server/lib/selectionClv.ts';
+import { cnt, pad, round1, round2, seededRandom } from './lib/cli.ts';
 
 /**
  * Strict performance report for the next major review.
@@ -52,28 +53,6 @@ const pct = (value: number | null): string =>
   value === null ? '   -' : `${value.toFixed(1)}%`;
 const num = (value: number | null): string =>
   value === null ? '   -' : value.toFixed(2);
-const pad = (value: string | number, width: number, left = false): string => {
-  const text = String(value);
-  return left ? text.padStart(width) : text.padEnd(width);
-};
-const round1 = (value: number): number => Math.round(value * 10) / 10;
-const round2 = (value: number): number => Math.round(value * 100) / 100;
-
-/** Deterministic RNG so the reported intervals are stable between runs. */
-function seededRandom(seedText: string): () => number {
-  let seed = 2166136261;
-  for (let index = 0; index < seedText.length; index += 1) {
-    seed ^= seedText.charCodeAt(index);
-    seed = Math.imul(seed, 16777619);
-  }
-  return () => {
-    seed += 0x6d2b79f5;
-    let value = seed;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 interface Observation {
   fixtureId: string;
@@ -195,10 +174,6 @@ function finalise(row: ReportRow, seedText: string, withCi = true): FinalisedRow
         : '-',
   };
 }
-
-/** Whole counts print bare; fractional quarter-line counts keep one decimal. */
-const cnt = (value: number): string =>
-  Number.isInteger(value) ? String(value) : value.toFixed(1);
 
 const HEADERS = [
   pad('selection', 30),

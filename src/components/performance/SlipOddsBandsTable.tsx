@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { formatMwk } from '../../utils/accaMath.ts';
-import { fmtPercent, fmtSignedPercent } from '../../utils/format.ts';
+import { fmtMwk, fmtPercent, fmtSignedPercent } from '../../utils/format.ts';
 import type { OddsBandPerformance } from '../../utils/slipAnalytics.ts';
 import {
   SORT_DESC,
@@ -132,7 +131,7 @@ export function SlipOddsBandsTable({
             </div>
             <div>
               <dt className="text-slate-600">Settled stake</dt>
-              <dd className="font-mono text-slate-700">{formatMwk(row.settledStake)}</dd>
+              <dd className="font-mono text-slate-700">{fmtMwk(row.settledStake)}</dd>
             </div>
             <div>
               <dt className="text-slate-600">Hit rate</dt>

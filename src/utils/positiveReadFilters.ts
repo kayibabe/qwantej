@@ -6,6 +6,7 @@ import type {
   PositiveReadPick,
   RoiBand,
 } from '../types/analytics.ts';
+import { availableStorage } from './browserStorage.ts';
 
 /**
  * Drill-down state for the daily positive-read feed.
@@ -113,15 +114,6 @@ export function parsePositiveReadFilters(raw: unknown): PositiveReadFilterState 
     minRoi: roiFloor(record.minRoi),
     query: shortText(record.query),
   };
-}
-
-/** localStorage, or null when the browser blocks it (private mode, SSR, tests). */
-function availableStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function loadPositiveReadFilters(

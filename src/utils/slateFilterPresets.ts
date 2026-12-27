@@ -1,3 +1,4 @@
+import { availableStorage } from './browserStorage.ts';
 import {
   DEFAULT_SLATE_FILTER_STATE,
   type SlateFilterState,
@@ -146,14 +147,6 @@ export function activeFilterCount(
     }
     return count + (value !== defaultValue ? 1 : 0);
   }, 0);
-}
-
-function availableStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function loadPresetPreference(

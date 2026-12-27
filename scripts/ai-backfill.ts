@@ -29,6 +29,8 @@ import {
 } from '../server/lib/slateArchive.ts';
 import { getLedgerSummary } from '../server/lib/ticketLedger.ts';
 import { formatDisplayDate } from '../server/lib/time.ts';
+import { isIsoDate } from './lib/cli.ts';
+import { asPrematch, decisionTimeFor } from './lib/research.ts';
 
 /**
  * Replays the free AI Desk ensemble over every archived matchday.
@@ -57,40 +59,8 @@ const MIN_SCORE = 60;
 const BACKFILL_MODEL_VERSION = `${AI_MODEL_VERSION}${AI_DESK_BACKFILL_SUFFIX}`;
 
 const args = process.argv.slice(2);
-const isoDate = (value: string | undefined): string | undefined =>
-  value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
-const fromDateIso = isoDate(args[0]);
-const toDateIso = isoDate(args[1]);
-
-function decisionTimeFor(
-  dateIso: string,
-  capturedAt: string,
-  fixtures: Fixture[]
-): number {
-  const kickoffs = fixtures
-    .map((fixture) => fixture.kickoffTimestamp)
-    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0);
-  const captured = Date.parse(capturedAt);
-  const candidates = [
-    kickoffs.length > 0 ? Math.min(...kickoffs) - 2 * 60 * 60 * 1000 : Number.NaN,
-    captured,
-    Date.parse(`${dateIso}T12:00:00.000Z`),
-  ].filter((value) => Number.isFinite(value));
-  return candidates.length > 0 ? Math.min(...candidates) : Date.now();
-}
-
-/** Archived slates hold final scores; the ensemble needs the pre-match view. */
-function asPrematch(fixture: Fixture): Fixture {
-  const copy = structuredClone(fixture) as Fixture;
-  return {
-    ...copy,
-    status: 'Scheduled',
-    statusShort: 'NS',
-    statusLong: undefined,
-    awaitingResult: false,
-    score: { home: null, away: null, halftimeHome: null, halftimeAway: null },
-  };
-}
+const fromDateIso = isIsoDate(args[0]) ? args[0] : undefined;
+const toDateIso = isIsoDate(args[1]) ? args[1] : undefined;
 
 async function main(): Promise<void> {
   const started = Date.now();

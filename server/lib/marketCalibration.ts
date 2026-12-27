@@ -300,7 +300,3 @@ export function getMarketCalibration(
   return inflight;
 }
 
-/** Test hook: the next read rebuilds from ledger and archive. */
-export function clearMarketCalibrationCache(): void {
-  cache = null;
-}

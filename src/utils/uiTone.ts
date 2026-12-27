@@ -92,18 +92,12 @@ export const SETTLEMENT_SORT_RANK: Record<SettlementStatus, number> = {
   Lost: 1,
 };
 
-/** Legacy name used by the analytics result columns. */
-export const STATUS_SORT_RANK = SETTLEMENT_SORT_RANK;
-
 /** Open = still capable of settling; Live and Pending are not final results. */
 export function isOpenSettlement(
   status: SettlementStatus | null | undefined
 ): boolean {
   return status === 'Pending' || status === 'Live';
 }
-
-/** Alias kept for callers that used the original local helper name. */
-export const isSettlementOpen = isOpenSettlement;
 
 /** Text tones for the compact SettlementLabel (live is not a win). */
 export const SETTLEMENT_LABEL_TONE: Record<

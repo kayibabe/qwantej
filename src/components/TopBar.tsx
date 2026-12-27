@@ -1,22 +1,9 @@
-import { RefreshCw, UserRound } from 'lucide-react';
-import { LOCAL_USER } from '../lib/localIdentity.ts';
+import { RefreshCw } from 'lucide-react';
 import { BrandMark } from './BrandMark.tsx';
 import { ThemeToggle } from './ui/ThemeToggle.tsx';
-import { PLAN_LABELS, type ActiveTab } from '../types/navigation.ts';
-import type { UserRole } from '../types/user.ts';
-
-/** Kept as a re-export so existing imports keep working. */
-export type { ActiveTab } from '../types/navigation.ts';
-
-const PLAN_BADGE_CLASSES: Record<UserRole, string> = {
-  free: 'bg-slate-100 text-slate-700',
-  pro: 'bg-emerald-100 text-emerald-800',
-  admin: 'bg-amber-100 text-amber-800',
-};
+import type { ActiveTab } from '../types/navigation.ts';
 
 interface TopBarProps {
-  activeTab: ActiveTab;
-  role: UserRole;
   onSelectTab: (tab: ActiveTab) => void;
   onRefresh: () => void;
   isLoading: boolean;
@@ -25,8 +12,6 @@ interface TopBarProps {
 }
 
 export function TopBar({
-  activeTab,
-  role,
   onSelectTab,
   onRefresh,
   isLoading,
@@ -70,19 +55,8 @@ export function TopBar({
         </div>
 
         <div className="topbar-actions">
-          <div className="hidden sm:flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm">
-            <UserRound className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-            <span className="max-w-[140px] truncate text-slate-700" title={LOCAL_USER.name}>
-              {LOCAL_USER.name}
-            </span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-xs font-semibold uppercase ${PLAN_BADGE_CLASSES[role]}`}
-            >
-              {PLAN_LABELS[role]}
-            </span>
-          </div>
-
           <ThemeToggle />
+
 
           <button
             type="button"

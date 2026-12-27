@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowRight, ChevronDown, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import type { AccaLeg, Fixture, MarketOption } from '../../types/fixtures.ts';
@@ -18,7 +18,6 @@ import {
 import { MARKET_FILTERS, PROBABILITY_THRESHOLDS } from '../../utils/slateFilters.ts';
 import {
   ODDS_BAND_CHIPS,
-  type OddsBandId,
   PROBABILITY_BASES,
   type ProbabilityBasis,
   type SlateFilterState,
@@ -30,6 +29,11 @@ import { matchesStatusFilter } from '../../utils/fixtureStatus.ts';
 import { fmtCount, fmtFixed, fmtPercent } from '../../utils/format.ts';
 import { formatOddsValue } from '../../utils/oddsFormat.ts';
 import {
+  BTTS_SWEETSPOT_RULE,
+  bttsSweetspotRuleLabel,
+  isBttsSweetspotPick,
+} from '../../utils/bttsSweetspot.ts';
+import {
   SORT_ASC,
   SORT_DESC,
   sortRows,
@@ -37,6 +41,7 @@ import {
   type SortState,
 } from '../../utils/tableSort.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
+import { TabNav } from '../ui/TabNav.tsx';
 import { AdvancedFilters, FilterChipGroup } from '../ui/Filters.tsx';
 import { InfoHint } from '../ui/DataCard.tsx';
 import {
@@ -65,6 +70,15 @@ interface ScoredPicksViewProps {
 }
 
 type PickMode = 'scored' | 'shortlist';
+
+const PICK_FAMILY_TABS = [
+  { id: 'BTTS', label: 'Both Teams to Score' },
+  { id: 'Goals', label: 'Goals' },
+  { id: 'Double Chance', label: 'Double Chance' },
+  { id: '1X2', label: 'Match Result' },
+] as const;
+
+type PickFamilyTabId = (typeof PICK_FAMILY_TABS)[number]['id'];
 
 const EDGE_FLOORS = [0, 2, 3, 5, 8] as const;
 /** Sentinel for the edge filter that keeps negative-edge sides too. */
@@ -113,6 +127,7 @@ export function ScoredPicksView({
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState<PickMode>('scored');
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_SIZE);
+  const [bttsSweetspotOnly, setBttsSweetspotOnly] = useState(true);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {}
   );
@@ -131,6 +146,13 @@ export function ScoredPicksView({
     onFiltersChange({ ...filters, ...patch });
     setVisibleLimit(LIST_PAGE_SIZE);
   };
+
+  useEffect(() => {
+    if (filters.marketType === 'all') {
+      updateFilters({ marketType: 'BTTS', marketSelections: [], marketFairBands: [] });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const selectFamily = (type: SlateFilterState['marketType']) => {
     // The family is the coarse level of the market dimension: switching it
@@ -208,6 +230,9 @@ export function ScoredPicksView({
   const baseRows = useMemo(() => {
     const query = search.trim().toLowerCase();
     return rows.filter((row) => {
+      if (filters.marketType === 'BTTS' && bttsSweetspotOnly && !isBttsSweetspotPick(row, BTTS_SWEETSPOT_RULE)) {
+        return false;
+      }
       // League and match state are part of the shared slate query, set from
       // any match list; Picks narrows by them too instead of ignoring them.
       if (!matchesStatusFilter(row.fixture, filters.status)) return false;
@@ -229,7 +254,7 @@ export function ScoredPicksView({
         row.family.toLowerCase().includes(query)
       );
     });
-  }, [rows, edgeFilter, search, filters.status, filters.leagueIds]);
+  }, [rows, edgeFilter, search, filters.status, filters.leagueIds, filters.marketType, bttsSweetspotOnly]);
 
   const facets = useMemo(
     () => scoredPickFacets(baseRows, filters),
@@ -383,6 +408,79 @@ export function ScoredPicksView({
         shortlistView
       ) : (
         <>
+          <div className="rounded-xl border border-slate-200 bg-white p-3">
+            <TabNav
+              items={PICK_FAMILY_TABS.map((t) => ({ id: t.id, label: t.label }))}
+              activeId={PICK_FAMILY_TABS.some((t) => t.id === filters.marketType) ? (filters.marketType as PickFamilyTabId) : 'BTTS'}
+              onSelect={(id) => selectFamily(id as PickFamilyTabId)}
+              label="Pick market tabs"
+            />
+          </div>
+
+          {filters.marketType === 'BTTS' && (() => {
+            const bttsRows = rows.filter((r) => r.marketType === 'BTTS');
+            const bttsYesRows = bttsRows.filter((r) => (r.selectionLabel || '').toLowerCase().includes('yes'));
+            const sweetspotRows = bttsRows.filter((r) => isBttsSweetspotPick(r, BTTS_SWEETSPOT_RULE));
+            const badZoneRows = bttsYesRows.filter((r) => {
+              const odds = r.odds;
+              const fair = r.modelProbability;
+              if (fair === null) return false;
+              return odds >= 1.7 || fair < 55 || (fair >= 50 && fair < 60 && odds >= 1.5 && odds <= 1.8);
+            });
+            return (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">BTTS sweetspot (dynamic rule)</p>
+                  <p className="mt-1 text-sm text-slate-700">
+                    Active rule: <span className="font-medium">{bttsSweetspotRuleLabel(BTTS_SWEETSPOT_RULE)}</span>
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bttsSweetspotOnly}
+                    onChange={(e) => {
+                      setBttsSweetspotOnly(e.target.checked);
+                      setVisibleLimit(LIST_PAGE_SIZE);
+                    }}
+                    className="accent-emerald-700"
+                  />
+                  <span className="font-semibold">Sweetspot only</span>
+                </label>
+              </div>
+
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">BTTS picks (current slate)</p>
+                  <p className="mt-1 text-lg font-bold text-slate-900">{fmtCount(bttsRows.length)}</p>
+                  <p className="text-xs text-slate-500">{fmtCount(bttsYesRows.length)} BTTS Yes</p>
+                </div>
+                <div className="rounded-lg border border-emerald-200 bg-white p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Sweetspot matches</p>
+                  <p className="mt-1 text-lg font-bold text-emerald-800">{fmtCount(sweetspotRows.length)}</p>
+                  <p className="text-xs text-slate-500">Currently qualifying by rule</p>
+                </div>
+                <div className="rounded-lg border border-amber-200 bg-white p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Bad-zone BTTS Yes</p>
+                  <p className="mt-1 text-lg font-bold text-amber-800">{fmtCount(badZoneRows.length)}</p>
+                  <p className="text-xs text-slate-500">Odds/fair zones to avoid</p>
+                </div>
+              </div>
+
+              <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">
+                <p className="font-semibold text-slate-800">Rule (system-configured)</p>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  <li>Gate: <span className="font-mono">modelProbability * odds - 1 &gt; 0</span> (positive derived edge required).</li>
+                  <li>BTTS Yes entry: fair ≥ {BTTS_SWEETSPOT_RULE.minFairPercent}% and decimal odds {BTTS_SWEETSPOT_RULE.minOdds.toFixed(2)}–{BTTS_SWEETSPOT_RULE.maxOdds.toFixed(2)}.</li>
+                  <li>Bad zones flagged: odds ≥ 1.70, fair &lt; 55%, or fair 50–59% with odds 1.50–1.80.</li>
+                  <li>Counts above update automatically from the current slate/filters data.</li>
+                </ul>
+              </div>
+            </div>
+            );
+          })()}
+
           {/* Family chips double as the study: each one carries the settled
               hit rate and ROI the model actually earned in that family. */}
           <div className="rounded-xl border border-slate-200 bg-white p-3">

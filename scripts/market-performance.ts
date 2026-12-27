@@ -5,6 +5,7 @@ import type { PickAnalyticsRow } from '../src/types/analytics.ts';
 import { computePickAnalytics } from '../server/lib/pickAnalytics.ts';
 import { readLedger } from '../server/lib/ticketLedger.ts';
 import { isAccaStrategy } from '../src/utils/strategy.ts';
+import { pad } from './lib/cli.ts';
 
 /**
  * Inception-to-date market performance report.
@@ -32,11 +33,6 @@ const pct = (value: number | null): string =>
   value === null ? '   -' : `${value.toFixed(1)}%`;
 const num = (value: number | null): string =>
   value === null ? '   -' : value.toFixed(2);
-const pad = (value: string | number, width: number, left = false): string => {
-  const text = String(value);
-  return left ? text.padStart(width) : text.padEnd(width);
-};
-
 /** `GOALS-O27.5` (from id `ou-275`) -> `GOALS-O2.75`, label `Over 2.75 Goals`. */
 function fixQuarterLine<T extends PickAnalyticsRow>(row: T): T {
   const match = /^GOALS-([OU])(\d{2})\.(\d)$/.exec(row.key);

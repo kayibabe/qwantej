@@ -152,7 +152,7 @@ export function ScoredPickList({
                 </div>
                 )}
 
-                <div className={showFixtureHeader ? 'mt-3 min-w-0' : 'min-w-0'}>
+                <div className={showFixtureHeader ? 'mt-2 min-w-0' : 'min-w-0'}>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <p
                       className="break-words text-sm font-medium text-slate-800"
@@ -189,7 +189,7 @@ export function ScoredPickList({
                 </div>
 
                 <dl
-                  className={`mt-3 grid gap-x-4 gap-y-3 border-t border-slate-100 pt-2.5 sm:gap-x-6 ${statsGrid}`}
+                  className={`mt-2 grid gap-x-4 gap-y-2 border-t border-slate-100 pt-2 sm:gap-x-6 ${statsGrid}`}
                 >
                   <RecordField
                     label={

@@ -7,8 +7,6 @@ import {
   groupRowsByDate,
   normalizeIsoDate,
   shiftIsoDate,
-  type DateDayGroup,
-  type DateMonthGroup,
   type DateYearGroup,
 } from './dateGroups.ts';
 
@@ -29,8 +27,6 @@ export {
   formatDateMonthLabel as formatTicketMonthLabel,
 };
 
-export type TicketDayGroup = DateDayGroup<SavedTicket>;
-export type TicketMonthGroup = DateMonthGroup<SavedTicket>;
 export type TicketYearGroup = DateYearGroup<SavedTicket>;
 
 /** All the selections made against one match on a saved slip. */

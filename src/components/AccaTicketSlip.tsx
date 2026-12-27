@@ -26,10 +26,10 @@ import {
   calculateTotalOdds,
   evaluateMarketSettlement,
   evaluateTicketSettlement,
-  formatMwk,
   formatTicketForCopy,
   getFixtureMatchResultSummary,
 } from '../utils/accaMath.ts';
+import { fmtMwk } from '../utils/format.ts';
 import {
   formatLeaguePosition,
   LEAGUE_POSITION_TITLE,
@@ -781,13 +781,13 @@ export function AccaTicketSlip({
           <div>
             <p className="text-sm text-slate-500">Potential Return</p>
             <p className="text-base sm:text-lg font-bold font-mono text-emerald-700 tabular-nums">
-              {formatMwk(potentialReturn)}
+              {fmtMwk(potentialReturn)}
             </p>
           </div>
           <div className="text-right">
             <p className="text-sm text-slate-500">Net Profit</p>
             <p className="text-base sm:text-lg font-bold font-mono text-slate-900 tabular-nums">
-              +{formatMwk(netProfit)}
+              +{fmtMwk(netProfit)}
             </p>
           </div>
         </div>

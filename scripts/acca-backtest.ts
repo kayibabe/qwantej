@@ -47,6 +47,7 @@ import {
   evaluateTicketSettlement,
 } from '../src/utils/accaMath.ts';
 import { getLeaguePriority } from '../src/utils/leaguePriority.ts';
+import { pad } from './lib/cli.ts';
 import { resolvePick } from '../src/utils/pickResolver.ts';
 import { marketProbability } from '../src/utils/probability.ts';
 import { inferPriceQuality } from '../src/utils/priceQuality.ts';
@@ -1433,16 +1434,12 @@ function runAiDeskReplay(
 /* Reporting helpers                                                   */
 /* ------------------------------------------------------------------ */
 
-function pad(value: string | number, width: number): string {
-  return String(value).padStart(width);
-}
-
 function table(headers: string[], rows: Array<Array<string | number>>): string {
   const widths = headers.map((header, index) =>
     Math.max(header.length, ...rows.map((row) => String(row[index]).length))
   );
   const line = (cells: Array<string | number>): string =>
-    cells.map((cell, index) => pad(cell, widths[index])).join('  ');
+    cells.map((cell, index) => pad(cell, widths[index], true)).join('  ');
   return [
     line(headers),
     widths.map((width) => '-'.repeat(width)).join('  '),

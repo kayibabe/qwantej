@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import type { Fixture } from '../src/types/fixtures.ts';
 import {
+  hasChangedResult,
+  overlayResults,
+} from '../src/utils/resultOverlay.ts';
+import {
   fetchApiFootball,
   getApiFootballLimits,
   resolveApiFootballKey,
@@ -14,6 +18,12 @@ import {
   writeArchivedSlate,
 } from '../server/lib/slateArchive.ts';
 import { settleLedgerFromArchives } from '../server/lib/ticketLedger.ts';
+import {
+  isIsoDate,
+  parseCliArgs,
+  requestsPerMinuteFrom,
+  sleep,
+} from './lib/cli.ts';
 
 /**
  * Backfills every final score the feed has published since the last visit.
@@ -41,75 +51,22 @@ interface Options {
   requestsPerMinute: number;
 }
 
-const isIsoDate = (value: string | undefined): value is string =>
-  Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
-
 function parseOptions(argv: string[]): Options {
-  const positional: string[] = [];
-  let dryRun = false;
-  let requestsPerMinute = Number(process.env.API_RATE_LIMIT_PER_MIN);
-
-  for (const arg of argv) {
-    if (arg === '--dry-run') {
-      dryRun = true;
-    } else if (arg.startsWith('--rate=')) {
-      requestsPerMinute = Number(arg.slice('--rate='.length));
-    } else if (arg.startsWith('--from=')) {
-      positional[0] = arg.slice('--from='.length);
-    } else if (arg.startsWith('--to=')) {
-      positional[1] = arg.slice('--to='.length);
-    } else {
-      positional.push(arg);
-    }
-  }
+  const parsed = parseCliArgs(argv);
+  const fromRaw = parsed.values.get('from') ?? parsed.positionals[0];
+  const toRaw =
+    parsed.values.get('to') ??
+    (parsed.values.has('from') && !parsed.values.has('to')
+      ? parsed.positionals[0]
+      : parsed.positionals[1]);
 
   return {
-    fromDateIso: isIsoDate(positional[0]) ? positional[0] : undefined,
-    toDateIso: isIsoDate(positional[1]) ? positional[1] : undefined,
-    dryRun,
-    requestsPerMinute:
-      Number.isFinite(requestsPerMinute) && requestsPerMinute > 0
-        ? Math.min(requestsPerMinute, 600)
-        : 60,
+    fromDateIso: isIsoDate(fromRaw) ? fromRaw : undefined,
+    toDateIso: isIsoDate(toRaw) ? toRaw : undefined,
+    dryRun: parsed.flags.has('dry-run'),
+    requestsPerMinute: requestsPerMinuteFrom(parsed.values.get('rate')),
   };
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** Result fields only; archived prices, picks and snapshots stay frozen. */
-function overlayResults(archived: Fixture[], fresh: Fixture[]): Fixture[] {
-  const byId = new Map(fresh.map((fixture) => [fixture.id, fixture]));
-  return archived.map((fixture) => {
-    const update = byId.get(fixture.id);
-    if (!update) return fixture;
-    return {
-      ...fixture,
-      status: update.status,
-      statusShort: update.statusShort,
-      statusLong: update.statusLong,
-      awaitingResult: update.awaitingResult,
-      score: update.score,
-      // Fresh result copy only; an empty string never erases archived prose.
-      tacticalSummary: update.tacticalSummary || fixture.tacticalSummary,
-    };
-  });
-}
-
-function hasChangedResult(before: Fixture, after: Fixture): boolean {
-  return (
-    before.status !== after.status ||
-    before.statusShort !== after.statusShort ||
-    before.awaitingResult !== after.awaitingResult ||
-    before.score?.home !== after.score?.home ||
-    before.score?.away !== after.score?.away ||
-    before.score?.halftimeHome !== after.score?.halftimeHome ||
-    before.score?.halftimeAway !== after.score?.halftimeAway
-  );
-}
-
-function isFinal(fixture: Fixture): boolean {
+}function isFinal(fixture: Fixture): boolean {
   return fixture.status === 'Finished' || fixture.status === 'Void';
 }
 

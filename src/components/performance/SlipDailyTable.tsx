@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
-import { formatMwk } from '../../utils/accaMath.ts';
 import { groupRowsByDate } from '../../utils/dateGroups.ts';
-import { fmtShortDate, fmtSignedPercent } from '../../utils/format.ts';
+import { fmtMwk, fmtShortDate, fmtSignedPercent } from '../../utils/format.ts';
 import type { DayPerformance } from '../../utils/slipAnalytics.ts';
 import {
   SORT_DESC,
@@ -95,14 +94,14 @@ export function SlipDailyTable({
     {
       key: 'staked',
       header: sortable('Staked', 'staked', 'right'),
-      cell: (row) => formatMwk(row.settledStake),
+      cell: (row) => fmtMwk(row.settledStake),
       align: 'right',
       priority: 'tertiary',
     },
     {
       key: 'returns',
       header: sortable('Returns', 'returns', 'right'),
-      cell: (row) => formatMwk(row.returns),
+      cell: (row) => fmtMwk(row.returns),
       align: 'right',
       priority: 'tertiary',
     },
@@ -177,19 +176,19 @@ export function SlipDailyTable({
                 <div>
                   <dt className="text-slate-600">Void stake returned</dt>
                   <dd className="font-mono text-slate-700">
-                    {formatMwk(row.voidedStake)}
+                    {fmtMwk(row.voidedStake)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-slate-600">Staked</dt>
                   <dd className="font-mono text-slate-700">
-                    {formatMwk(row.settledStake)}
+                    {fmtMwk(row.settledStake)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-slate-600">Returns</dt>
                   <dd className="font-mono text-slate-700">
-                    {formatMwk(row.returns)}
+                    {fmtMwk(row.returns)}
                   </dd>
                 </div>
               </dl>

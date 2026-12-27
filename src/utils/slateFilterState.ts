@@ -1,3 +1,4 @@
+import { availableStorage } from './browserStorage.ts';
 import {
   ANGLE_FILTERS,
   COVER_FILTERS,
@@ -241,15 +242,6 @@ export function parseSlateFilterState(raw: unknown): SlateFilterState {
       'match'
     ),
   };
-}
-
-/** localStorage, or null when the browser blocks it (private mode, SSR, tests). */
-function availableStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function loadSlateFilterState(

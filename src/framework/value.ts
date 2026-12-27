@@ -146,11 +146,6 @@ export function evaluateValue({
   };
 }
 
-/** Percentage-point view used by reports and the UI. */
-export function edgeInPoints(value: Pick<ValueAssessment, 'edge'>): number {
-  return value.edge * 100;
-}
-
 /** Combined accumulator EV from leg probabilities (§14.2). */
 export function combinedEv(
   legs: Array<{ pModel: number; pStress: number; odds: number }>

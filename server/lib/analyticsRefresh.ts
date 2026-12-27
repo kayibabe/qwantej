@@ -1,5 +1,9 @@
 import type { Fixture } from '../../src/types/fixtures.ts';
 import type { AnalyticsRefreshResult } from '../../src/types/analytics.ts';
+import {
+  hasChangedResult,
+  overlayResults,
+} from '../../src/utils/resultOverlay.ts';
 import type { RawApiFixture } from './apiFootball.ts';
 import { fetchApiFootball, resolveApiFootballKey } from './apiFootball.ts';
 import { clearAnalyticsCaches } from './cache.ts';
@@ -53,23 +57,6 @@ function isFinal(fixture: Fixture): boolean {
 
 function kickoffPassed(fixture: Fixture, nowMs: number): boolean {
   return !fixture.kickoffTimestamp || fixture.kickoffTimestamp <= nowMs;
-}
-
-/** Result fields only; prices, picks and snapshots remain frozen. */
-function overlayResults(archived: Fixture[], fresh: Fixture[]): Fixture[] {
-  const byId = new Map(fresh.map((fixture) => [fixture.id, fixture]));
-  return archived.map((fixture) => {
-    const update = byId.get(fixture.id);
-    if (!update) return fixture;
-    return {
-      ...fixture,
-      status: update.status,
-      statusShort: update.statusShort,
-      statusLong: update.statusLong,
-      awaitingResult: update.awaitingResult,
-      score: update.score,
-    };
-  });
 }
 
 export interface AnalyticsRefreshOptions {
@@ -146,14 +133,9 @@ export async function refreshAnalyticsArchives(
       result.refreshedDates.push(dateIso);
 
       const fixtures = overlayResults(slate.fixtures, fresh);
-      const changed = fixtures.some((fixture, index) => {
-        const before = slate.fixtures[index];
-        return (
-          fixture.status !== before.status ||
-          fixture.score?.home !== before.score?.home ||
-          fixture.score?.away !== before.score?.away
-        );
-      });
+      const changed = fixtures.some((fixture, index) =>
+        hasChangedResult(slate.fixtures[index], fixture)
+      );
       const written = await writeArchivedSlate(
         {
           dateIso,

@@ -6,7 +6,7 @@ import {
 } from '../../utils/accaMath.ts';
 import { fmtOdds, fmtPercent } from '../../utils/format.ts';
 import type { SortDirection, SortState } from '../../utils/tableSort.ts';
-import { SORT_ASC, sortRows } from '../../utils/tableSort.ts';
+import { sortRows } from '../../utils/tableSort.ts';
 import { SettlementLabel } from '../SettlementLabel.tsx';
 import { MarketLabelText } from '../ui/MarketLabel.tsx';
 import { SortableTh } from '../SortableTh.tsx';

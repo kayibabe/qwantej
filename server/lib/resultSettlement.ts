@@ -1,4 +1,8 @@
 import type { Fixture, MarketOption } from '../../src/types/fixtures.ts';
+import {
+  hasChangedResult,
+  overlayResults,
+} from '../../src/utils/resultOverlay.ts';
 import { clearAnalyticsCaches } from './cache.ts';
 import {
   fetchApiFootball,
@@ -50,35 +54,6 @@ const CLOSING_WINDOW_MS = 45 * 60 * 1000;
 const CLOSING_CAPTURE_COOLDOWN_MS = 30 * 60 * 1000;
 const CLOSING_CAPTURE_MAX_FIXTURES = 15;
 const lastClosingCaptureAt = new Map<string, number>();
-
-/** Result fields only; archived prices, picks and snapshots stay frozen. */
-function overlayResults(archived: Fixture[], fresh: Fixture[]): Fixture[] {
-  const byId = new Map(fresh.map((fixture) => [fixture.id, fixture]));
-  return archived.map((fixture) => {
-    const update = byId.get(fixture.id);
-    if (!update) return fixture;
-    return {
-      ...fixture,
-      status: update.status,
-      statusShort: update.statusShort,
-      statusLong: update.statusLong,
-      awaitingResult: update.awaitingResult,
-      score: update.score,
-    };
-  });
-}
-
-function hasChangedResult(before: Fixture, after: Fixture): boolean {
-  return (
-    before.status !== after.status ||
-    before.statusShort !== after.statusShort ||
-    before.awaitingResult !== after.awaitingResult ||
-    before.score?.home !== after.score?.home ||
-    before.score?.away !== after.score?.away ||
-    before.score?.halftimeHome !== after.score?.halftimeHome ||
-    before.score?.halftimeAway !== after.score?.halftimeAway
-  );
-}
 
 function isPollable(fixture: Fixture, nowMs: number): boolean {
   return (

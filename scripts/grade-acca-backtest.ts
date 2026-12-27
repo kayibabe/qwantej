@@ -25,14 +25,14 @@ import type {
   AccaStrategy,
   Fixture,
   MarketOption,
-  SettlementStatus,
 } from '../src/types/fixtures.ts';
-import { buildRecommendedAcca, legFromMarket } from '../src/utils/accaEngine.ts';
+import { buildRecommendedAcca } from '../src/utils/accaEngine.ts';
 import { evaluateTicketSettlement } from '../src/utils/accaMath.ts';
 import { isPriced } from '../src/utils/pickResolver.ts';
 import { inferPriceQuality } from '../src/utils/priceQuality.ts';
 import { studyPickForFixture } from '../server/lib/combinationRoi.ts';
 import { clusterRoiCi } from '../server/lib/roiPromotion.ts';
+import { isDecidedStatus } from './lib/research.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SLATE_DIR = path.join(ROOT, 'data', 'slates');
@@ -115,10 +115,6 @@ interface ComboRow {
 const round = (value: number, digits = 1): number =>
   Math.round(value * 10 ** digits) / 10 ** digits;
 
-function isDecided(status: SettlementStatus): boolean {
-  return status === 'Win' || status === 'Lost' || status === 'Void';
-}
-
 function isClean(fixture: Fixture): boolean {
   const home = fixture.score?.home;
   const away = fixture.score?.away;
@@ -155,7 +151,7 @@ function collectPicks(slate: Slate, strategy: AccaStrategy): Pick[] {
   const picks: Pick[] = [];
   for (const fixture of slate.fixtures) {
     const study = studyPickForFixture(fixture, strategy, 'angle');
-    if (!study || !isDecided(study.status)) continue;
+    if (!study || !isDecidedStatus(study.status)) continue;
     picks.push({
       fixture,
       market: study.market,

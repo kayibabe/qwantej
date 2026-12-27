@@ -25,7 +25,7 @@ export function RecordList({
   return (
     <ol
       aria-label={ariaLabel}
-      className={`divide-y divide-slate-100 ${
+      className={`divide-y divide-slate-100 min-w-0 ${
         plain ? '' : 'rounded-xl border border-slate-200 bg-white'
       } ${className}`}
     >

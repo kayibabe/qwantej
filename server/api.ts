@@ -1,80 +1,29 @@
 import { performance } from 'node:perf_hooks';
 import type {
-  AccaLeg,
-  AccaStrategy,
   DailySlateResponse,
   DeepAnalysisResponse,
   Fixture,
-  GroundingSource,
   MarketOption,
-  PickRecordsResponse,
   PublicFixture,
   PublicSlateResponse,
   RecommendedPickRef,
   ServerTimings,
 } from '../src/types/fixtures.ts';
-import type {
-  AnalyticsRefreshResult,
-  CombinationRoiResponse,
-  GradeFilterResponse,
-  PickAnalyticsResponse,
-  TicketReplayResponse,
-  PositiveReadMatchesResponse,
-  QualifiedPicksResponse,
-  RoiAccaResponse,
-  RoiRegistryEntry,
-  SlateFilterPerformanceResponse,
-} from '../src/types/analytics.ts';
-import type {
-  AiAccumulatorResponse,
-  AiBriefingResponse,
-  AiPerformanceResponse,
-  AiRiskMode,
-} from '../src/types/ai.ts';
-import type { LedgerSummary } from '../src/types/ledger.ts';
 import type { MatchDetailPackage } from '../src/types/matchDetail.ts';
 import type { RefereeHistoryDetail } from '../src/types/referee.ts';
 import { buildRecommendedAcca } from '../src/utils/accaEngine.ts';
 import { appendFeaturedPickSnapshots } from '../src/utils/featuredPickSnapshot.ts';
-import { evaluateAccumulator } from '../src/framework/accumulator.ts';
-import {
-  MAX_RECOMMENDED_LEGS,
-  guardTicket,
-} from '../src/utils/ticketGuard.ts';
+import { guardTicket } from '../src/utils/ticketGuard.ts';
 import { describeStrategy, isAccaStrategy } from '../src/utils/strategy.ts';
+import { overlayResults } from '../src/utils/resultOverlay.ts';
 import {
   buildMarketTicketPortfolio,
   describeMarketTicketTier,
   isMarketTicketTierId,
   marketTicketSummary,
 } from '../src/utils/marketAcca.ts';
-import { normalizeTicketControls } from '../src/utils/ticketControls.ts';
 import { resolveAnalystNoteMarket } from '../src/utils/analystNote.ts';
-import {
-  buildRoiAcca,
-  guardRoiAcca,
-  isLiveStakingRequest,
-} from '../src/utils/roiAcca.ts';
-import { computePickAnalytics } from './lib/pickAnalytics.ts';
-import { computeSlateFilterPerformance } from './lib/slateFilterPerformance.ts';
-import { computeTicketAnalytics } from './lib/ticketAnalytics.ts';
-import { computeCombinationRoi } from './lib/combinationRoi.ts';
-import { computeGradeFilter } from './lib/gradeFilter.ts';
-import {
-  buildPositiveReadMatchesResponse,
-  positiveCombosFromStudy,
-} from './lib/positiveReadMatches.ts';
-import { refreshAnalyticsArchives } from './lib/analyticsRefresh.ts';
-import { computePickRecords } from './lib/pickRecord.ts';
-import { buildAiAccumulator, buildBriefing } from './lib/aiBriefing.ts';
-import {
-  recordAiAccumulator,
-  recordAiBriefing,
-} from './lib/aiDeskArchive.ts';
 import { recordDailyAccaTickets } from './lib/accaTicketArchive.ts';
-import { buildNarratives } from './lib/aiNarrative.ts';
-import { computeAiPerformance } from './lib/aiPerformance.ts';
-import { buildQualifiedPicksResponse } from './lib/qualifiedPicks.ts';
 import {
   attachFrameworkAssessments,
   stripFrameworkFromFixtures,
@@ -99,11 +48,9 @@ import {
   readRefereeIdentities,
   readRefereeSummaries,
 } from './lib/refereeHistory.ts';
-import { readRoiRegistry } from './lib/roiRegistry.ts';
 import {
   applySlateToLedger,
   closingQuotesBySelection,
-  getLedgerSummary,
   type ClosingQuote,
 } from './lib/ticketLedger.ts';
 import type {
@@ -128,7 +75,6 @@ import {
   archivedSlateNeedsRecapture,
   isOlderCapture,
   isSlateSettled,
-  listArchivedSlateDates,
   mergeArchivedPrices,
   readArchivedSlate,
   recaptureFixturePrices,
@@ -146,24 +92,40 @@ import {
   toFixture,
 } from './lib/markets.ts';
 import { CAT_TIMEZONE, formatDisplayDate, getTodayIsoDate } from './lib/time.ts';
+import {
+  SOURCE_LINKS,
+  errorMessage,
+  fail,
+  frameworkAccumulatorCheck,
+  ok,
+  parseMatchDetailRequest,
+  parseRefereeDetailRequest,
+  parseResultFixtureIds,
+  parseTargetOdds,
+  type ApiResult,
+  type ErrorBody,
+} from './handlers/shared.ts';
+import { createAiHandlers } from './handlers/ai.ts';
+import { createResearchHandlers } from './handlers/research.ts';
 
-/**
- * Framework-agnostic API handlers shared by the Express routes and local CLI
- * jobs, so scheduled work and interactive requests use the same logic.
- */
-export interface ApiResult<T = unknown> {
-  status: number;
-  body: T;
-}
-
-interface ErrorBody {
-  error: string;
-}
-
-/** Short browser lifetime; the JS client map and durable archive do the heavy lifting. */
-export const SLATE_CACHE_CONTROL = 'private, max-age=60, stale-while-revalidate=300';
-export const PUBLIC_SLATE_CACHE_CONTROL =
-  'public, max-age=60, stale-while-revalidate=300';
+export {
+  DEFAULT_MAX_LEGS,
+  DEFAULT_TARGET_ODDS,
+  MAX_LEG_LIMIT,
+  MAX_TARGET_ODDS,
+  MIN_TARGET_ODDS,
+  PUBLIC_SLATE_CACHE_CONTROL,
+  SLATE_CACHE_CONTROL,
+  SOURCE_LINKS,
+  parseMaxLegs,
+  parseMatchDetailRequest,
+  parseMinScore,
+  parseRefereeDetailRequest,
+  parseResultFixtureIds,
+  parseTargetOdds,
+  type ApiResult,
+  type MatchDetailRequest,
+} from './handlers/shared.ts';
 
 const SLATE_TTL_MS = 1000 * 60 * 5;
 /** How old an archived slate may be before a background refresh is worthwhile. */
@@ -175,14 +137,6 @@ const PREDICTION_TTL_MS = 1000 * 60 * 30;
 const ANALYSIS_TTL_MS = 1000 * 60 * 10;
 const FIXTURE_INDEX_TTL_MS = 1000 * 60 * 60 * 6;
 const RESULT_TTL_MS = 1000 * 60;
-
-/** Defaults chosen from the clean-sample replay, not from the old 5.00+ habit. */
-export const DEFAULT_TARGET_ODDS = 2.8;
-/** Standard 2–5 leg shape; a sixth leg is only built at 85%+ average probability. */
-export const DEFAULT_MAX_LEGS = MAX_RECOMMENDED_LEGS;
-export const MIN_TARGET_ODDS = 1.5;
-export const MAX_TARGET_ODDS = 100;
-export const MAX_LEG_LIMIT = 5;
 
 interface LoadedSlate {
   fixtures: Fixture[];
@@ -346,27 +300,6 @@ async function persistSlate(
   }
 }
 
-/** Overlays fresh results without touching the archived prices or picks. */
-function overlayResults(archived: Fixture[], fresh: Fixture[]): Fixture[] {
-  const byId = new Map(fresh.map((fixture) => [fixture.id, fixture]));
-  return archived.map((fixture) => {
-    const update = byId.get(fixture.id);
-    if (!update) return fixture;
-    return {
-      ...fixture,
-      status: update.status,
-      statusShort: update.statusShort,
-      statusLong: update.statusLong,
-      awaitingResult: update.awaitingResult,
-      score: update.score,
-      // The archived prose described the match at capture time. Once the
-      // result changes, rebuild the state line instead of leaving "pre-match"
-      // copy above a finished score. An empty string never erases it.
-      tacticalSummary: update.tacticalSummary || fixture.tacticalSummary,
-    };
-  });
-}
-
 /**
  * A past matchday is never rebuilt from `/fixtures?date=`. Only its results can
  * change, so a bounded `/fixtures?ids=` merge is enough to keep the archive
@@ -439,20 +372,12 @@ function scheduleArchiveRefresh(dateIso: string, archived: ArchivedSlate): void 
 const MISSING_KEY_MESSAGE =
   'API_FOOTBALL_KEY is not configured. Please add your API-Football Pro key as API_FOOTBALL_KEY in Settings > Secrets.';
 
-const ok = <T>(body: T): ApiResult<T> => ({ status: 200, body });
-const fail = (status: number, error: string): ApiResult<ErrorBody> => ({
-  status,
-  body: { error },
-});
 
 function missingApiKey(): ApiResult<ErrorBody> | null {
   if (resolveApiFootballKey()) return null;
   return fail(400, MISSING_KEY_MESSAGE);
 }
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
 
 /** Which API-Football host requests will hit, without leaking the full URL. */
 function apiFootballHostLabel(): string {
@@ -465,33 +390,6 @@ function apiFootballHostLabel(): string {
   }
 }
 
-/**
- * Clamps the combined-odds target into a sane pre-match range. The old
- * `>= 5` floor made every request a lottery ticket even when the client asked
- * for a shorter slip.
- */
-export function parseTargetOdds(value: unknown): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return DEFAULT_TARGET_ODDS;
-  return Math.min(
-    Math.max(Math.round(parsed * 100) / 100, MIN_TARGET_ODDS),
-    MAX_TARGET_ODDS
-  );
-}
-
-/** Accepts a leg budget of 1–5 and falls back to the 5-leg policy default. */
-export function parseMaxLegs(value: unknown): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return DEFAULT_MAX_LEGS;
-  return Math.min(Math.max(Math.round(parsed), 1), MAX_LEG_LIMIT);
-}
-
-/** The desk's 0..100 score bar; an absent or invalid value keeps every pick. */
-export function parseMinScore(value: unknown): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return 0;
-  return Math.min(Math.max(Math.round(parsed), 0), 100);
-}
 
 function cleanLabel(value: unknown, fallback: string): string {
   if (typeof value !== 'string') return fallback;
@@ -958,24 +856,6 @@ async function enrichWithPredictions(
   return performance.now() - started;
 }
 
-export const SOURCE_LINKS = (dateIso: string): GroundingSource[] => [
-  {
-    title: `API-Football Pro v3 — Fixtures Schedule (${dateIso})`,
-    uri: 'https://www.api-football.com/documentation-v3#tag/Fixtures',
-  },
-  {
-    title: `API-Football Pro v3 — Pre-Match Bookmaker Odds (${dateIso})`,
-    uri: 'https://www.api-football.com/documentation-v3#tag/Odds-(Pre-Match)',
-  },
-  {
-    title: 'API-Football Pro v3 — Match Predictions & Form Comparison',
-    uri: 'https://www.api-football.com/documentation-v3#tag/Predictions',
-  },
-  {
-    title: 'API-Football Pro v3 — League Standings',
-    uri: 'https://www.api-football.com/documentation-v3#tag/Standings',
-  },
-];
 
 export function getHealth(): ApiResult<{
   ok: boolean;
@@ -1059,34 +939,6 @@ export async function getPublicTodayFixtures(): Promise<
   }
 }
 
-/**
- * Validates the built ticket against the framework's accumulator rules. Returns
- * null when any leg lacks a framework decision, so legacy/archive tickets keep
- * the structural guard's verdict.
- */
-function frameworkAccumulatorCheck(
-  legs: AccaLeg[]
-): ReturnType<typeof evaluateAccumulator> | null {
-  if (legs.length === 0) return null;
-  const inputs = legs.map((leg) => {
-    const framework = leg.framework;
-    if (!framework || !framework.value) return null;
-    return {
-      fixtureId: leg.fixtureId,
-      leagueId: leg.competition,
-      homeTeamId: leg.homeTeam,
-      awayTeamId: leg.awayTeam,
-      status: framework.status,
-      odds: leg.odds,
-      value: {
-        pUsed: framework.value.pUsed,
-        pStress: framework.value.pStress,
-      },
-    };
-  });
-  if (inputs.some((input) => input === null)) return null;
-  return evaluateAccumulator(inputs as NonNullable<(typeof inputs)[number]>[]);
-}
 
 export async function getTodayFixtures(
   body: unknown
@@ -1457,47 +1309,6 @@ export async function prewarmSlate(
   }
 }
 
-/**
- * Explicit, bounded list of fixture IDs from the client. API-Football accepts
- * at most 20 IDs per `/fixtures?ids=` call, so anything past that is dropped
- * rather than silently failing upstream.
- */
-export function parseResultFixtureIds(value: unknown, max = 20): string[] {
-  if (!Array.isArray(value)) return [];
-
-  const ids = new Set<string>();
-  for (const item of value) {
-    const id =
-      typeof item === 'number'
-        ? String(item)
-        : typeof item === 'string'
-          ? item.trim()
-          : '';
-    if (!/^\d{1,10}$/.test(id)) continue;
-    ids.add(id);
-    if (ids.size >= max) break;
-  }
-  return [...ids];
-}
-
-export interface MatchDetailRequest {
-  dateIso: string;
-  fixtureIds: string[];
-}
-
-/** Validates the bounded `{ dateIso, fixtureIds }` body used by match detail. */
-export function parseMatchDetailRequest(body: unknown): MatchDetailRequest | null {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-
-  const source = body as { dateIso?: unknown; fixtureIds?: unknown };
-  const dateIso = typeof source.dateIso === 'string' ? source.dateIso.trim() : '';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return null;
-
-  const fixtureIds = parseResultFixtureIds(source.fixtureIds, 50);
-  if (fixtureIds.length === 0) return null;
-
-  return { dateIso, fixtureIds };
-}
 
 export async function getMatchDetail(
   body: unknown
@@ -1597,16 +1408,6 @@ export async function getMatchDetail(
   }
 }
 
-/** Validates the bounded `{ name }` body used by the referee drill-down. */
-export function parseRefereeDetailRequest(body: unknown): string | null {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-
-  const name = (body as { name?: unknown }).name;
-  if (typeof name !== 'string') return null;
-  const trimmed = name.trim();
-  if (!trimmed || trimmed.length > 120) return null;
-  return trimmed;
-}
 
 export async function getRefereeDetail(
   body: unknown
@@ -1786,625 +1587,27 @@ export async function analyzeFixture(
   }
 }
 
-/**
- * Historical hit rates for the three per-match picks. Archive-backed and
- * strategy-aware; deliberately does not require an API key or a live slate.
- */
-export async function getPickRecords(
-  body: unknown
-): Promise<ApiResult<PickRecordsResponse | ErrorBody>> {
-  const source =
-    body && typeof body === 'object' && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : {};
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  try {
-    return ok(await computePickRecords(strategy));
-  } catch (error) {
-    console.error('Error computing pick records:', error);
-    return fail(500, errorMessage(error, 'Failed to build pick records.'));
-  }
-}
+const researchHandlers = createResearchHandlers(getSlate);
+export const {
+  getPickRecords,
+  getPickAnalytics,
+  getSlateFilterPerformance,
+  getCombinationRoi,
+  getGradeFilter,
+  getPositiveReadMatches,
+  refreshAnalytics,
+  getTicketAnalytics,
+  getLedgerSummaryResult,
+  getRoiRegistry,
+  getQualifiedPicks,
+  buildRoiAccaTicket,
+} = researchHandlers;
 
-/**
- * Inception-to-date hit rate, net P&L and ROI for featured picks and for every
- * individual market on the archived board. Same strategy awareness as the
- * board's pick records, but across the full archive and with flat-stake money.
- *
- * Prices are strict prematch quotes by default: an in-play price settled
- * against the final score is not a bet anyone could have placed, so it must
- * not move a performance figure. Pass `prematchOnly: false` for the raw slice.
- */
-export async function getPickAnalytics(
-  body: unknown
-): Promise<ApiResult<PickAnalyticsResponse | ErrorBody>> {
-  const source =
-    body && typeof body === 'object' && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : {};
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  const force = source.force === true;
-  const prematchOnly = source.prematchOnly !== false;
-  try {
-    return ok(await computePickAnalytics(strategy, force, { prematchOnly }));
-  } catch (error) {
-    console.error('Error computing pick analytics:', error);
-    return fail(500, errorMessage(error, 'Failed to build pick analytics.'));
-  }
-}
+const aiHandlers = createAiHandlers(getSlate);
+export const {
+  getAiBriefing,
+  getAiAccumulator,
+  getAiPerformance,
+} = aiHandlers;
 
-/** Match Slate performance at the requested fair-probability filter floors. */
-export async function getSlateFilterPerformance(
-  body: unknown
-): Promise<ApiResult<SlateFilterPerformanceResponse | ErrorBody>> {
-  const source =
-    body && typeof body === 'object' && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : {};
-  try {
-    return ok(await computeSlateFilterPerformance(source.force === true));
-  } catch (error) {
-    console.error('Error computing Match Slate filter performance:', error);
-    return fail(
-      500,
-      errorMessage(error, 'Failed to build Match Slate filter performance.')
-    );
-  }
-}
 
-/**
- * Section x confidence band x market ROI study, rebuilt from the same archived
- * slates the other analytics tables use. Read-only and strategy-aware.
- */
-export async function getCombinationRoi(
-  body: unknown
-): Promise<ApiResult<CombinationRoiResponse | ErrorBody>> {
-  const source =
-    body && typeof body === 'object' && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : {};
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  const force = source.force === true;
-  try {
-    return ok(await computeCombinationRoi(strategy, force));
-  } catch (error) {
-    console.error('Error computing combination ROI:', error);
-    return fail(500, errorMessage(error, 'Failed to build the combination ROI study.'));
-  }
-}
-
-/**
- * Archived High + Solid Recommended Angle cards with their settlement result,
- * plus one hypothetical accumulator replay per matchday built from that pool.
- * Prematch prices only; the filter is a risk screen, not an edge signal.
- */
-export async function getGradeFilter(
-  body: unknown
-): Promise<ApiResult<GradeFilterResponse | ErrorBody>> {
-  const source = asRecord(body);
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  const legs = typeof source.legs === 'number' ? source.legs : 2;
-  const force = source.force === true;
-  try {
-    return ok(await computeGradeFilter(strategy, legs, force));
-  } catch (error) {
-    console.error('Error computing grade filter:', error);
-    return fail(500, errorMessage(error, 'Failed to build the grade filter.'));
-  }
-}
-
-/**
- * Matches for one matchday whose featured cards hit a historically positive
- * section x band x market read. The archive is the default; `live: true` opts
- * into the upstream slate for upcoming matches.
- *
- * An archived review excludes its own matchday from the display study, so the
- * label is out-of-sample. A second study, cut one contributing matchday
- * earlier, marks which cells stayed positive for the Confirmed badge.
- */
-export async function getPositiveReadMatches(
-  body: unknown
-): Promise<ApiResult<PositiveReadMatchesResponse | ErrorBody>> {
-  const source = asRecord(body);
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  const force = source.force === true;
-  const live = source.live === true;
-  const requestedDate = asDateIso(source.dateIso);
-
-  try {
-    const archiveDates = await listArchivedSlateDates();
-    const availableDates = archiveDates.slice(0, 30);
-    const dateIso = requestedDate ?? availableDates[0] ?? getTodayIsoDate();
-
-    // An archived review must not let the reviewed day's results into the ROI
-    // that labels it, otherwise the feed looks prescient by construction. Live
-    // mode is forward-looking, so there is nothing to exclude.
-    const displayExclusions = live ? [] : [dateIso];
-    const study = await computeCombinationRoi(strategy, force, {
-      excludeDates: displayExclusions,
-    });
-
-    // Confirmation needs a second cut: drop the latest matchday that contributed
-    // to the display study and check the cell was still positive there. A cell
-    // that only appears once never earns the badge.
-    const priorExclusions = study.lastDateIso
-      ? [...displayExclusions, study.lastDateIso]
-      : displayExclusions;
-    const priorStudy =
-      priorExclusions.length > 0
-        ? await computeCombinationRoi(strategy, force, {
-            excludeDates: priorExclusions,
-          })
-        : study;
-
-    const combos = positiveCombosFromStudy(study, priorStudy);
-
-    const fixtures = live
-      ? (await getSlate(dateIso, force)).fixtures
-      : (await readArchivedSlate(dateIso))?.fixtures ?? [];
-
-    return ok(
-      buildPositiveReadMatchesResponse({
-        strategy,
-        dateIso,
-        source: live ? 'live' : 'archive',
-        fixtures,
-        combos,
-        availableDates,
-        studyGeneratedAt: study.generatedAt,
-        studyExcludedDateIso: live ? null : dateIso,
-        minSample: study.minSample,
-      })
-    );
-  } catch (error) {
-    console.error('Error building positive-read matches:', error);
-    return fail(500, errorMessage(error, 'Could not load matches for the positive reads.'));
-  }
-}
-
-/**
- * Merges freshly published results into recent archived slates. The analytics
- * page calls this on load and while it is open, so a finished match reaches all
- * tables without waiting for the nightly job or a manual refresh.
- */
-export async function refreshAnalytics(
-  body: unknown = {}
-): Promise<ApiResult<AnalyticsRefreshResult | ErrorBody>> {
-  const source =
-    body && typeof body === 'object' && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : {};
-  try {
-    return ok(
-      await refreshAnalyticsArchives({
-        lookbackDays: Number.isFinite(Number(source.lookbackDays))
-          ? Number(source.lookbackDays)
-          : undefined,
-        maxDates: Number.isFinite(Number(source.maxDates))
-          ? Number(source.maxDates)
-          : undefined,
-      })
-    );
-  } catch (error) {
-    console.error('Error refreshing analytics results:', error);
-    return fail(502, errorMessage(error, 'Failed to refresh archived results.'));
-  }
-}
-
-/**
- * Inception-to-date replay of the accumulator slip: every ticket shape,
- * strategy, min-odds target and leg cap settled against clean pre-match prices.
- */
-export async function getTicketAnalytics(
-  body: unknown
-): Promise<ApiResult<TicketReplayResponse | ErrorBody>> {
-  const source = asRecord(body);
-  const controls = normalizeTicketControls(source);
-  const force = source.force === true;
-  try {
-    return ok(
-      await computeTicketAnalytics(
-        controls.strategy,
-        controls.minOdds,
-        controls.maxLegs,
-        force
-      )
-    );
-  } catch (error) {
-    console.error('Error computing ticket analytics:', error);
-    return fail(500, errorMessage(error, 'Failed to build ticket analytics.'));
-  }
-}
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-function asDateIso(value: unknown): string | undefined {
-  return typeof value === 'string' && ISO_DATE.test(value) ? value : undefined;
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-export async function getLedgerSummaryResult(query?: unknown): Promise<
-  ApiResult<LedgerSummary | ErrorBody>
-> {
-  try {
-    return ok(await getLedgerSummary(asDateIso(asRecord(query).dateIso)));
-  } catch (error) {
-    console.error('Error reading ledger summary:', error);
-    return fail(500, 'Could not read the shadow ticket ledger.');
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Positive-ROI research flow                                          */
-/* ------------------------------------------------------------------ */
-
-function requestedRoiDate(source: Record<string, unknown>): string {
-  const value = source.dateIso ?? source.date;
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? value
-    : getTodayIsoDate();
-}
-
-/** Read-only view of the persisted promotion registry. */
-export async function getRoiRegistry(body: unknown): Promise<
-  ApiResult<{ strategy: string; entries: RoiRegistryEntry[]; generatedAt: string } | ErrorBody>
-> {
-  const source = asRecord(body);
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  try {
-    return ok({
-      strategy,
-      entries: await readRoiRegistry(strategy),
-      generatedAt: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('Error reading ROI registry:', error);
-    return fail(500, 'Could not read the ROI registry.');
-  }
-}
-
-/** Daily qualified-matches table: whitelist joined to the board's three cards. */
-export async function getQualifiedPicks(body: unknown): Promise<
-  ApiResult<QualifiedPicksResponse | ErrorBody>
-> {
-  const source = asRecord(body);
-  const dateIso = requestedRoiDate(source);
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  try {
-    const [loaded, registry] = await Promise.all([
-      getSlate(dateIso, source.forceRefresh === true),
-      readRoiRegistry(strategy),
-    ]);
-    const frameworkHistory = await getFrameworkHistory();
-    const calibration = await getMarketCalibration();
-    const resolveTeamKey = buildTeamKeyResolver(frameworkHistory);
-    const decisionTime = Date.now();
-    const assessed = attachFrameworkAssessments(
-      loaded.fixtures,
-      frameworkHistory,
-      decisionTime,
-      calibration,
-      resolveTeamKey
-    );
-    const controlled = await applyFrameworkSlateControls(
-      assessed,
-      dateIso,
-      decisionTime
-    );
-    const fixtures = await hydrateFromDecisionLog(
-      controlled.fixtures,
-      dateIso,
-      decisionTime
-    );
-    const response = buildQualifiedPicksResponse(
-      dateIso,
-      fixtures,
-      registry,
-      strategy
-    );
-    return ok(response);
-  } catch (error) {
-    console.error('Error building qualified picks:', error);
-    return fail(500, errorMessage(error, 'Could not build the qualified-picks table.'));
-  }
-}
-
-/** Research accumulator: 5.00+ odds from promoted markets only. */
-export async function buildRoiAccaTicket(body: unknown): Promise<
-  ApiResult<RoiAccaResponse | ErrorBody>
-> {
-  if (isLiveStakingRequest(body)) {
-    return fail(
-      400,
-      'Generated ROI tickets are research/shadow-only; live staking is not supported.'
-    );
-  }
-  const source = asRecord(body);
-  const dateIso = requestedRoiDate(source);
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  const targetOdds = source.targetOdds === undefined
-    ? 5
-    : parseTargetOdds(source.targetOdds);
-  const maxLegs =
-    source.maxLegs === undefined
-      ? MAX_RECOMMENDED_LEGS
-      : parseMaxLegs(source.maxLegs);
-  try {
-    const [loaded, registry] = await Promise.all([
-      getSlate(dateIso, source.forceRefresh === true),
-      readRoiRegistry(strategy),
-    ]);
-    const frameworkHistory = await getFrameworkHistory();
-    const calibration = await getMarketCalibration();
-    const resolveTeamKey = buildTeamKeyResolver(frameworkHistory);
-    const decisionTime = Date.now();
-    const assessed = attachFrameworkAssessments(
-      loaded.fixtures,
-      frameworkHistory,
-      decisionTime,
-      calibration,
-      resolveTeamKey
-    );
-    const controlled = await applyFrameworkSlateControls(
-      assessed,
-      dateIso,
-      decisionTime
-    );
-    const fixtures = await hydrateFromDecisionLog(
-      controlled.fixtures,
-      dateIso,
-      decisionTime
-    );
-    const built = buildRoiAcca(fixtures, registry, strategy, {
-      targetOdds,
-      maxLegs,
-    });
-    const graded = guardRoiAcca(built.legs);
-    const accaCheck = frameworkAccumulatorCheck(built.legs);
-    const frameworkReason =
-      accaCheck && accaCheck.status !== 'QUALIFIED'
-        ? ` Framework: ${accaCheck.reasonCodes.join(', ')}.`
-        : '';
-    return ok({
-      ...built,
-      dateIso,
-      economics: graded.economics,
-      recommended: false,
-      mode: 'research-shadow',
-      stake: 1,
-      reason: `${graded.reason}${frameworkReason}`,
-      riskWarning: graded.riskWarning,
-    });
-  } catch (error) {
-    console.error('Error building ROI accumulator:', error);
-    return fail(500, errorMessage(error, 'Could not build the ROI accumulator.'));
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* AI desk: free local ensemble + optional free-tier narrative         */
-/* ------------------------------------------------------------------ */
-
-const AI_BRIEFING_TTL_MS = 2 * 60 * 1000;
-const aiBriefingCache = createTtlCache<AiBriefingResponse>(AI_BRIEFING_TTL_MS, 24);
-const aiBriefingFlight = createSingleFlight<ApiResult<AiBriefingResponse | ErrorBody>>();
-
-function parseAiRiskMode(value: unknown): AiRiskMode {
-  return value === 'conservative' || value === 'aggressive' ? value : 'balanced';
-}
-
-function parseAiFilter(value: unknown, maxLength: number, pattern: RegExp): string {
-  if (typeof value !== 'string') return 'all';
-  const trimmed = value.trim();
-  return trimmed.length <= maxLength && pattern.test(trimmed) ? trimmed : 'all';
-}
-
-interface AiSharedInput {
-  dateIso: string;
-  strategy: AccaStrategy;
-  marketFilter: string;
-  competitionFilter: string;
-  riskMode: AiRiskMode;
-}
-
-function readAiRequest(body: unknown): AiSharedInput {
-  const source = asRecord(body);
-  const dateIso = asDateIso(source.dateIso ?? source.date) ?? getTodayIsoDate();
-  const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
-  return {
-    dateIso,
-    strategy,
-    marketFilter: parseAiFilter(source.marketFilter ?? source.market, 40, /^[A-Za-z0-9 .-]+$/),
-    competitionFilter: parseAiFilter(
-      source.competitionFilter ?? source.competition,
-      80,
-      /^[A-Za-z0-9 &'-]+$/
-    ),
-    riskMode: parseAiRiskMode(source.riskMode),
-  };
-}
-
-function aiArchiveScope(request: AiSharedInput) {
-  return {
-    dateIso: request.dateIso,
-    strategy: request.strategy,
-    marketFilter: request.marketFilter,
-    competitionFilter: request.competitionFilter,
-  };
-}
-
-/** Archiving is a reference side-effect: a disk failure must not fail a briefing. */
-async function safelyArchiveAi(task: () => Promise<void>, label: string): Promise<void> {
-  try {
-    await task();
-  } catch (error) {
-    console.error(`Could not archive ${label}:`, error);
-  }
-}
-
-/**
- * One archive-backed read across the whole workbench: slate, analytics, ROI
- * registry, daily qualified table, shadow ledger and provenance. The only
- * network hop is the optional free-tier narrative model, and it receives
- * computed numbers rather than raw user data.
- */
-export function getAiBriefing(body: unknown): Promise<ApiResult<AiBriefingResponse | ErrorBody>> {
-  const request = readAiRequest(body);
-  const key = `${request.dateIso}|${request.strategy}|${request.marketFilter}|${request.competitionFilter}`;
-  const cached = aiBriefingCache.get(key);
-  if (cached) return Promise.resolve(ok(cached));
-
-  return aiBriefingFlight.run(key, async () => {
-    try {
-      const loaded = await getSlate(request.dateIso, false);
-      const frameworkHistory = await getFrameworkHistory();
-      const calibration = await getMarketCalibration();
-      const resolveTeamKey = buildTeamKeyResolver(frameworkHistory);
-      const decisionTime = Date.now();
-      const assessed = attachFrameworkAssessments(
-        loaded.fixtures,
-        frameworkHistory,
-        decisionTime,
-        calibration,
-        resolveTeamKey
-      );
-      const controlled = await applyFrameworkSlateControls(
-        assessed,
-        request.dateIso,
-        decisionTime
-      );
-      const fixtures = await hydrateFromDecisionLog(
-        controlled.fixtures,
-        request.dateIso,
-        decisionTime
-      );
-
-      const [analytics, combination, registry, ledger] = await Promise.all([
-        computePickAnalytics(request.strategy, false),
-        computeCombinationRoi(request.strategy, false),
-        readRoiRegistry(request.strategy),
-        getLedgerSummary(),
-      ]);
-      const qualified = buildQualifiedPicksResponse(
-        request.dateIso,
-        fixtures,
-        registry,
-        request.strategy
-      );
-
-      const shared = {
-        fixtures,
-        dateIso: request.dateIso,
-        displayDate: formatDisplayDate(request.dateIso),
-        strategy: request.strategy,
-        marketFilter: request.marketFilter,
-        competitionFilter: request.competitionFilter,
-        analytics,
-        combination,
-        registry,
-        qualified,
-        ledger,
-        calibration,
-        sources: SOURCE_LINKS(request.dateIso),
-      };
-
-      const result = buildBriefing(shared);
-      const narrative = await buildNarratives(
-        request.dateIso,
-        request.marketFilter,
-        result.picks
-      );
-      for (const pick of result.picks) {
-        const text = narrative.narratives[`${pick.fixtureId}:${pick.marketId}`];
-        if (text) pick.narrative = text;
-      }
-      result.narrativeProvider = narrative.provider;
-      result.narrativeNote = narrative.note;
-      await safelyArchiveAi(
-        () => recordAiBriefing(aiArchiveScope(request), result),
-        'AI briefing snapshot'
-      );
-      aiBriefingCache.set(key, result);
-      return ok(result);
-    } catch (error) {
-      console.error('Error building AI briefing:', error);
-      return fail(
-        500,
-        errorMessage(error, 'Could not build the AI football briefing.')
-      );
-    }
-  });
-}
-
-/** Risk-controlled accumulator assembled from the same ranked picks. */
-export async function getAiAccumulator(
-  body: unknown
-): Promise<ApiResult<AiAccumulatorResponse | ErrorBody>> {
-  const request = readAiRequest(body);
-  const source = asRecord(body);
-  const targetOdds = parseTargetOdds(source.targetOdds ?? DEFAULT_TARGET_ODDS);
-  const maxLegs = parseMaxLegs(source.maxLegs);
-  const minScore = parseMinScore(source.minScore);
-
-  try {
-    const briefingResult = await getAiBriefing(body);
-    if (briefingResult.status !== 200 || !('picks' in briefingResult.body)) {
-      return fail(briefingResult.status, 'Could not load the picks needed for an accumulator.');
-    }
-    const briefing = briefingResult.body as AiBriefingResponse;
-    const ticket: AiAccumulatorResponse = {
-      ...buildAiAccumulator({
-        dateIso: request.dateIso,
-        picks: briefing.picks,
-        targetOdds,
-        maxLegs,
-        riskMode: request.riskMode,
-        minScore,
-      }),
-      minScore,
-    };
-    await safelyArchiveAi(
-      () =>
-        recordAiAccumulator(
-          aiArchiveScope(request),
-          briefing.modelVersion,
-          { riskMode: request.riskMode, targetOdds, maxLegs, minScore },
-          ticket
-        ),
-      'research slip snapshot'
-    );
-    return ok(ticket);
-  } catch (error) {
-    console.error('Error building research slip:', error);
-    return fail(500, errorMessage(error, 'Could not build the research slip.'));
-  }
-}
-
-/** Settled hit rate and flat-stake ROI for archived AI Desk picks. */
-export async function getAiPerformance(
-  query: unknown
-): Promise<ApiResult<AiPerformanceResponse | ErrorBody>> {
-  const source = asRecord(query);
-  const singleDate = asDateIso(source.dateIso);
-  const modelVersion =
-    typeof source.modelVersion === 'string' && source.modelVersion.trim()
-      ? source.modelVersion.trim().slice(0, 80)
-      : undefined;
-  try {
-    return ok(
-      await computeAiPerformance({
-        fromDateIso: singleDate ?? asDateIso(source.from ?? source.fromDateIso),
-        toDateIso: singleDate ?? asDateIso(source.to ?? source.toDateIso),
-        modelVersion,
-      })
-    );
-  } catch (error) {
-    console.error('Error computing AI Desk performance:', error);
-    return fail(500, errorMessage(error, 'Could not compute AI Desk performance.'));
-  }
-}

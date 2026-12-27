@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { computeAiPerformance } from '../server/lib/aiPerformance.ts';
+import { isIsoDate } from './lib/cli.ts';
 
 /**
  * Offline report for the archived AI Desk history.
@@ -17,11 +18,11 @@ const named = (flag: string): string | undefined => {
   return args.find((arg) => arg.startsWith(prefix))?.slice(prefix.length);
 };
 const positional = args.filter((arg) => !arg.includes('='));
-const isoDate = (value: string | undefined): string | undefined =>
-  value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+const fromArg = named('--from') ?? positional[0];
+const toArg = named('--to') ?? positional[1];
 
-const fromDateIso = isoDate(named('--from') ?? positional[0]);
-const toDateIso = isoDate(named('--to') ?? positional[1]);
+const fromDateIso = isIsoDate(fromArg) ? fromArg : undefined;
+const toDateIso = isIsoDate(toArg) ? toArg : undefined;
 const modelVersion = named('--model') ?? positional[2];
 
 async function main(): Promise<void> {

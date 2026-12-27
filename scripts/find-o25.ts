@@ -3,10 +3,6 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Fixture, MarketOption } from '../src/types/fixtures.ts';
 import type { O25ScanRow } from '../src/types/o25.ts';
-import type {
-  AssessmentFixtureInput,
-  AssessmentMarketInput,
-} from '../src/framework/assessment.ts';
 import { assessFixtureFramework } from '../src/framework/assessment.ts';
 import { evaluateMarketSettlement } from '../src/utils/accaMath.ts';
 import { resolveMarketSelection } from '../src/utils/marketSelection.ts';
@@ -16,7 +12,6 @@ import { writeJsonAtomic } from '../server/lib/atomicWrite.ts';
 import {
   buildTeamKeyResolver,
   getFrameworkHistory,
-  type TeamKeyResolver,
 } from '../server/lib/frameworkHistory.ts';
 import { getMarketCalibration } from '../server/lib/marketCalibration.ts';
 import {
@@ -24,6 +19,12 @@ import {
   readArchivedSlate,
 } from '../server/lib/slateArchive.ts';
 import { getTodayIsoDate } from '../server/lib/time.ts';
+import { padTruncate as pad } from './lib/cli.ts';
+import {
+  asPrematch,
+  decisionTimeFor,
+  toAssessmentInput,
+} from './lib/research.ts';
 
 /**
  * Standalone Over 2.5 Goals scanner over the durable slate archive.
@@ -70,80 +71,9 @@ function namedArg(name: string): string | undefined {
 const minOdds = numericArg('--min-odds') ?? MIN_ODDS;
 const minPModel = numericArg('--min-p') ?? MIN_P_MODEL;
 
-function toMarketInput(
-  fixture: Fixture,
-  market: MarketOption
-): AssessmentMarketInput {
-  return {
-    id: market.id,
-    selectionKey: resolveMarketSelection(market, fixture).key,
-    odds: market.odds,
-    bookmaker: market.bookmaker,
-  };
-}
-
-function toAssessmentInput(
-  fixture: Fixture,
-  resolveTeamKey: TeamKeyResolver
-): AssessmentFixtureInput {
-  const all = fixture.allMarkets ?? fixture.markets;
-  return {
-    id: fixture.id,
-    homeTeam: fixture.homeTeam,
-    awayTeam: fixture.awayTeam,
-    competition: fixture.competition,
-    country: fixture.country,
-    homeTeamKey: resolveTeamKey(fixture.country, fixture.homeTeam),
-    awayTeamKey: resolveTeamKey(fixture.country, fixture.awayTeam),
-    competitionKey: `${fixture.country}::${fixture.competition.trim().toLowerCase()}`,
-    matchDateIso: fixture.matchDateIso,
-    kickoffTimestamp: fixture.kickoffTimestamp,
-    status: fixture.status,
-    pricedAt: fixture.pricedAt,
-    markets: fixture.markets.map((market) => toMarketInput(fixture, market)),
-    allMarkets: all.map((market) => toMarketInput(fixture, market)),
-  };
-}
-
-/** Archived slates hold final scores; the framework only assesses prematch. */
-function asPrematch(fixture: Fixture): Fixture {
-  const copy = structuredClone(fixture) as Fixture;
-  return {
-    ...copy,
-    status: 'Scheduled',
-    statusShort: 'NS',
-    statusLong: undefined,
-    awaitingResult: false,
-    score: { home: null, away: null, halftimeHome: null, halftimeAway: null },
-  };
-}
-
-function decisionTimeFor(
-  dateIso: string,
-  capturedAt: string,
-  fixtures: Fixture[]
-): number {
-  const kickoffs = fixtures
-    .map((fixture) => fixture.kickoffTimestamp)
-    .filter(
-      (value): value is number =>
-        typeof value === 'number' && Number.isFinite(value) && value > 0
-    );
-  const candidates = [
-    kickoffs.length > 0 ? Math.min(...kickoffs) - 2 * 60 * 60 * 1000 : Number.NaN,
-    Date.parse(capturedAt),
-    Date.parse(`${dateIso}T12:00:00.000Z`),
-  ].filter((value) => Number.isFinite(value));
-  return candidates.length > 0 ? Math.min(...candidates) : Date.now();
-}
-
 function csvCell(value: unknown): string {
   const text = value === null || value === undefined ? '' : String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function pad(value: string, width: number): string {
-  return value.length >= width ? value.slice(0, width) : value.padEnd(width);
 }
 
 async function main(): Promise<void> {

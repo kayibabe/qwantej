@@ -93,7 +93,7 @@ const VARIANT_SORT_CHOICES: ReadonlyArray<RecordSortChoice> = [
  * strategy and leg budget, whether the user saved it or not, so the numbers
  * cannot be cherry-picked after the fact.
  */
-export function ShadowLedgerPanel() {
+export function ShadowLedgerPanel({ className = '' }: { className?: string }) {
   const format = useOddsFormat();
   const [summary, setSummary] = useState<LedgerSummary | null>(null);
   const [selectedDateIso, setSelectedDateIso] = useState('');
@@ -154,7 +154,7 @@ export function ShadowLedgerPanel() {
   return (
     <section
       aria-label="Simulated ticket ledger"
-      className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+      className={`rounded-xl border border-slate-200 bg-white overflow-hidden ${className}`.trim()}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div>
@@ -453,13 +453,6 @@ export function ShadowLedgerPanel() {
                 ))}
               </RecordList>
             )}
-          </div>
-
-          <div className="border-t border-amber-100 bg-amber-50/60 px-4 py-2 text-xs leading-relaxed text-amber-900">
-            Simulated only — tracked picks use a flat 1u stake at recorded
-            pre-match prices and are never placed with a bookmaker. Research
-            record, not betting advice.{' '}
-            {shortlistOnly ? 'Small samples make the shortlist noisy.' : ''}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">

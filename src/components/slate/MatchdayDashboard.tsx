@@ -43,7 +43,6 @@ import {
 } from '../ui/RecordList.tsx';
 import { OddsFormatToggle, useOddsFormat } from '../ui/OddsFormat.tsx';
 import { SettlementLabel } from '../SettlementLabel.tsx';
-import { DashboardDisclosure } from './DashboardDisclosure.tsx';
 import { FixtureRegisterTable } from './FixtureRegisterTable.tsx';
 import { ScoredPickList } from './ScoredPickList.tsx';
 import {
@@ -463,7 +462,7 @@ export function MatchdayDashboard({
     'inline-flex items-center gap-0.5 font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700';
 
   return (
-    <section aria-label="Matchday dashboard" className="space-y-6">
+    <section aria-label="Matchday dashboard" className="flex flex-1 flex-col gap-6">
       {/* Matchday hero: one dated snapshot with its freshness and scope. */}
       <header className="overflow-hidden rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50 via-white to-slate-50 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -504,8 +503,8 @@ export function MatchdayDashboard({
         </p>
       </header>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid flex-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 flex flex-col gap-6">
           <div className="grid gap-3 sm:grid-cols-2">
             <MetricCell
               label="Matches"
@@ -625,38 +624,6 @@ export function MatchdayDashboard({
             </p>
           </DeskPanel>
 
-          <DeskPanel
-            title="Matchday register"
-            subtitle={`Showing ${fmtCount(registerFixtures.length)} of ${fmtCount(
-              registerFiltered.length
-            )} fixtures · ${
-              league === 'ALL' ? 'all leagues' : league
-            }`}
-            actions={
-              <>
-                <LeagueSelect
-                  fixtures={slate.fixtures}
-                  value={league}
-                  onChange={setLeague}
-                />
-                <button
-                  type="button"
-                  onClick={onOpenFixtures}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                >
-                  View all fixtures
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </>
-            }
-          >
-            <FixtureRegisterTable
-              fixtures={registerFixtures}
-              bestPicks={bestPicks}
-              caption="Matchday register: the first twelve fixtures with the model's strongest pick"
-              onOpenFixture={onOpenFixture}
-            />
-          </DeskPanel>
         </div>
 
         <aside className="min-w-0 space-y-6" aria-label="Simulated record sidebar">
@@ -1029,7 +996,41 @@ export function MatchdayDashboard({
         </aside>
       </div>
 
-      <DashboardDisclosure />
+          <DeskPanel
+            title="Matchday register"
+            subtitle={`Showing ${fmtCount(registerFixtures.length)} of ${fmtCount(
+              registerFiltered.length
+            )} fixtures · ${
+              league === 'ALL' ? 'all leagues' : league
+            }`}
+            className="flex-1 flex flex-col"
+            bodyClassName="flex-1 flex flex-col"
+            actions={
+              <>
+                <LeagueSelect
+                  fixtures={slate.fixtures}
+                  value={league}
+                  onChange={setLeague}
+                />
+                <button
+                  type="button"
+                  onClick={onOpenFixtures}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                >
+                  View all fixtures
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </>
+            }
+          >
+            <FixtureRegisterTable
+              fixtures={registerFixtures}
+              bestPicks={bestPicks}
+              caption="Matchday register: the first twelve fixtures with the model's strongest pick"
+              onOpenFixture={onOpenFixture}
+            />
+          </DeskPanel>
+
     </section>
   );
 }

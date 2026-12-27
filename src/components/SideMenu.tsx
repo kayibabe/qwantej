@@ -5,7 +5,6 @@ import {
   ChartColumn,
   ClipboardList,
   FlaskConical,
-  Goal,
   Lock,
   MoreHorizontal,
   Sparkles,
@@ -23,6 +22,7 @@ import {
 import type { UserRole } from '../types/user.ts';
 import { LOCAL_USER } from '../lib/localIdentity.ts';
 import { BrandMark } from './BrandMark.tsx';
+import { useModalBehavior } from './ui/useModalBehavior.ts';
 
 interface SideMenuProps {
   activeTab: ActiveTab;
@@ -66,11 +66,8 @@ export function SideMenu({
   onOpenMenu,
 }: SideMenuProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  // App passes a fresh onClose each render; a ref keeps the modal effect from
-  // re-running (and stealing focus) while the menu stays open.
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  // App passes a fresh onClose each render; the hook keeps the modal effect
+  // from re-running (and stealing focus) while the menu stays open.
 
   const [upgradeItem, setUpgradeItem] = useState<ResolvedNavItem | null>(null);
 
@@ -87,59 +84,13 @@ export function SideMenu({
     onClose();
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const active = document.activeElement as HTMLElement | null;
-    openerRef.current =
-      active && active !== document.body
-        ? active
-        : document.querySelector<HTMLElement>('[aria-label="Open navigation menu"]');
-
-    const focusableElements = () =>
-      Array.from(
-        dialogRef.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      ).filter((element) => element.getAttribute('aria-hidden') !== 'true');
-
-    focusableElements()[0]?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-
-      const elements = focusableElements();
-      if (elements.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = elements[0];
-      const last = elements[elements.length - 1];
-      const current = document.activeElement;
-      if (
-        event.shiftKey &&
-        (current === first || !dialogRef.current?.contains(current))
-      ) {
-        event.preventDefault();
-        last.focus();
-      } else if (
-        !event.shiftKey &&
-        (current === last || !dialogRef.current?.contains(current))
-      ) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      openerRef.current?.focus();
-    };
-  }, [open]);
+  useModalBehavior({
+    open,
+    onClose,
+    dialogRef,
+    openerFallbackSelector: '[aria-label="Open navigation menu"]',
+    filterAriaHidden: true,
+  });
 
   useEffect(() => {
     if (!upgradeItem) return;

@@ -4,6 +4,9 @@ dist/
 coverage/
 # Runtime slate archive: generated per matchday, never source.
 data/
+# Generated research/backtest output never belongs in source.
+scripts/*-results.json
+scripts/*-output.txt
 .DS_Store
 *.log
 .env*

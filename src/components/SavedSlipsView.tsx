@@ -218,7 +218,7 @@ export function SavedSlipsView({
   };
 
   return (
-    <section aria-label="Saved Accumulator Slips" className="space-y-6">
+    <section aria-label="Saved Accumulator Slips" className="flex flex-1 flex-col gap-6">
       <PageHeader
         eyebrow="Ticket Archive & Performance"
         title="My Slips"
@@ -356,7 +356,7 @@ export function SavedSlipsView({
             onSelectMatch={handleSelectMatch}
           />
 
-          <ShadowLedgerPanel />
+          <ShadowLedgerPanel className="flex-1" />
         </>
       )}
 

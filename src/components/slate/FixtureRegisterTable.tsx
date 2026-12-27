@@ -11,9 +11,7 @@ import {
   type SortAccessors,
   type SortState,
 } from '../../utils/tableSort.ts';
-import { InfoHint } from '../ui/DataCard.tsx';
 import {
-  RecordField,
   RecordList,
   RecordRow,
   RecordSortControl,
@@ -113,7 +111,7 @@ export function FixtureRegisterTable({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="flex w-full flex-1 flex-col gap-2">
       <div className="flex justify-end px-1">
         <RecordSortControl
           value={sort.key ?? 'default'}
@@ -125,7 +123,7 @@ export function FixtureRegisterTable({
         />
       </div>
 
-      <RecordList ariaLabel={caption}>
+      <RecordList ariaLabel={caption} className="flex-1">
         {sortedRows.map(({ fixture, pick }) => {
           const fixtureLabel = `${fixture.homeTeam} v ${fixture.awayTeam}`;
           const score = scoreLabel(fixture);
@@ -136,110 +134,71 @@ export function FixtureRegisterTable({
             : undefined;
           return (
             <RecordRow key={fixture.id} data-fixture-row>
-              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                    <span className="whitespace-nowrap font-mono tabular-nums text-slate-600">
-                      {kickoffLabel(fixture.kickoffTime)}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      {fixture.country} · {fixture.competition}
-                    </span>
-                    {score && (
+              <div className="min-w-0">
+                <div className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm text-slate-700 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1.8fr)_minmax(10rem,0.9fr)_minmax(8rem,0.7fr)_minmax(8rem,0.8fr)] xl:items-start">
+                  <div className="min-w-0">
+                    {onOpenFixture ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenFixture(fixture)}
+                        title="Open match detail"
+                        className="min-w-0 break-words text-left font-semibold text-slate-900 underline-offset-2 hover:text-emerald-800 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                      >
+                        {fixtureLabel}
+                      </button>
+                    ) : (
+                      <span className="min-w-0 break-words font-semibold text-slate-900">
+                        {fixtureLabel}
+                      </span>
+                    )}
+                    <p className="mt-1 break-words text-xs text-slate-500">
+                      {kickoffLabel(fixture.kickoffTime)} · {fixture.country} · {fixture.competition}
+                      {(fixture.venue || fixture.referee) && (
+                        <> · {[fixture.venue, fixture.referee ? `Referee: ${fixture.referee}` : null].filter(Boolean).join(' · ')}</>
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="min-w-0 break-words">
+                    <span className="text-slate-500">Model pick:</span>{' '}
+                    {pick ? (
                       <>
-                        <span aria-hidden="true">·</span>
-                        <span className="whitespace-nowrap font-mono tabular-nums text-slate-700">
-                          {score}
-                        </span>
+                        <span className="font-medium text-slate-900" title={pick.market.rationale || undefined}>
+                          {pick.selectionLabel}
+                        </span>{' '}
+                        <span className="text-slate-500">({pick.family} · </span>
+                        <SettlementLabel status={pick.result} past />
+                        <span className="text-slate-500">)</span>
                       </>
+                    ) : (
+                      <span className="text-slate-500">No pick</span>
                     )}
                   </div>
-                  {onOpenFixture ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenFixture(fixture)}
-                      title="Open match detail"
-                      className="mt-0.5 block break-words text-left text-sm font-semibold text-slate-900 underline-offset-2 hover:text-emerald-800 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                    >
-                      {fixtureLabel}
-                    </button>
-                  ) : (
-                    <p className="mt-0.5 break-words text-sm font-semibold text-slate-900">
-                      {fixtureLabel}
-                    </p>
-                  )}
-                  {(fixture.venue || fixture.referee) && (
-                    <p className="mt-0.5 break-words text-xs text-slate-500">
-                      {[
-                        fixture.venue,
-                        fixture.referee ? `Referee: ${fixture.referee}` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                  )}
-                </div>
-                <FixtureStateBadge fixture={fixture} />
-              </div>
 
-              <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_7.5rem_6rem]">
-                <RecordField
-                  label="Model pick"
-                  className="col-span-2 md:col-span-1"
-                >
-                  {pick ? (
-                    <div className="min-w-0">
-                      <p className="break-words font-medium text-slate-800">
-                        {pick.selectionLabel}
-                        <span className="ml-1.5 inline-flex flex-wrap items-center gap-x-1 text-xs font-normal text-slate-500">
-                          ({pick.family}
-                          {' · '}
-                          <SettlementLabel status={pick.result} past />)
-                        </span>
-                      </p>
-                    </div>
-                  ) : (
-                    <span className="text-xs text-slate-500">
-                      No model pick
+                  <div className="min-w-0">
+                    <span className="text-slate-500">{ODDS_FORMAT_HEADER[format]} odds:</span>{' '}
+                    <span className="font-mono tabular-nums text-slate-700" title={oddsTitle}>
+                      {formatOddsValue(pick?.odds ?? null, format)}
                     </span>
-                  )}
-                </RecordField>
-                <RecordField
-                  label={
-                    <>
-                      {ODDS_FORMAT_HEADER[format]}{' '}
-                      <InfoHint infoKey="archivedOdds" />
-                    </>
-                  }
-                  align="right"
-                >
-                  <span
-                    className="font-mono text-xs tabular-nums text-slate-700"
-                    title={oddsTitle}
-                  >
-                    {pick ? formatOddsValue(pick.odds, format) : '—'}
-                  </span>
-                </RecordField>
-                <RecordField
-                  label={
-                    <>
-                      Edge (pp) <InfoHint infoKey="edgePp" />
-                    </>
-                  }
-                  align="right"
-                >
-                  <span
-                    className={`font-mono text-xs font-semibold tabular-nums ${edgeTone(
-                      pick?.edgePts
-                    )}`}
-                  >
-                    {pick?.edgePts !== null && pick?.edgePts !== undefined
-                      ? fmtFixed(pick.edgePts, 1, { sign: true })
-                      : '—'}
-                  </span>
-                </RecordField>
-              </dl>
+                  </div>
+
+                  <div className="min-w-0">
+                    <span className="text-slate-500">Edge (pp):</span>{' '}
+                    <span className={`font-mono font-semibold tabular-nums ${edgeTone(pick?.edgePts)}`}>
+                      {pick?.edgePts !== null && pick?.edgePts !== undefined ? fmtFixed(pick.edgePts, 1, { sign: true }) : '\u2014'}
+                    </span>
+                  </div>
+
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 xl:justify-end">
+                    {score && (
+                      <span className="whitespace-nowrap font-mono font-semibold tabular-nums text-slate-700">
+                        {score}
+                      </span>
+                    )}
+                    <FixtureStateBadge fixture={fixture} />
+                  </div>
+                </div>
+              </div>
             </RecordRow>
           );
         })}

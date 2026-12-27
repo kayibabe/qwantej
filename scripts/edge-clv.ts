@@ -2,6 +2,7 @@ import 'dotenv/config';
 import type { LedgerTicket } from '../src/types/ledger.ts';
 import { clusteredMeanCi } from '../server/lib/selectionClv.ts';
 import { readLedger } from '../server/lib/ticketLedger.ts';
+import { pad, seededRandom } from './lib/cli.ts';
 
 /**
  * Does the model's claimed edge predict the closing line?
@@ -95,26 +96,6 @@ function pearson(xs: number[], ys: number[]): number | null {
   }
   if (varX <= 0 || varY <= 0) return null;
   return cov / Math.sqrt(varX * varY);
-}
-
-function pad(value: string, width: number, left = false): string {
-  return left ? value.padStart(width) : value.padEnd(width);
-}
-
-/** Stable RNG so a bootstrap interval does not jitter between runs. */
-function seededRandom(seedText: string): () => number {
-  let seed = 2166136261;
-  for (let index = 0; index < seedText.length; index += 1) {
-    seed ^= seedText.charCodeAt(index);
-    seed = Math.imul(seed, 16777619);
-  }
-  return () => {
-    seed += 0x6d2b79f5;
-    let value = seed;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 /**

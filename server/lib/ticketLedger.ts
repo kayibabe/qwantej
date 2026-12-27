@@ -1020,22 +1020,4 @@ export async function getLedgerSummary(
   return summariseLedger(await readLedgerFile(), date);
 }
 
-export async function listLedgerTickets(options?: {
-  dateIso?: string;
-  status?: SettlementStatus;
-  limit?: number;
-}): Promise<LedgerTicket[]> {
-  const ledger = await readLedgerFile();
-  const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
-
-  return ledger.tickets
-    .filter(
-      (ticket) =>
-        (!options?.dateIso || ticket.dateIso === options.dateIso) &&
-        (!options?.status || ticket.status === options.status)
-    )
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, limit);
-}
-
 export { ledgerFile };

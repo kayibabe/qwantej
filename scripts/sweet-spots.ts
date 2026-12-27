@@ -10,9 +10,14 @@ import { isStrictPrematchPrice } from '../src/utils/priceQuality.ts';
 import { resolveMarketSelection } from '../src/utils/marketSelection.ts';
 import { marketProbability } from '../src/utils/probability.ts';
 import { angleConfidence } from '../src/utils/recommendedAngle.ts';
-import { listArchivedSlateDates, readArchivedSlate } from '../server/lib/slateArchive.ts';
+import {
+  listArchivedSlateDates,
+  readArchivedSlate,
+} from '../server/lib/slateArchive.ts';
 import { fixtureClusterRoiCi } from '../server/lib/roiPromotion.ts';
 import { readLedger } from '../server/lib/ticketLedger.ts';
+import { cnt, pad, round1, round2, seededRandom } from './lib/cli.ts';
+import { loadBestArchivedFixtures } from './lib/research.ts';
 
 /**
  * Sweet-spot search across the full historical record.
@@ -55,15 +60,6 @@ const pct = (value: number | null): string =>
   value === null ? '   -' : `${value.toFixed(1)}%`;
 const num = (value: number | null): string =>
   value === null ? '   -' : value.toFixed(2);
-const pad = (value: string | number, width: number, left = false): string => {
-  const text = String(value);
-  return left ? text.padStart(width) : text.padEnd(width);
-};
-const round1 = (value: number): number => Math.round(value * 10) / 10;
-const round2 = (value: number): number => Math.round(value * 100) / 100;
-const cnt = (value: number): string =>
-  Number.isInteger(value) ? String(value) : value.toFixed(1);
-
 interface Band {
   label: string;
   min: number;
@@ -119,22 +115,6 @@ const STATUS_ORDER = [
   'INSUFFICIENT_DATA',
   'NO FRAMEWORK',
 ];
-
-/** Stable per-cell seed so a bootstrap figure does not jitter between runs. */
-function seededRandom(seedText: string): () => number {
-  let seed = 2166136261;
-  for (let index = 0; index < seedText.length; index += 1) {
-    seed ^= seedText.charCodeAt(index);
-    seed = Math.imul(seed, 16777619);
-  }
-  return () => {
-    seed += 0x6d2b79f5;
-    let value = seed;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 interface Sample {
   fixtureId: string;
@@ -456,33 +436,6 @@ interface LedgerSample extends Sample {
   clvPct: number | null;
 }
 
-async function archiveFixtures(): Promise<Map<string, Fixture>> {
-  const dates = await listArchivedSlateDates();
-  const fixtures = new Map<string, Fixture>();
-  for (const dateIso of dates) {
-    const slate = await readArchivedSlate(dateIso);
-    if (!slate) continue;
-    for (const fixture of slate.fixtures) {
-      const existing = fixtures.get(fixture.id);
-      const scored =
-        fixture.status === 'Finished' &&
-        fixture.score?.home !== null &&
-        fixture.score?.home !== undefined &&
-        fixture.score?.away !== null &&
-        fixture.score?.away !== undefined;
-      const existingScored =
-        existing &&
-        existing.status === 'Finished' &&
-        existing.score?.home !== null &&
-        existing.score?.home !== undefined &&
-        existing.score?.away !== null &&
-        existing.score?.away !== undefined;
-      if (!existing || (scored && !existingScored)) fixtures.set(fixture.id, fixture);
-    }
-  }
-  return fixtures;
-}
-
 async function scanLedgerLegs(fixtures: Map<string, Fixture>): Promise<LedgerSample[]> {
   const ledger = await readLedger();
   const samples: LedgerSample[] = [];
@@ -731,7 +684,7 @@ async function main(): Promise<void> {
   );
   antiSpotSection(archiveCells, midpoint, MIN_SETTLED);
 
-  const fixtures = await archiveFixtures();
+  const fixtures = await loadBestArchivedFixtures();
   const ledgerSamples = await scanLedgerLegs(fixtures);
   console.log('');
   console.log(

@@ -21,12 +21,10 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
-import type { Fixture, MarketOption } from '../src/types/fixtures.ts';
-import type { TeamKeyResolver } from '../server/lib/frameworkHistory.ts';
+import type { Fixture } from '../src/types/fixtures.ts';
 import type { LedgerTicket } from '../src/types/ledger.ts';
 import {
   assessFixtureFramework,
-  type AssessmentFixtureInput,
 } from '../src/framework/assessment.ts';
 import {
   calibrateProbability,
@@ -43,6 +41,11 @@ import {
 } from '../server/lib/frameworkHistory.ts';
 import { readLedger } from '../server/lib/ticketLedger.ts';
 import { listArchivedSlateDates, readArchivedSlate } from '../server/lib/slateArchive.ts';
+import {
+  asPrematch,
+  decisionTimeFor,
+  toAssessmentInput,
+} from './lib/research.ts';
 
 const TARGET_KEYS = ['GOALS-O1.5', 'GOALS-U3.5', 'GOALS-U2.5', 'GOALS-O2.5', 'GOALS-O3.5'] as const;
 type TargetKey = (typeof TARGET_KEYS)[number];
@@ -129,66 +132,6 @@ const signedPct = (value: number | null): string => {
 /* ------------------------------------------------------------------ */
 /* Archive -> model population                                         */
 /* ------------------------------------------------------------------ */
-
-function asPrematch(fixture: Fixture): Fixture {
-  const copy = structuredClone(fixture) as Fixture;
-  return {
-    ...copy,
-    status: 'Scheduled',
-    statusShort: 'NS',
-    statusLong: undefined,
-    awaitingResult: false,
-    score: { home: null, away: null, halftimeHome: null, halftimeAway: null },
-  };
-}
-
-function toAssessmentInput(
-  fixture: Fixture,
-  resolveTeamKey: TeamKeyResolver
-): AssessmentFixtureInput {
-  const all = fixture.allMarkets ?? fixture.markets;
-  return {
-    id: fixture.id,
-    homeTeam: fixture.homeTeam,
-    awayTeam: fixture.awayTeam,
-    competition: fixture.competition,
-    country: fixture.country,
-    homeTeamKey: resolveTeamKey(fixture.country, fixture.homeTeam),
-    awayTeamKey: resolveTeamKey(fixture.country, fixture.awayTeam),
-    competitionKey: `${fixture.country}::${fixture.competition.trim().toLowerCase()}`,
-    matchDateIso: fixture.matchDateIso,
-    kickoffTimestamp: fixture.kickoffTimestamp,
-    status: fixture.status,
-    pricedAt: fixture.pricedAt,
-    markets: fixture.markets.map((market) => ({
-      id: market.id,
-      selectionKey: resolveMarketSelection(market, fixture).key,
-      odds: market.odds,
-      bookmaker: market.bookmaker,
-    })),
-    allMarkets: all.map((market) => ({
-      id: market.id,
-      selectionKey: resolveMarketSelection(market, fixture).key,
-      odds: market.odds,
-      bookmaker: market.bookmaker,
-    })),
-  };
-}
-
-function decisionTimeFor(dateIso: string, capturedAt: string, fixtures: Fixture[]): number {
-  const kickoffs = fixtures
-    .map((fixture) => fixture.kickoffTimestamp)
-    .filter(
-      (value): value is number =>
-        typeof value === 'number' && Number.isFinite(value) && value > 0
-    );
-  const candidates = [
-    kickoffs.length > 0 ? Math.min(...kickoffs) - 2 * 60 * 60 * 1000 : Number.NaN,
-    Date.parse(capturedAt),
-    Date.parse(`${dateIso}T12:00:00.000Z`),
-  ].filter((value) => Number.isFinite(value));
-  return candidates.length > 0 ? Math.min(...candidates) : Date.now();
-}
 
 /* ------------------------------------------------------------------ */
 /* Summaries                                                           */

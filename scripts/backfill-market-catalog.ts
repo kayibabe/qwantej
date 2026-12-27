@@ -15,6 +15,12 @@ import {
   readArchivedSlate,
   writeArchivedSlate,
 } from '../server/lib/slateArchive.ts';
+import {
+  isIsoDate,
+  parseCliArgs,
+  requestsPerMinuteFrom,
+  sleep,
+} from './lib/cli.ts';
 
 /**
  * Backfills the durable slate archive without starting a new price era.
@@ -46,56 +52,50 @@ interface Options {
   requestsPerMinute: number;
 }
 
-const isIsoDate = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value);
-
 function parseOptions(argv: string[]): Options {
-  let write = false;
-  let fromDateIso: string | undefined;
-  let toDateIso: string | undefined;
-  let maxPages = DEFAULT_MAX_ODDS_PAGES;
-  let requestsPerMinute = Number(process.env.API_RATE_LIMIT_PER_MIN);
-
-  for (const arg of argv) {
-    if (arg === '--write') {
-      write = true;
-    } else if (arg.startsWith('--from=')) {
-      const value = arg.slice('--from='.length);
-      if (!isIsoDate(value)) throw new Error(`Invalid --from value: ${value}`);
-      fromDateIso = value;
-    } else if (arg.startsWith('--to=')) {
-      const value = arg.slice('--to='.length);
-      if (!isIsoDate(value)) throw new Error(`Invalid --to value: ${value}`);
-      toDateIso = value;
-    } else if (arg.startsWith('--max-pages=')) {
-      const value = Number(arg.slice('--max-pages='.length));
-      if (!Number.isFinite(value) || value < 1) {
-        throw new Error(`Invalid --max-pages value: ${arg}`);
-      }
-      maxPages = Math.floor(value);
-    } else if (arg.startsWith('--rate=')) {
-      requestsPerMinute = Number(arg.slice('--rate='.length));
-    } else {
-      throw new Error(`Unknown option: ${arg}`);
+  const parsed = parseCliArgs(argv);
+  if (parsed.positionals.length > 0) {
+    throw new Error(`Unknown option: ${parsed.positionals[0]}`);
+  }
+  for (const flag of parsed.flags) {
+    if (flag !== 'write') throw new Error(`Unknown option: --${flag}`);
+  }
+  for (const key of parsed.values.keys()) {
+    if (!['from', 'to', 'max-pages', 'rate'].includes(key)) {
+      throw new Error(`Unknown option: --${key}`);
     }
   }
 
+  const fromDateIso = parsed.values.get('from');
+  if (fromDateIso !== undefined && !isIsoDate(fromDateIso)) {
+    throw new Error(`Invalid --from value: ${fromDateIso}`);
+  }
+  const toDateIso = parsed.values.get('to');
+  if (toDateIso !== undefined && !isIsoDate(toDateIso)) {
+    throw new Error(`Invalid --to value: ${toDateIso}`);
+  }
+
+  let maxPages = DEFAULT_MAX_ODDS_PAGES;
+  const maxPagesRaw = parsed.values.get('max-pages');
+  if (maxPagesRaw !== undefined) {
+    const value = Number(maxPagesRaw);
+    if (!Number.isFinite(value) || value < 1) {
+      throw new Error(`Invalid --max-pages value: --max-pages=${maxPagesRaw}`);
+    }
+    maxPages = Math.floor(value);
+  }
+
   return {
-    write,
+    write: parsed.flags.has('write'),
     fromDateIso,
     toDateIso,
     maxPages,
-    requestsPerMinute:
-      Number.isFinite(requestsPerMinute) && requestsPerMinute > 0
-        ? Math.min(requestsPerMinute, 600)
-        : 60,
+    requestsPerMinute: requestsPerMinuteFrom(parsed.values.get('rate')),
   };
 }
 
 let requestIntervalMs = 1000;
 let lastRequestAt = 0;
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
 
 /** API-Football enforces a per-minute request cap; space calls out evenly. */
 async function throttledFetch<T>(

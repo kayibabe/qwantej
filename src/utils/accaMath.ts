@@ -33,11 +33,6 @@ export function calculatePotentialReturn(stake: number, totalOdds: number): numb
   return Math.round(stake * totalOdds * 100) / 100;
 }
 
-export function formatMwk(amount: number): string {
-  const safe = Number.isFinite(amount) ? amount : 0;
-  return fmtMwk(safe);
-}
-
 export function isDecidedSettlement(
   status: SettlementStatus
 ): status is 'Win' | 'Half Win' | 'Lost' | 'Half Loss' | 'Void' {
@@ -54,12 +49,6 @@ export function isWinningSettlement(
   status: SettlementStatus
 ): status is 'Win' | 'Half Win' {
   return status === 'Win' || status === 'Half Win';
-}
-
-export function isLosingSettlement(
-  status: SettlementStatus
-): status is 'Lost' | 'Half Loss' {
-  return status === 'Lost' || status === 'Half Loss';
 }
 
 /**
@@ -552,7 +541,7 @@ export function formatTicketForCopy(
   const lines = [
     `QWANTEJ ACCUMULATOR — ${displayDate}`,
     `Selections: ${legs.length} Legs | Total Odds: ${totalOdds.toFixed(2)}`,
-    `Stake: ${formatMwk(stake)} | Est. Return: ${formatMwk(potentialReturn)}`,
+    `Stake: ${fmtMwk(stake)} | Est. Return: ${fmtMwk(potentialReturn)}`,
     `----------------------------------------`,
     ...legs.map((leg, idx) => {
       const fixture = fixtureMap.get(leg.fixtureId);

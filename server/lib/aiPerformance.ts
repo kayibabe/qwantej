@@ -1,5 +1,4 @@
 import type {
-  AiAccumulatorPerformance,
   AiAccumulatorPerformanceRow,
   AiAccumulatorResponse,
   AiPerformanceResponse,

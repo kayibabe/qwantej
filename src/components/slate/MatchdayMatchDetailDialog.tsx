@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type { AccaLeg, Fixture, MarketOption } from '../../types/fixtures.ts';
@@ -14,6 +14,7 @@ import { formatOddsValue } from '../../utils/oddsFormat.ts';
 import { MatchDetailSections } from '../fixtures/MatchDetailSections.tsx';
 import { SettlementLabel } from '../SettlementLabel.tsx';
 import { useOddsFormat } from '../ui/OddsFormat.tsx';
+import { useModalBehavior } from '../ui/useModalBehavior.ts';
 import { FrameworkBadge } from './deskShared.tsx';
 
 interface MatchdayMatchDetailDialogProps {
@@ -86,54 +87,12 @@ export function MatchdayMatchDetailDialog({
   const format = useOddsFormat();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
 
-  // Focus enters the dialog and returns to the row that opened it. Mount-only:
-  // a re-render with a new onClose must not overwrite the saved opener.
-  useEffect(() => {
-    openerRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    closeButtonRef.current?.focus({ preventScroll: true });
-    return () => {
-      const opener = openerRef.current;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
-      if (!focusable || focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      const outside = !dialogRef.current?.contains(active);
-      if (event.shiftKey && (active === first || outside)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (active === last || outside)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [onClose]);
+  useModalBehavior({
+    onClose,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+  });
 
   // The live slate fixture is the ticketing source (it carries the current
   // framework decisions and prices). The archived copy only fills gaps: some

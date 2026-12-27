@@ -30,9 +30,6 @@ const PickGuideView = lazy(() =>
 const SavedSlipsView = lazy(() =>
   import('./components/SavedSlipsView.tsx').then((m) => ({ default: m.SavedSlipsView }))
 );
-const O25QualifiersView = lazy(() =>
-  import('./components/O25QualifiersView.tsx').then((m) => ({ default: m.O25QualifiersView }))
-);
 const AnalyticsView = lazy(() =>
   import('./components/AnalyticsView.tsx').then((m) => ({ default: m.AnalyticsView }))
 );
@@ -54,9 +51,7 @@ import type {
   AiDeskSlipFilters,
   BuilderSlipFilters,
   DailySlateResponse,
-  DeepAnalysisResponse,
   Fixture,
-  GroundingSource,
   MarketOption,
   MarketTicketTierId,
   SavedTicket,
@@ -77,7 +72,6 @@ import {
 import { mergeResearchLegs } from './utils/researchSlip.ts';
 import {
   originFromTicketName,
-  renameLegacyTicketName,
   ticketName,
   type SlipOrigin,
 } from './utils/ticketNaming.ts';
@@ -86,17 +80,11 @@ import {
   builderFiltersFromControls,
   builderSlipName,
 } from './utils/builderSlipNaming.ts';
-import { MAX_RECOMMENDED_LEGS, guardTicket } from './utils/ticketGuard.ts';
+import { MAX_RECOMMENDED_LEGS } from './utils/ticketGuard.ts';
 import {
   findDuplicateTicket,
   type TicketIdentity,
 } from './utils/ticketIdentity.ts';
-import {
-  applyTicketStorageEvent,
-  migrateLegacyArchive,
-  readPersistedTickets,
-  syncPersistedTickets,
-} from './utils/ticketArchive.ts';
 import { ticketDateIso, UNKNOWN_TICKET_MATCHDAY } from './utils/savedTicketGroups.ts';
 import { apiFetch } from './utils/api.ts';
 import { describeStrategy } from './utils/strategy.ts';
@@ -105,11 +93,8 @@ import {
   isMarketTicketTierId,
 } from './utils/marketAcca.ts';
 import { TICKET_SHAPES, type TicketShape } from './utils/ticketShapes.ts';
-import {
-  DEFAULT_TICKET_MIN_ODDS,
-  nearestTicketTarget,
-} from './utils/ticketControls.ts';
 import { isPreMatchFixture } from './utils/priceQuality.ts';
+import { hasChangedResult, overlayResults } from './utils/resultOverlay.ts';
 import {
   loadSlateFilterState,
   saveSlateFilterState,
@@ -137,118 +122,15 @@ import {
   readCachedSlate,
   writeCachedSlate,
 } from './utils/slateClientCache.ts';
-
-function loadLocalTickets(): SavedTicket[] {
-  try {
-    // One key per slip; a never-migrated single-array archive is folded in.
-    const tickets = readPersistedTickets(localStorage);
-    if (!tickets) return [];
-    // Slips saved before origin tracking get an origin prefix on first load.
-    return renameLegacyTickets(tickets);
-  } catch {
-    return [];
-  }
-}
-
-/** One-off provenance rename applied to slips saved before origin tracking. */
-function renameLegacyTickets(tickets: SavedTicket[]): SavedTicket[] {
-  return tickets.map((ticket) => {
-    const renamed = renameLegacyTicketName(ticket.name);
-    return renamed ? { ...ticket, name: renamed } : ticket;
-  });
-}
-
-function isAccaStrategy(value: unknown): value is AccaStrategy {
-  return (
-    value === 'balanced' ||
-    value === 'favorites' ||
-    value === 'goals' ||
-    value === 'high-yield' ||
-    value === 'probability'
-  );
-}
-
-const SLATE_CONTROLS_STORAGE_KEY = 'qwantej_slate_controls_v1';
-
-interface SlateControls {
-  strategy: AccaStrategy;
-  minOdds: number;
-  maxLegs: number;
-  marketTier: MarketTicketTierId | null;
-}
-
-function loadSlateControls(): SlateControls {
-  const defaults: SlateControls = {
-    strategy: 'balanced',
-    minOdds: DEFAULT_TICKET_MIN_ODDS,
-    maxLegs: 5,
-    marketTier: null,
-  };
-  try {
-    const raw = localStorage.getItem(SLATE_CONTROLS_STORAGE_KEY);
-    if (!raw) return defaults;
-    const saved = JSON.parse(raw) as Record<string, unknown>;
-    const marketTier = isMarketTicketTierId(saved.marketTier)
-      ? saved.marketTier
-      : null;
-    // Market-tier presets own their strategy/target/leg cap; restoring a tier
-    // must restore the same shape it was saved with.
-    if (marketTier) {
-      const shape = TICKET_SHAPES.find(
-        (candidate) => candidate.marketTier === marketTier
-      );
-      if (shape) {
-        return {
-          strategy: shape.strategy,
-          minOdds: shape.targetOdds,
-          maxLegs: shape.maxLegs ?? defaults.maxLegs,
-          marketTier,
-        };
-      }
-    }
-    return {
-      strategy: isAccaStrategy(saved.strategy) ? saved.strategy : defaults.strategy,
-      minOdds: nearestTicketTarget(
-        typeof saved.minOdds === 'number' && Number.isFinite(saved.minOdds)
-          ? saved.minOdds
-          : defaults.minOdds
-      ),
-      maxLegs:
-        typeof saved.maxLegs === 'number' && Number.isFinite(saved.maxLegs)
-          ? Math.max(2, Math.min(saved.maxLegs, MAX_RECOMMENDED_LEGS))
-          : defaults.maxLegs,
-      marketTier: null,
-    };
-  } catch {
-    return defaults;
-  }
-}
-
-function persistSlateControls(controls: SlateControls): void {
-  try {
-    localStorage.setItem(SLATE_CONTROLS_STORAGE_KEY, JSON.stringify(controls));
-  } catch {
-    // Storage unavailable; controls still work for this session.
-  }
-}
-
-function getClientLocalIsoDate(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Blantyre',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
-
-/**
- * Keep engine output intact. Leg count is decided by the target and the
- * qualified pool; the structural guard only advises on the slip, it no longer
- * trims here. Locks are still preserved by the guard's ordering rule.
- */
-function guardLegs(legs: AccaLeg[]): AccaLeg[] {
-  return guardTicket(legs, { preserveLocked: true, keepAllLegs: true }).legs;
-}
+import {
+  getClientLocalIsoDate,
+  guardLegs,
+  loadLocalTickets,
+  loadSlateControls,
+  persistSlateControls,
+} from './utils/appBootstrap.ts';
+import { useDeepAnalysis } from './hooks/useDeepAnalysis.ts';
+import { useTicketArchiveSync } from './hooks/useTicketArchiveSync.ts';
 
 export default function App() {
   const todayDate = getClientLocalIsoDate();
@@ -346,23 +228,13 @@ export default function App() {
   /** Bumped whenever a slate is applied so price-dependent research views refetch. */
   const [slateRefreshKey, setSlateRefreshKey] = useState(0);
 
-  const [deepAnalyses, setDeepAnalyses] = useState<
-    Record<string, DeepAnalysisResponse>
-  >({});
-  const [analyzingIds, setAnalyzingIds] = useState<Record<string, boolean>>({});
-  const [analysisErrors, setAnalysisErrors] = useState<Record<string, string>>(
-    {}
-  );
-  const [extraSources, setExtraSources] = useState<GroundingSource[]>([]);
-  // Deep analyses and their sources belong to one matchday only.
-  const analysisDateRef = useRef(selectedDate);
-  analysisDateRef.current = selectedDate;
-  useEffect(() => {
-    setDeepAnalyses({});
-    setAnalyzingIds({});
-    setAnalysisErrors({});
-    setExtraSources([]);
-  }, [selectedDate]);
+  const {
+    deepAnalyses,
+    analyzingIds,
+    analysisErrors,
+    extraSources,
+    handleRequestDeepAnalysis,
+  } = useDeepAnalysis(selectedDate, viewSlate);
   const requestIdRef = useRef(0);
   const slateAbortRef = useRef<AbortController | null>(null);
   // Slate requests can start before saved controls arrive; this marks which
@@ -574,44 +446,7 @@ export default function App() {
     persistFixtureSnapshots(fixtureSnapshots, savedTicketDatesRef.current);
   }, [fixtureSnapshots]);
 
-  // Upgrade a single-array archive to one key per slip the first time this
-  // build runs. Reads fold the legacy slot in either way, so a failed attempt
-  // costs nothing but a later retry.
-  useEffect(() => {
-    try {
-      migrateLegacyArchive(localStorage);
-    } catch {
-      // Leave the archive exactly as it is.
-    }
-  }, []);
-
-  // Local-only persistence: saved slips, filters and slate controls all live
-  // in this browser's localStorage while the app is being tested offline.
-  // One key per slip: this tab writes only the slips it changed, so a save
-  // here can never overwrite a slip another tab just saved.
-  useEffect(() => {
-    try {
-      knownTicketIdsRef.current = syncPersistedTickets(
-        localStorage,
-        savedTickets,
-        knownTicketIdsRef.current
-      );
-    } catch {
-      // Ignore storage quota errors.
-    }
-  }, [savedTickets]);
-
-  // Another tab's write arrives as a storage event. Fold it in so this tab
-  // learns about that slip instead of writing its own stale copy over it.
-  useEffect(() => {
-    const handleStorage = (event: StorageEvent) => {
-      setSavedTickets(
-        (local) => applyTicketStorageEvent(local, event.key, event.newValue) ?? local
-      );
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, []);
+  useTicketArchiveSync(savedTickets, setSavedTickets, knownTicketIdsRef);
 
   useEffect(() => {
     saveSlateFilterState(filters);
@@ -852,12 +687,6 @@ export default function App() {
       false,
       marketTier
     );
-  };
-
-  /** Scanner rows on another matchday: load that board so the leg can be added. */
-  const handleOpenO25Date = (dateIso: string) => {
-    handleChangeDate(dateIso);
-    navigate('slate');
   };
 
   const resetMarketTierSelection = useCallback(() => {
@@ -1453,36 +1282,14 @@ export default function App() {
       try {
         const refreshed = await handleRefreshSavedResults(ids);
         if (cancelled || refreshed.length === 0) return;
-        const byId = new Map(refreshed.map((fixture) => [fixture.id, fixture]));
         setSlate((current) => {
           if (!current || current.date !== dateIso) return current;
-          const changed = current.fixtures.some((fixture) => {
-            const update = byId.get(fixture.id);
-            if (!update) return false;
-            return (
-              fixture.status !== update.status ||
-              fixture.statusShort !== update.statusShort ||
-              fixture.awaitingResult !== update.awaitingResult ||
-              fixture.score?.home !== update.score?.home ||
-              fixture.score?.away !== update.score?.away
-            );
-          });
+          const merged = overlayResults(current.fixtures, refreshed);
+          const changed = current.fixtures.some((fixture, index) =>
+            hasChangedResult(fixture, merged[index])
+          );
           if (!changed) return current;
-          return {
-            ...current,
-            fixtures: current.fixtures.map((fixture) => {
-              const update = byId.get(fixture.id);
-              if (!update) return fixture;
-              return {
-                ...fixture,
-                status: update.status,
-                statusShort: update.statusShort,
-                statusLong: update.statusLong,
-                awaitingResult: update.awaitingResult,
-                score: update.score,
-              };
-            }),
-          };
+          return { ...current, fixtures: merged };
         });
       } catch {
         // Best-effort: the saved-slip and analytics views have their own retries.
@@ -1532,51 +1339,6 @@ export default function App() {
     },
     []
   );
-
-  const handleRequestDeepAnalysis = async (fixture: Fixture) => {
-    const requestedDate = viewSlate?.date ?? selectedDate;
-    setAnalyzingIds((prev) => ({ ...prev, [fixture.id]: true }));
-    setAnalysisErrors((prev) => {
-      const next = { ...prev };
-      delete next[fixture.id];
-      return next;
-    });
-
-    try {
-      const typed = await apiFetch<DeepAnalysisResponse>('/api/fixtures/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fixtureId: fixture.id,
-          homeTeam: fixture.homeTeam,
-          awayTeam: fixture.awayTeam,
-          competition: fixture.competition,
-          date: requestedDate,
-        }),
-      });
-      // A response for a date the user has left is discarded with its state.
-      if (analysisDateRef.current !== requestedDate) return;
-      setDeepAnalyses((prev) => ({ ...prev, [fixture.id]: typed }));
-      if (typed.sources?.length) {
-        setExtraSources((prev) => {
-          const existing = new Set(prev.map((s) => s.uri));
-          const additions = typed.sources.filter((s) => !existing.has(s.uri));
-          return [...prev, ...additions];
-        });
-      }
-    } catch (err) {
-      if (analysisDateRef.current !== requestedDate) return;
-      setAnalysisErrors((prev) => ({
-        ...prev,
-        [fixture.id]:
-          err instanceof Error ? err.message : 'Unable to fetch live match report.',
-      }));
-    } finally {
-      if (analysisDateRef.current === requestedDate) {
-        setAnalyzingIds((prev) => ({ ...prev, [fixture.id]: false }));
-      }
-    }
-  };
 
   const allSources = [
     ...(viewSlate?.sources ?? []),
@@ -1649,8 +1411,6 @@ export default function App() {
         Skip to main content
       </a>
       <TopBar
-        activeTab={activeTab}
-        role={role}
         onSelectTab={navigate}
         onRefresh={() =>
           fetchSlateForDate(
@@ -1711,7 +1471,7 @@ export default function App() {
         </div>
       </div>
 
-      <main id="main-content" className={`flex-1 w-full ${contentInset} py-6 sm:py-8 max-sm:pb-24`}>
+      <main id="main-content" className={`flex-1 w-full flex flex-col ${contentInset} py-6 sm:py-8 max-sm:pb-24`}>
         <Suspense fallback={<LoadingState label="Loading view…" count={5} />}>
           {lockedItem && (
             <section

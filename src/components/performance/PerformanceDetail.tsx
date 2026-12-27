@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { fmtFixed, fmtOdds } from '../../utils/format.ts';
-import { formatMwk } from '../../utils/accaMath.ts';
+import { fmtFixed, fmtMwk, fmtOdds } from '../../utils/format.ts';
 import { pnlTone } from '../../utils/uiTone.ts';
 import type { SlipAnalytics } from '../../utils/slipAnalytics.ts';
 import { DataCard } from '../ui/DataCard.tsx';
@@ -46,35 +45,35 @@ export function PerformanceDetail({ analytics }: { analytics: SlipAnalytics }) {
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
           {/* Constant rows keep the two columns aligned. */}
           <DetailRow label="Total staked">
-            {formatMwk(analytics.totalStaked)}
+            {fmtMwk(analytics.totalStaked)}
           </DetailRow>
           <DetailRow label="Settled stake">
-            {formatMwk(analytics.settledStake)}
+            {fmtMwk(analytics.settledStake)}
           </DetailRow>
           <DetailRow label="Settled returns">
-            {formatMwk(analytics.returns)}
+            {fmtMwk(analytics.returns)}
           </DetailRow>
           <DetailRow label="Void stake returned">
-            {formatMwk(analytics.voidedStake)}
+            {fmtMwk(analytics.voidedStake)}
           </DetailRow>
           <DetailRow label="Biggest win">
             <span className={pnlTone(analytics.biggestWin)}>
-              {formatMwk(analytics.biggestWin)}
+              {fmtMwk(analytics.biggestWin)}
             </span>
           </DetailRow>
           <DetailRow label="Biggest loss">
             <span className={pnlTone(-analytics.biggestLoss)}>
-              {formatMwk(analytics.biggestLoss)}
+              {fmtMwk(analytics.biggestLoss)}
             </span>
           </DetailRow>
           <DetailRow label="Gross profit">
             <span className={pnlTone(analytics.grossProfit)}>
-              {formatMwk(analytics.grossProfit)}
+              {fmtMwk(analytics.grossProfit)}
             </span>
           </DetailRow>
           <DetailRow label="Gross loss">
             <span className={pnlTone(-analytics.grossLoss)}>
-              {formatMwk(analytics.grossLoss)}
+              {fmtMwk(analytics.grossLoss)}
             </span>
           </DetailRow>
           <DetailRow label="Profit factor">
@@ -91,7 +90,7 @@ export function PerformanceDetail({ analytics }: { analytics: SlipAnalytics }) {
       <DataCard title="Ticket profile" bodyClassName="px-4 py-3">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
           <DetailRow label="Avg stake (W/L)">
-            {formatMwk(analytics.avgStake)}
+            {fmtMwk(analytics.avgStake)}
           </DetailRow>
           <DetailRow label="Avg odds (W/L)">
             {fmtOdds(analytics.avgOdds > 0 ? analytics.avgOdds : null)}

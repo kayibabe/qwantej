@@ -1,11 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { AccaLeg, Fixture, MarketOption } from '../../types/fixtures.ts';
 import type { ScoredPickRow } from '../../utils/slateDesk.ts';
 import {
   buildAnalysisStrategyGroups,
   type AnalysisStrategyGroup,
-  type AnalysisStrategyRow,
 } from '../../utils/analysisStrategyTickets.ts';
 import { fmtCount } from '../../utils/format.ts';
 import { formatOddsValue } from '../../utils/oddsFormat.ts';
@@ -212,6 +211,43 @@ function StrategyGroupCard({
  * Every qualifying selection stays visible for research; only rows allowed
  * by the current ticket policy can be added, one leg per match.
  */
+type StrategyFilters = {
+  minOdds: string;
+  minModelWin: string;
+  minMarketFair: string;
+  minEdge: string;
+};
+
+const EMPTY_FILTERS: StrategyFilters = {
+  minOdds: '',
+  minModelWin: '',
+  minMarketFair: '',
+  minEdge: '',
+};
+
+function parseNum(value: string): number | null {
+  const t = value.trim();
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+function matchesFilters(row: ScoredPickRow, filters: StrategyFilters): boolean {
+  const minOdds = parseNum(filters.minOdds);
+  if (minOdds !== null && row.odds < minOdds) return false;
+
+  const minModelWin = parseNum(filters.minModelWin);
+  if (minModelWin !== null && (row.modelProbability === null || row.modelProbability < minModelWin)) return false;
+
+  const minMarketFair = parseNum(filters.minMarketFair);
+  if (minMarketFair !== null && (row.bookProbability === null || row.bookProbability < minMarketFair)) return false;
+
+  const minEdge = parseNum(filters.minEdge);
+  if (minEdge !== null && (row.edgePts === null || row.edgePts < minEdge)) return false;
+
+  return true;
+}
+
 export function AnalysisStrategyTickets({
   rows,
   selectedLegs,
@@ -219,7 +255,18 @@ export function AnalysisStrategyTickets({
   onOpenFixture,
   goalsOnly = true,
 }: AnalysisStrategyTicketsProps) {
-  const groups = useMemo(() => buildAnalysisStrategyGroups(rows, goalsOnly), [rows, goalsOnly]);
+  const [filters, setFilters] = useState<StrategyFilters>(EMPTY_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
+
+  const filteredRows = useMemo(
+    () => rows.filter((row) => matchesFilters(row, filters)),
+    [rows, filters]
+  );
+  const groups = useMemo(() => buildAnalysisStrategyGroups(filteredRows, goalsOnly), [filteredRows, goalsOnly]);
+  const qualifiedMatchCount = useMemo(
+    () => new Set(filteredRows.map((row) => row.fixtureId)).size,
+    [filteredRows]
+  );
 
   const selectedByFixture = useMemo(() => {
     const map = new Map<string, AccaLeg>();
@@ -228,6 +275,11 @@ export function AnalysisStrategyTickets({
   }, [selectedLegs]);
 
   const modeLabel = goalsOnly ? 'Goals analysis' : 'All-markets analysis';
+  const activeFilterCount = Object.values(filters).filter((v) => v.trim() !== '').length;
+
+  const setFilter = <K extends keyof StrategyFilters>(key: K, value: StrategyFilters[K]) => {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+  };
 
   return (
     <section
@@ -236,19 +288,78 @@ export function AnalysisStrategyTickets({
       className="space-y-4"
     >
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-          {modeLabel}
-        </p>
-        <h2 className="mt-0.5 text-lg font-bold text-slate-900">
-          Three Strategy Tickets
-        </h2>
-        <p className="mt-1 max-w-4xl text-sm leading-relaxed text-slate-600">
-          {goalsOnly ? (
-            'Separate ticket pools from the settled Goals study: Market fair % bands apply to Goals selections only, and Edge is model probability minus Market fair probability in percentage points. Every qualifying selection stays visible for research; only rows allowed by the current ticket policy can be added, one leg per match.'
-          ) : (
-            'Strategy tickets derived from the same fair-band and edge thresholds applied across all market families. Market fair % (de-vigged book probability) and Edge (pModel − pFair in pp) determine qualifying selections. Every qualifying selection stays visible for research; only rows allowed by the current ticket policy can be added, one leg per match.'
-          )}
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+              {modeLabel}
+            </p>
+            <h2 className="mt-0.5 text-lg font-bold text-slate-900">
+              Three Strategy Tickets
+            </h2>
+            <p className="mt-1 max-w-4xl text-sm leading-relaxed text-slate-600">
+              {goalsOnly ? (
+                'Separate ticket pools from the settled Goals study: Market fair % bands apply to Goals selections only, and Edge is model probability minus Market fair probability in percentage points. Every qualifying selection stays visible for research; only rows allowed by the current ticket policy can be added, one leg per match.'
+              ) : (
+                'Strategy tickets derived from the same fair-band and edge thresholds applied across all market families. Market fair % (de-vigged book probability) and Edge (pModel − pFair in pp) determine qualifying selections. Every qualifying selection stays visible for research; only rows allowed by the current ticket policy can be added, one leg per match.'
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              aria-expanded={showFilters}
+              aria-controls="analysis-strategy-filters"
+            >
+              {showFilters ? 'Hide filters' : 'Filter picks'}
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+              {fmtCount(qualifiedMatchCount)} {qualifiedMatchCount === 1 ? 'match' : 'matches'} qualifying
+            </span>
+          </div>
+        </div>
+
+        {showFilters && (
+          <div id="analysis-strategy-filters" className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-200 pt-4 sm:grid-cols-3 xl:grid-cols-5">
+            <label className="block text-xs font-medium text-slate-600">
+              Min decimal odds
+              <input type="number" step="0.01" value={filters.minOdds} onChange={(e) => setFilter('minOdds', e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-sm text-slate-800" />
+            </label>
+            <label className="block text-xs font-medium text-slate-600">
+              Min model win %
+              <input type="number" step="0.1" value={filters.minModelWin} onChange={(e) => setFilter('minModelWin', e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-sm text-slate-800" />
+            </label>
+            <label className="block text-xs font-medium text-slate-600">
+              Min market fair %
+              <input type="number" step="0.1" value={filters.minMarketFair} onChange={(e) => setFilter('minMarketFair', e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-sm text-slate-800" />
+            </label>
+            <label className="block text-xs font-medium text-slate-600">
+              Min edge (pp)
+              <input type="number" step="0.1" value={filters.minEdge} onChange={(e) => setFilter('minEdge', e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-sm text-slate-800" />
+            </label>
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={() => setFilters(EMPTY_FILTERS)}
+                className="h-9 w-full rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Clear filters
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeFilterCount > 0 && (
+          <p className="mt-3 text-xs text-slate-500">
+            Showing {fmtCount(qualifiedMatchCount)} of {fmtCount(new Set(rows.map((r) => r.fixtureId)).size)} matches · {fmtCount(filteredRows.length)} of {fmtCount(rows.length)} picks matching filters.
+          </p>
+        )}
       </div>
 
       {groups.map((group) => (

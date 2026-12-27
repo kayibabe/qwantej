@@ -43,10 +43,6 @@ function fileFor(dateIso: string): string {
   return path.join(archiveDir(), `${dateIso}.json`);
 }
 
-export function archivePathFor(dateIso: string): string {
-  return fileFor(dateIso);
-}
-
 /** Newest-first list of matchdays with a durable slate, for archive scans. */
 export async function listArchivedSlateDates(): Promise<string[]> {
   try {

@@ -1,9 +1,3 @@
-import type { ReactNode } from 'react';
-import {
-  Compass,
-  NotebookPen,
-  ShieldCheck,
-} from 'lucide-react';
 import type {
   AccaLeg,
   DeepAnalysisResponse,
@@ -20,8 +14,6 @@ import type { RecommendedAngle } from '../../utils/recommendedAngle.ts';
 import type { AngleFilter } from '../../utils/slateFilters.ts';
 import type { TicketImpact, ValueVerdict } from '../../utils/valueVerdict.ts';
 import { marketProbability } from '../../utils/probability.ts';
-
-export type InsightTone = 'angle' | 'cover' | 'note';
 
 /** Shared by the angle, cover and note confidence chip rows. */
 export const CONFIDENCE_FILTER_LABELS: Record<AngleFilter, string> = {
@@ -87,37 +79,6 @@ export function modelComparisonRows(fixture: Fixture): ModelComparisonRow[] {
     });
   }
   return rows;
-}
-
-export const INSIGHT_CARD_TONES = {
-  angle: {
-    surface: 'border-emerald-200 border-l-emerald-500 bg-emerald-50/70 text-emerald-900',
-    icon: Compass,
-    iconColor: 'text-emerald-600',
-    labelColor: 'text-emerald-800',
-    badge: 'border-emerald-200 bg-emerald-100 text-emerald-900',
-  },
-  cover: {
-    surface: 'border-sky-200 border-l-sky-500 bg-sky-50/70 text-sky-900',
-    icon: ShieldCheck,
-    iconColor: 'text-sky-600',
-    labelColor: 'text-sky-800',
-    badge: 'border-sky-200 bg-sky-100 text-sky-900',
-  },
-  note: {
-    surface: 'border-violet-200 border-l-violet-500 bg-violet-50 text-violet-900',
-    icon: NotebookPen,
-    iconColor: 'text-violet-600',
-    labelColor: 'text-violet-700',
-    badge: 'border-violet-200 bg-violet-100 text-violet-900',
-  },
-} as const;
-
-export interface InsightCardProps {
-  tone: InsightTone;
-  label: string;
-  children: ReactNode;
-  action?: ReactNode;
 }
 
 /** Everything a fixture card needs, derived once by the board. */

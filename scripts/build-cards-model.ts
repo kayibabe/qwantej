@@ -4,6 +4,7 @@ import {
   listArchivedSlateDates,
   readArchivedSlate,
 } from '../server/lib/slateArchive.ts';
+import { isIsoDate, parseCliArgs } from './lib/cli.ts';
 import {
   readCachedCardEvents,
   readRefereeIdentities,
@@ -38,22 +39,14 @@ interface Options {
   dryRun: boolean;
 }
 
-const isIsoDate = (value: string | undefined): value is string =>
-  Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
-
 function parseOptions(argv: string[]): Options {
-  let fromDateIso: string | undefined;
-  let toDateIso: string | undefined;
-  let dryRun = false;
-  for (const arg of argv) {
-    if (arg === '--dry-run') dryRun = true;
-    else if (arg.startsWith('--from=')) fromDateIso = arg.slice('--from='.length);
-    else if (arg.startsWith('--to=')) toDateIso = arg.slice('--to='.length);
-  }
+  const parsed = parseCliArgs(argv);
+  const fromDateIso = parsed.values.get('from');
+  const toDateIso = parsed.values.get('to');
   return {
     fromDateIso: isIsoDate(fromDateIso) ? fromDateIso : undefined,
     toDateIso: isIsoDate(toDateIso) ? toDateIso : undefined,
-    dryRun,
+    dryRun: parsed.flags.has('dry-run'),
   };
 }
 

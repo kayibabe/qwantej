@@ -92,7 +92,6 @@ export function FixtureCard({
     isExpanded,
     activeLeg,
     deepAnalysis,
-    isAnalyzing,
     analysisError,
     homeForm,
     awayForm,

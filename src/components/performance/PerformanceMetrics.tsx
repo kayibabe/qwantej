@@ -1,5 +1,4 @@
-import { fmtPercent, fmtSignedPercent } from '../../utils/format.ts';
-import { formatMwk } from '../../utils/accaMath.ts';
+import { fmtMwk, fmtPercent, fmtSignedPercent } from '../../utils/format.ts';
 import { pnlTone } from '../../utils/uiTone.ts';
 import type { SlipAnalytics } from '../../utils/slipAnalytics.ts';
 import { InfoHint, MetricCard, MetricGrid } from '../ui/DataCard.tsx';
@@ -19,8 +18,8 @@ export function PerformanceMetrics({ analytics }: { analytics: SlipAnalytics }) 
         infoKey="pnl"
         detail={
           <>
-            {formatMwk(analytics.returns)} gross returned ·{' '}
-            {formatMwk(analytics.settledStake)} settled stake
+            {fmtMwk(analytics.returns)} gross returned ·{' '}
+            {fmtMwk(analytics.settledStake)} settled stake
           </>
         }
       />

@@ -171,7 +171,3 @@ export async function getFrameworkHistory(
   return inflight;
 }
 
-/** Test hook: the next read rebuilds from the archive. */
-export function clearFrameworkHistoryCache(): void {
-  cache = null;
-}

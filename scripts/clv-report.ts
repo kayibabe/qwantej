@@ -1,11 +1,8 @@
 import 'dotenv/config';
-import type { Fixture } from '../src/types/fixtures.ts';
 import { computeSelectionClv } from '../server/lib/selectionClv.ts';
-import {
-  listArchivedSlateDates,
-  readArchivedSlate,
-} from '../server/lib/slateArchive.ts';
 import { readLedger } from '../server/lib/ticketLedger.ts';
+import { pad } from './lib/cli.ts';
+import { loadBestArchivedFixtures } from './lib/research.ts';
 
 /**
  * CLV coverage report.
@@ -27,39 +24,11 @@ const MIN_CELL = (() => {
 const pct = (value: number | null): string =>
   value === null ? '      -' : `${value.toFixed(2)}%`.padStart(7);
 
-function pad(value: string, width: number, left = false): string {
-  return left ? value.padStart(width) : value.padEnd(width);
-}
-
-/** Most complete archived copy per fixture, same rule as the other reports. */
-async function archiveFixtures(): Promise<Map<string, Fixture>> {
-  const fixtures = new Map<string, Fixture>();
-  for (const dateIso of await listArchivedSlateDates()) {
-    const slate = await readArchivedSlate(dateIso);
-    if (!slate) continue;
-    for (const fixture of slate.fixtures) {
-      const existing = fixtures.get(fixture.id);
-      const scored =
-        fixture.status === 'Finished' &&
-        fixture.score?.home !== null &&
-        fixture.score?.home !== undefined &&
-        fixture.score?.away !== null &&
-        fixture.score?.away !== undefined;
-      const existingScored =
-        existing &&
-        existing.status === 'Finished' &&
-        existing.score?.home !== null &&
-        existing.score?.home !== undefined &&
-        existing.score?.away !== null &&
-        existing.score?.away !== undefined;
-      if (!existing || (scored && !existingScored)) fixtures.set(fixture.id, fixture);
-    }
-  }
-  return fixtures;
-}
-
 async function main(): Promise<void> {
-  const [ledger, fixtures] = await Promise.all([readLedger(), archiveFixtures()]);
+  const [ledger, fixtures] = await Promise.all([
+    readLedger(),
+    loadBestArchivedFixtures(),
+  ]);
   const summary = computeSelectionClv(ledger, fixtures);
 
   console.log('CLV REPORT - exact placed and closing quotes, close within 60 min of kickoff');

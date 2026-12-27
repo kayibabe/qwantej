@@ -239,15 +239,6 @@ export function MatchdayDesk({
 
       )}
 
-      <footer className="border-t border-slate-200 bg-white mt-12">
-        <div className="py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-slate-500">
-          <span>QwantEj A� Built on evidence, not hunches.</span>
-          <span>
-            18+ only A� Bet responsibly A� Verify odds and kickoff times with your
-            sportsbook.
-          </span>
-        </div>
-      </footer>
     </div>
   );
 }

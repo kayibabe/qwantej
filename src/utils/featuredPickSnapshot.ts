@@ -84,18 +84,6 @@ export function appendFeaturedPickSnapshots(
   });
 }
 
-/** Most recent snapshot for a strategy, or null for older archives. */
-export function latestFeaturedPickSnapshot(
-  fixture: Fixture,
-  strategy: AccaStrategy
-): FeaturedPickSnapshot | null {
-  const snapshots = fixture.featuredPickSnapshots ?? [];
-  for (let index = snapshots.length - 1; index >= 0; index -= 1) {
-    if (snapshots[index].strategy === strategy) return snapshots[index];
-  }
-  return null;
-}
-
 /**
  * Rebuilds a settleable market from the captured ref itself. A recapture can
  * reprice or relist the same market id, so even a still-present live object is

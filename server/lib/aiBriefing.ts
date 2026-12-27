@@ -28,7 +28,6 @@ import { resolveMarketSelection } from '../../src/utils/marketSelection.ts';
 import {
   isAutoTicketSelectionKeyAllowed,
   isTicketAllowed,
-  isTicketSelectionKeyAllowed,
   MIN_TICKET_FAIR_PROBABILITY,
 } from '../../src/utils/marketPolicy.ts';
 import {

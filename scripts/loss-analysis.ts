@@ -19,6 +19,7 @@ import {
 import { listArchivedSlateDates, readArchivedSlate } from '../server/lib/slateArchive.ts';
 import { readLedger, ticketGates } from '../server/lib/ticketLedger.ts';
 import { computeSelectionClv } from '../server/lib/selectionClv.ts';
+import { cnt, pad, round1, round2 } from './lib/cli.ts';
 
 /**
  * Market loss review: where the money actually leaked, and what the model
@@ -60,15 +61,6 @@ const pct = (value: number | null): string =>
   value === null ? '   -' : `${value.toFixed(1)}%`;
 const num = (value: number | null): string =>
   value === null ? '   -' : value.toFixed(2);
-const pad = (value: string | number, width: number, left = false): string => {
-  const text = String(value);
-  return left ? text.padStart(width) : text.padEnd(width);
-};
-const round1 = (value: number): number => Math.round(value * 10) / 10;
-const round2 = (value: number): number => Math.round(value * 100) / 100;
-const cnt = (value: number): string =>
-  Number.isInteger(value) ? String(value) : value.toFixed(1);
-
 interface Tally {
   settled: number;
   wins: number;
