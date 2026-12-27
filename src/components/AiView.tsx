@@ -129,7 +129,7 @@ function DecisionChain({ pick }: { pick: AiPick | null }) {
       key: 'model',
       label: 'Model view',
       value: pick ? pct(pick.pModel) : '—',
-      detail: pick ? `${pct(pick.pStress)} after stress haircut` : undefined,
+      detail: pick ? `${pct(pick.pStress)} stressed` : undefined,
       tone: 'text-slate-900',
     },
     {
@@ -138,7 +138,7 @@ function DecisionChain({ pick }: { pick: AiPick | null }) {
       value: pick
         ? `${pick.edge >= 0 ? '+' : ''}${(pick.edge * 100).toFixed(1)} pp`
         : '—',
-      detail: 'positive means the model is above the book',
+      detail: 'model view vs de-vigged book',
       tone: 'text-slate-900',
       infoKey: 'modelEdge',
     },
@@ -148,7 +148,7 @@ function DecisionChain({ pick }: { pick: AiPick | null }) {
       value: calibrationStatus,
       detail: calibration
         ? `${calibration.settled} settled · Brier ${calibration.brier.toFixed(2)}`
-        : 'no settled market history yet',
+        : 'no settled history yet',
       tone: calibration?.status === 'poor' ? 'text-amber-700' : 'text-slate-900',
       infoKey: 'calibration',
     },
@@ -156,7 +156,7 @@ function DecisionChain({ pick }: { pick: AiPick | null }) {
       key: 'stake',
       label: 'Stake',
       value: pick ? pct(pick.stakePct, 2) : '—',
-      detail: 'quarter-Kelly, capped at 1%',
+      detail: 'quarter-Kelly · capped 1%',
       tone: 'text-slate-900',
       infoKey: 'stake',
     },
@@ -192,15 +192,13 @@ function DecisionChain({ pick }: { pick: AiPick | null }) {
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-700">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
           <span>
-            <strong>No bet.</strong> No priced selection cleared the score bar.
-            An empty shortlist is a valid result, not a failure.
+            <strong>No bet.</strong> No priced selection cleared the score bar; an empty shortlist is a valid result.
           </span>
         </div>
       ) : (
         <p className="mt-3 text-xs leading-relaxed text-slate-500">
-          The market is the baseline; the model view is an adjustment, and the
-          archive has not shown it beats the book. Calibration uses settled legs for
-          this market: an empty record is shown as unavailable, never as a pass.
+          Market chance is the baseline; model view is an adjustment. Calibration needs
+          settled legs — unavailable is not a pass.
         </p>
       )}
     </DataCard>
@@ -601,11 +599,11 @@ export function AiView({
   return (
     <section aria-label="AI football analytics" className="space-y-6">
       <PageHeader
-        eyebrow="AI FOOTBALL ANALYTICS · FREE MODELS"
+        eyebrow="Free local models"
         title="AI Desk"
         scope="research"
-        description="A free local ensemble reads the slate, analytics, ROI research, simulated ledger and provenance, then ranks today's priced selections by stressed win probability. An optional free-tier language model adds plain-English notes only."
-        meta={<span className="font-mono">{displayDate} · {strategy} strategy</span>}
+        description="Local models rank today's priced selections by stressed win probability. An optional free language model adds notes only; the desk is research, not a recommendation."
+        meta={<span className="font-mono">{displayDate} · {strategy}</span>}
         actions={
           <>
             <button
@@ -628,67 +626,18 @@ export function AiView({
         }
       />
 
-      <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900">
+      <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">
         <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
         <p>
-          <strong>Estimates, not certainty.</strong> No model can know a result, and the
-          archived record has not shown this ensemble beating the market. Slip hit chances
-          assume independent outcomes, so they are optimistic. This desk is analysis and
-          slip construction, not a source of demonstrated edge. {researchCopy.wideSlip}
+          <strong>Estimates, not certainty.</strong> Slip hit chances assume independent
+          outcomes and run optimistic; the archive has not shown this ensemble beating the
+          market. {researchCopy.wideSlip}
         </p>
       </div>
 
       <DataCard
-        title="What the models read"
-        subtitle="Every source is already in your workbench — no paid feed, no extra upstream calls"
-      >
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {(briefing?.inputs ?? []).map((input) => (
-            <div
-              key={input.page}
-              title={input.detail}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5"
-            >
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                {input.page}
-              </p>
-              <p className="mt-1 text-xs font-semibold text-slate-800">{input.label}</p>
-              <p className="mt-0.5 font-mono text-xs text-slate-500">{input.records} records</p>
-            </div>
-          ))}
-          {!briefing && loading && <LoadingState label="Reading workbench data…" count={6} />}
-        </div>
-        {briefing && (
-          <div className="mt-3 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <span>
-                <strong className="text-slate-700">{briefing.diagnostics.fixturesScanned}</strong>{' '}
-                fixtures
-              </span>
-              <span>
-                <strong className="text-slate-700">{briefing.diagnostics.marketsScanned}</strong>{' '}
-                priced selections
-              </span>
-              <span>
-                <strong className="text-slate-700">{briefing.diagnostics.eligibleMarkets}</strong>{' '}
-                cleared the gates
-              </span>
-              <span>
-                excluded: {briefing.diagnostics.excludedStarted} started ·{' '}
-                {briefing.diagnostics.excludedNoModel} no model
-              </span>
-            </div>
-            <p className="mt-1">{briefing.diagnostics.cacheNote}</p>
-            <p className="mt-1 font-mono text-slate-400">
-              {briefing.modelVersion} · generated {fmtClockTime(briefing.generatedAt)}
-            </p>
-          </div>
-        )}
-      </DataCard>
-
-      <DataCard
         title="Model controls"
-        subtitle="Filter the market and the confidence bar before ranking picks"
+        subtitle="Filter price pool, risk and confidence bar"
         actions={
           loading ? <InlineLoading label="Recomputing…" /> : null
         }
@@ -765,79 +714,6 @@ export function AiView({
         </div>
       </DataCard>
 
-      <DataCard
-        title="Historical performance"
-        subtitle="Archived AI Desk picks graded against settled results · flat 1u stake"
-        actions={
-          <button
-            type="button"
-            onClick={() => void loadPerformance()}
-            disabled={performanceLoading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${performanceLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {performance ? 'Refresh history' : 'Load history'}
-          </button>
-        }
-      >
-        {performanceError ? (
-          <p className="text-sm text-rose-700">{performanceError}</p>
-        ) : performanceLoading ? (
-          <InlineLoading label="Grading archived picks…" />
-        ) : !performance ? (
-          <p className="text-sm text-slate-600">
-            Load the archive to see hit rate and flat-stake ROI by model-score band.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-slate-600">
-              {performance.modelVersion ?? 'all model versions'} · {performance.sample.dates} dates ·{' '}
-              {performance.sample.dedupedPicks} graded picks ·{' '}
-              {performance.sample.settled} settled · {performance.sample.pending} pending ·{' '}
-              {performance.sample.voids} void · {performance.sample.reconstructed} reconstructed
-            </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {performance.bySource.map((row) => (
-                <div
-                  key={row.key}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
-                >
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    {row.label}
-                  </p>
-                  <p className="mt-1 font-mono text-sm font-bold text-slate-900">
-                    {row.settled} settled ·{' '}
-                    {row.hitRate === null ? '—' : `${row.hitRate.toFixed(1)}% hit`}
-                  </p>
-                  <p className={`font-mono text-xs ${pnlTone(row.roiPct ?? 0)}`}>
-                    {fmtSignedPercent(row.roiPct)} ROI · {fmtUnits(row.profitUnits)}
-                  </p>
-                  <p className="mt-0.5 font-mono text-xs text-slate-500">
-                    Brier {row.brierModel === null ? '—' : row.brierModel.toFixed(3)} /{' '}
-                    {row.brierFair === null ? '—' : row.brierFair.toFixed(3)} · edge AUC{' '}
-                    {row.residualAuc === null ? '—' : row.residualAuc.toFixed(3)}
-                  </p>
-                </div>
-              ))}
-            </div>
-            {performance.sample.dedupedPicks === 0 ? (
-              <p className="text-sm text-slate-500">
-                No AI Desk snapshots have been archived yet. Generate a briefing to start the record.
-              </p>
-            ) : (
-              <AiPerformanceTable rows={performance.rows} />
-            )}
-            <p className="text-xs leading-relaxed text-slate-500">
-              Each fixture/market is counted once per matchday using the newest archived snapshot.
-              Void markets are excluded from hit rate and ROI. Brier scores compare the model view
-              with the de-vigged market on the same picks; lower is better. Replayed snapshots are
-              the backfill re-running the model on past slates, not what the desk showed live.
-              Research record only, not a staking guarantee.
-            </p>
-          </div>
-        )}
-      </DataCard>
-
       {error && (
         <ErrorState
           title={
@@ -860,16 +736,16 @@ export function AiView({
             <MetricCard
               label="Avg market chance"
               value={pct(metrics.marketChance)}
-              detail="de-vigged baseline across above-bar picks"
+              detail="mean de-vigged fair %"
               infoKey="fairProbability"
             />
             <MetricCard
               label="Avg model − market"
               value={`${metrics.avgEdge >= 0 ? '+' : ''}${(metrics.avgEdge * 100).toFixed(1)} pp`}
-              detail="positive favours the model view"
+              detail="mean edge on above-bar picks"
               infoKey="modelEdge"
             />
-            <MetricCard label="Quality bands" value={String(metrics.strong)} detail="high / solid estimates" />
+            <MetricCard label="Quality bands" value={String(metrics.strong)} detail="high / solid" />
           </MetricGrid>
 
           <DecisionChain pick={picks[0] ?? null} />
@@ -889,7 +765,7 @@ export function AiView({
                       disabled={!canApplyTicket}
                       title={
                         canApplyTicket
-                          ? `Add all ${picks.length} visible picks to a wide research slip; the 2–5 leg recommendation policy is not applied`
+                          ? `Add all ${picks.length} visible picks to a wide research slip`
                           : 'Load the matchday slate first'
                       }
                       className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
@@ -903,7 +779,7 @@ export function AiView({
                 {picks.length === 0 ? (
                   <EmptyState
                     title="No picks clear this bar"
-                    description="Lower the model score threshold or widen the market filter. An empty shortlist is a legitimate no-bet result."
+                    description="Lower the score bar or widen the market filter; an empty shortlist is a valid no-bet result."
                     action={
                       <button
                         type="button"
@@ -1016,14 +892,14 @@ export function AiView({
 
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                           <span className="text-xs text-slate-500">
-                            Suggested stake {pct(pick.stakePct, 2)} of bankroll · {signalCount(pick)} signals · calibration{' '}
+                            Stake {pct(pick.stakePct, 2)} · {signalCount(pick)} signals · calibration{' '}
                             {pick.calibration?.status ?? 'unavailable'}
                           </span>
                           <button
                             type="button"
                             onClick={() => onApplyTicket([toLeg(pick)])}
                             disabled={!canApplyTicket}
-                            title={canApplyTicket ? 'Add to a wide research slip; the 2–5 leg recommendation policy is not applied' : 'Load the matchday slate first'}
+                            title={canApplyTicket ? 'Add to a wide research slip; one leg per match in the ticket' : 'Load the matchday slate first'}
                             className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
                           >
                             Add to slip
@@ -1035,10 +911,8 @@ export function AiView({
                 )}
                 {picks.length > 0 && (
                   <p className="mt-3 text-xs leading-relaxed text-slate-500">
-                    Includes markets the framework rejected on value when the ensemble
-                    disagrees; their confidence is haircut and they stay flagged. Hard data or
-                    price failures are excluded. The slip builder uses this same pool, subject
-                    to its risk mode and price floor.
+                    Includes framework-rejected value picks when the ensemble disagrees; they
+                    are haircut and stay flagged. Hard data and price failures are excluded.
                   </p>
                 )}
               </DataCard>
@@ -1047,7 +921,7 @@ export function AiView({
             <div className="lg:col-span-5 min-w-0 space-y-3">
               <DataCard
                 title="Research slip builder"
-                subtitle="Auto-built from the picks above the bar · hard leg EV ≥4%, joint probability ≥20%, 2–5 legs · construction only"
+                subtitle="Auto-built · 2–5 legs · EV and joint-probability gates"
                 actions={
                   visibleTicket ? (
                     <button
@@ -1067,7 +941,7 @@ export function AiView({
                     description={
                       picks.length === 0
                         ? 'No pick clears the score bar, so there is nothing to combine. Lower the bar or widen the market filter.'
-                        : 'The desk builds this automatically from the picks above the bar. The builder searches small leg combinations, rejects low-confidence estimates and penalises shared competitions.'
+                        : 'The desk builds this automatically from picks above the bar, searching small leg combinations and penalising shared competitions.'
                     }
                     action={
                       <button
@@ -1185,43 +1059,165 @@ export function AiView({
                   </div>
                 )}
                 <p className="mt-4 border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-500">
-                  Construction only: the archived record has not shown an edge over the market,
-                  so this slip is a research object, not a recommendation.
+                  Construction only — a research object, not a recommendation.
                 </p>
               </DataCard>
 
-              <DataCard title="How the free models work" subtitle="Why picks rank the way they do">
+              <DataCard title="How the free models work" subtitle="Ranking and slip rules">
                 <div className="space-y-2 text-xs leading-relaxed text-slate-600">
                   <p className="flex gap-2">
                     <Filter className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
                     <span>
-                      When signals disagree, the estimate is pulled toward the market and the confidence
-                      band falls. The score is led by the <strong>stressed win probability</strong>, with
-                      confidence and agreement as tie-breakers; stressed EV is shown as a price check,
-                      not as the ranking.
+                      Disagreement pulls estimates toward the market and lowers the confidence
+                      band. The score is led by <strong>stressed win probability</strong>, with
+                      confidence and agreement as tie-breakers; stressed EV is a price check,
+                      not the ranking.
                     </span>
                   </p>
                   <p className="flex gap-2">
                     <Layers3 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
                     <span>
-                      The generated research slip uses 2–5 legs from separate matches
-                      (one per match, max two per league, three market types preferred),
-                      enforces a hard per-leg EV gate (p × odds − 1 ≥ 4%, +7% below 1.25),
-                      ~20% joint probability and +5% ticket EV, and sizes stakes with
-                      quarter-Kelly capped at 1% per slip (0.25% for small lottery
-                      tickets; 3% daily total).
+                      Slips use 2–5 legs from separate matches (one per match, max two per
+                      league, three market types preferred), with a per-leg EV gate (≥4%, or
+                      +7% below 1.25), ~20% joint probability and +5% ticket EV. Stakes use
+                      quarter-Kelly capped at 1% per slip (0.25% for small lottery tickets;
+                      3% daily total).
                     </span>
                   </p>
-                  <p className="flex gap-2">
-                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
-                    <span>{briefing.narrativeNote}</span>
-                  </p>
+                  {briefing.narrativeNote && (
+                    <p className="flex gap-2">
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
+                      <span>{briefing.narrativeNote}</span>
+                    </p>
+                  )}
                 </div>
               </DataCard>
             </div>
           </div>
         </>
       ) : null}
+
+      {briefing && (
+        <DataCard
+          title="What the models read"
+          subtitle="Existing workbench sources · no paid feed or extra upstream calls"
+        >
+          {(briefing.inputs ?? []).length > 0 && (
+            <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              {briefing.inputs.map((input) => (
+                <div
+                  key={input.page}
+                  title={input.detail}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+                >
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                    {input.page}
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold text-slate-800">{input.label}</p>
+                  <p className="font-mono text-xs text-slate-500">{input.records} records</p>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-xs text-slate-500 first:border-0 first:pt-0">
+            <span>
+              <strong className="text-slate-700">{briefing.diagnostics.fixturesScanned}</strong>{' '}
+              fixtures
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="text-slate-700">{briefing.diagnostics.marketsScanned}</strong>{' '}
+              priced selections
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="text-slate-700">{briefing.diagnostics.eligibleMarkets}</strong>{' '}
+              cleared the gates
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              excluded: {briefing.diagnostics.excludedStarted} started ·{' '}
+              {briefing.diagnostics.excludedNoModel} no model
+            </span>
+            <span className="w-full font-mono text-slate-400 sm:ml-auto sm:w-auto">
+              {briefing.modelVersion} · generated {fmtClockTime(briefing.generatedAt)}
+            </span>
+          </div>
+          {briefing.diagnostics.cacheNote && (
+            <p className="mt-1 text-xs text-slate-500">{briefing.diagnostics.cacheNote}</p>
+          )}
+        </DataCard>
+      )}
+
+      <DataCard
+        title="Historical performance"
+        subtitle="Archived picks graded flat 1u · live vs replayed"
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadPerformance()}
+            disabled={performanceLoading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${performanceLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {performance ? 'Refresh history' : 'Load history'}
+          </button>
+        }
+      >
+        {performanceError ? (
+          <p className="text-sm text-rose-700">{performanceError}</p>
+        ) : performanceLoading ? (
+          <InlineLoading label="Grading archived picks…" />
+        ) : !performance ? (
+          <p className="text-sm text-slate-600">
+            Load the archive to see hit rate and flat-stake ROI by score band.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">
+              {performance.modelVersion ?? 'all model versions'} · {performance.sample.dates} dates ·{' '}
+              {performance.sample.dedupedPicks} graded picks ·{' '}
+              {performance.sample.settled} settled · {performance.sample.pending} pending ·{' '}
+              {performance.sample.voids} void · {performance.sample.reconstructed} replayed
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {performance.bySource.map((row) => (
+                <div
+                  key={row.key}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+                >
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {row.label}
+                  </p>
+                  <p className="mt-1 font-mono text-sm font-bold text-slate-900">
+                    {row.settled} settled ·{' '}
+                    {row.hitRate === null ? '—' : `${row.hitRate.toFixed(1)}% hit`}
+                  </p>
+                  <p className={`font-mono text-xs ${pnlTone(row.roiPct ?? 0)}`}>
+                    {fmtSignedPercent(row.roiPct)} ROI · {fmtUnits(row.profitUnits)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs text-slate-500">
+                    Brier {row.brierModel === null ? '—' : row.brierModel.toFixed(3)} /{' '}
+                    {row.brierFair === null ? '—' : row.brierFair.toFixed(3)} · edge AUC{' '}
+                    {row.residualAuc === null ? '—' : row.residualAuc.toFixed(3)}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {performance.sample.dedupedPicks === 0 ? (
+              <p className="text-sm text-slate-500">
+                No AI Desk snapshots archived yet. Generate a briefing to start the record.
+              </p>
+            ) : (
+              <AiPerformanceTable rows={performance.rows} />
+            )}
+            <p className="text-xs leading-relaxed text-slate-500">
+              One snapshot per fixture/market per matchday. Voids are excluded from hit rate
+              and ROI. Lower Brier is better; replayed snapshots are backfilled, not live.
+            </p>
+          </div>
+        )}
+      </DataCard>
 
       {briefing && (
         <p className="text-xs leading-relaxed text-slate-500">{briefing.disclaimer}</p>

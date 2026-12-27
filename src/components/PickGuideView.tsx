@@ -547,7 +547,7 @@ export function PickGuideView({
       <PageHeader
         eyebrow="Framework check"
         title="How to Choose the Actual Picks"
-        description="Grade each match's Recommended Angle card, then run the hard filters before a leg touches the slip. This tab audits the live slate against those rules — it does not invent a second set of picks."
+        description="Audits the slate's Recommended Angle cards against the hard filters before a leg touches the slip. It grades existing picks; it does not invent new ones."
         scope="personal"
         onBack={onGoToSlate}
         backLabel="Back to Matchday Slate"
@@ -618,8 +618,8 @@ export function PickGuideView({
           </ul>
           <p className="mt-3 border-t border-slate-200 pt-3 text-xs leading-relaxed text-slate-600">
             <span className="font-semibold">Shape rules:</span> one market per
-            fixture; different competitions and different teams across legs. A
-            Moderate middle leg is only allowed after two High/Solid legs.
+            fixture; different competitions and teams across legs. A Moderate
+            middle leg needs two High/Solid legs first.
           </p>
           {selection.candidates.length > 0 &&
             selection.candidates.every(
@@ -641,11 +641,9 @@ export function PickGuideView({
             <p className="flex items-start gap-2 text-sm leading-relaxed text-amber-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                A ticket is recommended only when its fair chance clears
-                break-even and it stays inside the leg cap. Fair prices here come
-                from the captured book, so a missing recommendation means value
-                could not be independently verified — not that the legs are safe.
-                Treat it as a no-bet signal.
+                A ticket is recommended only when fair chance clears break-even
+                within the leg cap. No recommendation is a no-bet signal, not
+                proof the legs are safe.
               </span>
             </p>
           </div>
@@ -693,8 +691,8 @@ export function PickGuideView({
       </DataCard>
 
       <p className="text-xs leading-relaxed text-slate-600">
-        Grades use the Recommended Angle&apos;s fair chance; framework confidence is
-        a separate evidence measure and must still clear its own gate.
+        Grades come from the Recommended Angle&apos;s fair chance. Framework
+        confidence is a separate evidence gate.
       </p>
     </section>
   );

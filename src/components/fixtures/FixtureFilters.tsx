@@ -532,15 +532,15 @@ export function FixtureFilters({
             onChange={(value) => onUpdateFilters({ kickoffWindowHours: Number(value) })}
           />
           <p className="-mt-1 text-xs leading-snug text-slate-600">
-            Counted from now; matches already under way drop out.
+            Counted from now; live matches excluded.
           </p>
         </AdvancedFilters>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <p className="max-w-2xl text-xs leading-relaxed text-slate-500">
-          Win probability is margin-adjusted so it compares across fixtures.
-          Model edge is the model’s 1X2 figure minus the de-vigged book.
+          Win probability is margin-adjusted; model edge is model 1X2 minus the
+          de-vigged book.
           {(minOdds > 0 || maxOdds > 0) && ` Odds band: ${minOdds || 'any'}–${maxOdds || 'any'}.`}
         </p>
         {hasSlateFilters && (

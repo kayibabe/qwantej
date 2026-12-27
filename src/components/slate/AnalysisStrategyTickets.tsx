@@ -113,9 +113,6 @@ function StrategyGroupCard({
           <h3 className="mt-0.5 text-base font-bold text-slate-900">
             {strategy.title}
           </h3>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-600">
-            {strategy.description}
-          </p>
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
             <span>
               <strong className="font-semibold text-slate-800">
@@ -188,16 +185,6 @@ function StrategyGroupCard({
             itemByKey.get(row.key)?.ticketBlockReason ?? null
           }
         />
-      )}
-
-      {group.blockedCount > 0 && (
-        <p className="border-t border-slate-100 px-4 py-2.5 text-xs leading-relaxed text-amber-700">
-          {fmtCount(group.blockedCount)} qualifying{' '}
-          {group.blockedCount === 1 ? 'selection is' : 'selections are'} kept
-          for research only because the current ticket policy blocks it or the
-          match has started. Add actions include eligible legs only, with one
-          leg per match; adding replaces a different leg from the same match.
-        </p>
       )}
     </section>
   );
@@ -287,21 +274,20 @@ export function AnalysisStrategyTickets({
       data-analysis-strategy-tickets
       className="space-y-4"
     >
-      <div className="rounded-xl border border-slate-200 bg-white px-4 py-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
               {modeLabel}
             </p>
             <h2 className="mt-0.5 text-lg font-bold text-slate-900">
-              Three Strategy Tickets
+              Strategy Tickets
             </h2>
-            <p className="mt-1 max-w-4xl text-sm leading-relaxed text-slate-600">
-              {goalsOnly ? (
-                'Separate ticket pools from the settled Goals study: Market fair % bands apply to Goals selections only, and Edge is model probability minus Market fair probability in percentage points. Every qualifying selection stays visible for research; only rows allowed by the current ticket policy can be added, one leg per match.'
-              ) : (
-                'Strategy tickets derived from the same fair-band and edge thresholds applied across all market families. Market fair % (de-vigged book probability) and Edge (pModel − pFair in pp) determine qualifying selections. Every qualifying selection stays visible for research; only rows allowed by the current ticket policy can be added, one leg per match.'
-              )}
+            <p className="mt-1 max-w-4xl text-xs leading-relaxed text-slate-600">
+              {goalsOnly
+                ? 'Goals selections only. Fair % is the de-vigged market probability; edge is model minus fair in percentage points.'
+                : 'Fair % is the de-vigged market probability; edge is model minus fair in percentage points.'}{' '}
+              Research-only rows stay visible but cannot be added.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

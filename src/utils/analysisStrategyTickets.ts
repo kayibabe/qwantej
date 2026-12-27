@@ -39,7 +39,6 @@ export interface AnalysisStrategyDefinition {
   fairBandId: MarketFairBandId;
   /** Minimum edge in percentage points (`pModel - pFair`). */
   minEdgePts: number;
-  description: string;
 }
 
 export const ANALYSIS_STRATEGIES: readonly AnalysisStrategyDefinition[] = [
@@ -49,8 +48,6 @@ export const ANALYSIS_STRATEGIES: readonly AnalysisStrategyDefinition[] = [
     title: 'Market fair 80\u201389.9% + Edge \u2265 5 pts',
     fairBandId: '80-89.9',
     minEdgePts: 5,
-    description:
-      'Default Goals bucket: high Market fair percentage with at least +5 points of model edge.',
   },
   {
     id: 'market-fair-80-89-edge-8',
@@ -58,8 +55,6 @@ export const ANALYSIS_STRATEGIES: readonly AnalysisStrategyDefinition[] = [
     title: 'Market fair 80\u201389.9% + Edge \u2265 8 pts',
     fairBandId: '80-89.9',
     minEdgePts: 8,
-    description:
-      'Narrower high-fair bucket: the same 80\u201389.9% band with a stricter +8 point edge floor.',
   },
   {
     id: 'market-fair-70-79-edge-8',
@@ -67,8 +62,6 @@ export const ANALYSIS_STRATEGIES: readonly AnalysisStrategyDefinition[] = [
     title: 'Market fair 70\u201379.9% + Edge \u2265 8 pts',
     fairBandId: '70-79.9',
     minEdgePts: 8,
-    description:
-      'Lower-fair supplement: 70\u201379.9% Market fair selections only when the edge is at least +8 points.',
   },
 ];
 

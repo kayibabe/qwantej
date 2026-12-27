@@ -51,7 +51,7 @@ import {
 import { OddsFormatToggle, useOddsFormat } from '../ui/OddsFormat.tsx';
 import { LIST_PAGE_SIZE, ShowMoreFooter } from '../ui/ShowMoreFooter.tsx';
 import { ScoredPickList } from './ScoredPickList.tsx';
-import { kickoffLabel } from './deskShared.tsx';
+import { FixtureMeta } from './deskShared.tsx';
 
 interface ScoredPicksViewProps {
   rows: ScoredPickRow[];
@@ -354,8 +354,7 @@ export function ScoredPicksView({
 
   const emptyMessage = (
     <p className="rounded-xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">
-      No pick matches these filters. Lower the edge or probability floor, or
-      clear the market chips.
+      No picks match these filters.
     </p>
   );
 
@@ -364,13 +363,13 @@ export function ScoredPicksView({
       <PageHeader
         eyebrow="Picks"
         title="Picks to review"
-        description="Every assessed pick on the slate: model win % against the de-vigged market fair %. Strong picks clear the model's minimum edge and probability thresholds. Tick legs to build an acca, then save the ticket to grade it later."
+        description="Every assessed pick with model win % against market fair %. Strong picks clear the model's edge and probability floors. Tick legs to build an acca."
         meta={
           <span className="font-mono tabular-nums">
-            {fmtCount(positiveCount)} positive-edge markets · {fmtCount(qualified)}{' '}
-            strong picks · {fmtCount(selectedLegs.length)} in ticket
+            {fmtCount(positiveCount)} positive-edge · {fmtCount(qualified)}{' '}
+            strong · {fmtCount(selectedLegs.length)} in ticket
             {edgeFilter === ALL_ASSESSED
-              ? ` · showing all ${fmtCount(rows.length)} assessed`
+              ? ` · all ${fmtCount(rows.length)} assessed shown`
               : ''}
           </span>
         }
@@ -428,56 +427,33 @@ export function ScoredPicksView({
               return odds >= 1.7 || fair < 55 || (fair >= 50 && fair < 60 && odds >= 1.5 && odds <= 1.8);
             });
             return (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">BTTS sweetspot (dynamic rule)</p>
-                  <p className="mt-1 text-sm text-slate-700">
-                    Active rule: <span className="font-medium">{bttsSweetspotRuleLabel(BTTS_SWEETSPOT_RULE)}</span>
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={bttsSweetspotOnly}
-                    onChange={(e) => {
-                      setBttsSweetspotOnly(e.target.checked);
-                      setVisibleLimit(LIST_PAGE_SIZE);
-                    }}
-                    className="accent-emerald-700"
-                  />
-                  <span className="font-semibold">Sweetspot only</span>
-                </label>
-              </div>
-
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">BTTS picks (current slate)</p>
-                  <p className="mt-1 text-lg font-bold text-slate-900">{fmtCount(bttsRows.length)}</p>
-                  <p className="text-xs text-slate-500">{fmtCount(bttsYesRows.length)} BTTS Yes</p>
-                </div>
-                <div className="rounded-lg border border-emerald-200 bg-white p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Sweetspot matches</p>
-                  <p className="mt-1 text-lg font-bold text-emerald-800">{fmtCount(sweetspotRows.length)}</p>
-                  <p className="text-xs text-slate-500">Currently qualifying by rule</p>
-                </div>
-                <div className="rounded-lg border border-amber-200 bg-white p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Bad-zone BTTS Yes</p>
-                  <p className="mt-1 text-lg font-bold text-amber-800">{fmtCount(badZoneRows.length)}</p>
-                  <p className="text-xs text-slate-500">Odds/fair zones to avoid</p>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                      BTTS sweetspot
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                      {bttsSweetspotRuleLabel(BTTS_SWEETSPOT_RULE)} ·{' '}
+                      {fmtCount(bttsRows.length)} picks ({fmtCount(bttsYesRows.length)}{' '}
+                      Yes) · {fmtCount(sweetspotRows.length)} sweetspot ·{' '}
+                      {fmtCount(badZoneRows.length)} bad-zone
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bttsSweetspotOnly}
+                      onChange={(e) => {
+                        setBttsSweetspotOnly(e.target.checked);
+                        setVisibleLimit(LIST_PAGE_SIZE);
+                      }}
+                      className="accent-emerald-700"
+                    />
+                    <span className="font-semibold">Sweetspot only</span>
+                  </label>
                 </div>
               </div>
-
-              <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">
-                <p className="font-semibold text-slate-800">Rule (system-configured)</p>
-                <ul className="mt-2 list-disc space-y-1 pl-5">
-                  <li>Gate: <span className="font-mono">modelProbability * odds - 1 &gt; 0</span> (positive derived edge required).</li>
-                  <li>BTTS Yes entry: fair ≥ {BTTS_SWEETSPOT_RULE.minFairPercent}% and decimal odds {BTTS_SWEETSPOT_RULE.minOdds.toFixed(2)}–{BTTS_SWEETSPOT_RULE.maxOdds.toFixed(2)}.</li>
-                  <li>Bad zones flagged: odds ≥ 1.70, fair &lt; 55%, or fair 50–59% with odds 1.50–1.80.</li>
-                  <li>Counts above update automatically from the current slate/filters data.</li>
-                </ul>
-              </div>
-            </div>
             );
           })()}
 
@@ -598,7 +574,7 @@ export function ScoredPicksView({
                 />
                 <div className="mb-0.5 min-w-0">
                   <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Floor reads
+                    Basis
                   </p>
                   <div
                     role="group"
@@ -794,10 +770,6 @@ export function ScoredPicksView({
                           );
                         })}
                       </div>
-                      <p className="mt-1 text-xs leading-snug text-slate-500">
-                        De-vigged Market fair %. Narrows Goals picks only;
-                        other families stay.
-                      </p>
                     </div>
                   )}
                 </div>
@@ -843,23 +815,12 @@ export function ScoredPicksView({
                     >
                       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                            <span className="whitespace-nowrap font-mono tabular-nums text-slate-600">
-                              {kickoffLabel(head.kickoffTime, 'CAT')}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{fixture.competition}</span>
-                            {head.score && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="whitespace-nowrap font-mono tabular-nums text-slate-700">
-                                  {head.score}
-                                </span>
-                              </>
-                            )}
-                            <span aria-hidden="true">·</span>
-                            <span>{head.state}</span>
-                          </div>
+                          <FixtureMeta
+                            kickoffTime={head.kickoffTime}
+                            competition={fixture.competition}
+                            score={head.score}
+                            state={head.state}
+                          />
                           {onOpenFixture ? (
                             <button
                               type="button"
@@ -970,8 +931,7 @@ export function ScoredPicksView({
             />
           )}
           <p className="flex flex-wrap items-center gap-1 text-xs leading-relaxed text-slate-600">
-            Archived odds at snapshot capture. Prices are not live and may have
-            changed.
+            Snapshot prices, not live.
             <InfoHint infoKey="archivedOdds" />
           </p>
 

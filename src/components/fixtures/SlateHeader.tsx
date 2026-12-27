@@ -105,12 +105,8 @@ export function SlateHeader({
     <div className="space-y-3">
       <PageHeader
         scope="global"
-        eyebrow="Matchday workbench"
-        title={
-          selectedDate === todayDate
-            ? "Today's Football Fixture Board"
-            : 'Football Fixture Board'
-        }
+        eyebrow="Matchday"
+        title={selectedDate === todayDate ? "Today's Fixtures" : 'Matchday Fixtures'}
         meta={
           <span className="font-mono tabular-nums">
             Showing {fmtCount(resultCount)} of {fmtCount(totalCount)} matches

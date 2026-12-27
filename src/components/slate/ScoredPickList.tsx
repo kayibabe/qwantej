@@ -13,7 +13,7 @@ import {
   RecordRow,
 } from '../ui/RecordList.tsx';
 import { SettlementLabel } from '../SettlementLabel.tsx';
-import { ConfidenceBadge, kickoffLabel, RoiValue } from './deskShared.tsx';
+import { ConfidenceBadge, FixtureMeta, RoiValue } from './deskShared.tsx';
 
 interface ScoredPickListProps {
   rows: ScoredPickRow[];
@@ -103,23 +103,13 @@ export function ScoredPickList({
                 {showFixtureHeader && (
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                      <span className="whitespace-nowrap font-mono tabular-nums text-slate-600">
-                        {kickoffLabel(row.kickoffTime, kickoffZone)}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{row.fixture.competition}</span>
-                      {row.score && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="whitespace-nowrap font-mono tabular-nums text-slate-700">
-                            {row.score}
-                          </span>
-                        </>
-                      )}
-                      <span aria-hidden="true">·</span>
-                      <span>{row.state}</span>
-                    </div>
+                    <FixtureMeta
+                      kickoffTime={row.kickoffTime}
+                      competition={row.fixture.competition}
+                      score={row.score}
+                      state={row.state}
+                      zone={kickoffZone}
+                    />
                     {onOpenFixture ? (
                       <button
                         type="button"

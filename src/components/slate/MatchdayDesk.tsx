@@ -155,6 +155,73 @@ export function MatchdayDesk({
   const { openFixture } = useMatchDetail();
   const openFixtureDetail = (fixture: Fixture) => openFixture?.(fixture);
 
+  const renderSection = () => {
+    switch (activeSection) {
+      case 'dashboard':
+        return (
+          <MatchdayDashboard
+            slate={slate}
+            scoredPicks={positivePicks}
+            modelRecord={modelRecord}
+            analytics={analytics}
+            analyticsLoading={analyticsLoading}
+            ledger={ledger}
+            ledgerLoading={ledgerLoading}
+            onOpenFixtures={() => onSectionChange('fixtures')}
+            onOpenPicks={() => onSectionChange('picks')}
+            onOpenAnalytics={onOpenAnalytics}
+            onOpenFixture={openFixtureDetail}
+          />
+        );
+      case 'fixtures':
+        return (
+          <FixtureRegisterView
+            fixtures={slate.fixtures}
+            bestPicks={bestPicks}
+            strategy={strategy}
+            filters={filters}
+            onFiltersChange={onFiltersChange}
+            slateHeaderProps={slateHeaderProps}
+            boardView={boardView}
+            onOpenFixture={openFixtureDetail}
+          />
+        );
+      case 'picks':
+        return (
+          <ScoredPicksView
+            rows={scoredPicks}
+            familyRecords={familyRecords}
+            filters={filters}
+            onFiltersChange={onFiltersChange}
+            selectedLegs={selectedLegs}
+            onToggleMarket={onToggleMarket}
+            onOpenTicket={() => onSectionChange('accumulator-ticket')}
+            onClearLegs={onClearLegs}
+            onOpenFixture={openFixtureDetail}
+            shortlistView={shortlistView}
+          />
+        );
+      case 'accumulator-ticket':
+        return (
+          <section aria-label="Accumulator ticket page" className="w-full space-y-6">
+            {ticketView}
+          </section>
+        );
+      case 'analysis-strategy':
+        return (
+          <AnalysisStrategyTickets
+            rows={scoredPicks}
+            selectedLegs={selectedLegs}
+            onToggleMarket={onToggleMarket}
+            onOpenFixture={openFixtureDetail}
+            goalsOnly={false}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     <div className="space-y-6">
       <TabNav
@@ -164,81 +231,7 @@ export function MatchdayDesk({
         label="Slate pages"
         showLabel={false}
       />
-
-      {activeSection === 'dashboard' ? (
-
-        <MatchdayDashboard
-          slate={slate}
-          scoredPicks={positivePicks}
-          bestPicks={bestPicks}
-          modelRecord={modelRecord}
-          analytics={analytics}
-          analyticsLoading={analyticsLoading}
-          ledger={ledger}
-          ledgerLoading={ledgerLoading}
-          onOpenFixtures={() => onSectionChange('fixtures')}
-          onOpenPicks={() => onSectionChange('picks')}
-          onOpenAnalytics={onOpenAnalytics}
-          onOpenFixture={openFixtureDetail}
-        />
-
-      ) : activeSection === 'fixtures' ? (
-
-        <FixtureRegisterView
-          fixtures={slate.fixtures}
-          bestPicks={bestPicks}
-          strategy={strategy}
-          filters={filters}
-          onFiltersChange={onFiltersChange}
-          slateHeaderProps={slateHeaderProps}
-          boardView={boardView}
-          onOpenFixture={openFixtureDetail}
-        />
-
-      ) : activeSection === 'picks' ? (
-
-        <ScoredPicksView
-          rows={scoredPicks}
-          familyRecords={familyRecords}
-          filters={filters}
-          onFiltersChange={onFiltersChange}
-          selectedLegs={selectedLegs}
-          onToggleMarket={onToggleMarket}
-          onOpenTicket={() => onSectionChange('accumulator-ticket')}
-          onClearLegs={onClearLegs}
-          onOpenFixture={openFixtureDetail}
-          shortlistView={shortlistView}
-        />
-
-      ) : activeSection === 'accumulator-ticket' ? (
-
-        <section aria-label="Accumulator ticket page" className="w-full space-y-6">
-          {ticketView}
-        </section>
-
-      ) : activeSection === 'analysis-strategy' ? (
-
-        <section
-          aria-label="Analysis Strategy Tickets"
-          className="w-full space-y-6"
-        >
-          <AnalysisStrategyTickets
-            rows={scoredPicks}
-            selectedLegs={selectedLegs}
-            onToggleMarket={onToggleMarket}
-            onOpenFixture={openFixtureDetail}
-            goalsOnly={false}
-          />
-        </section>
-
-      ) : (
-
-        <section aria-label="Unknown section" className="w-full">
-
-        </section>
-
-      )}
-
+      {renderSection()}
     </div>
   );
 }

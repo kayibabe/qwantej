@@ -810,7 +810,7 @@ export function FixtureBoard({
         {fixtureModels.length === 0 ? (
           <EmptyState
             title="No fixtures match your current filters"
-            description="Loosen the insight, market, probability or price filters — or clear the search and competition scope — to see more of this matchday."
+            description="Clear or loosen the filters to see more fixtures."
             action={
               <button
                 type="button"

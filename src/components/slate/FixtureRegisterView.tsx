@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { LayoutList, Rows3, Search } from 'lucide-react';
 import type { AccaStrategy, Fixture } from '../../types/fixtures.ts';
 import type { ScoredPickRow } from '../../utils/slateDesk.ts';
-import { slateOverview, competitionCounts } from '../../utils/slateDesk.ts';
+import { competitionCounts } from '../../utils/slateDesk.ts';
 import type { SlateFilterState } from '../../utils/slateFilterState.ts';
 import { DEFAULT_SLATE_FILTER_STATE } from '../../utils/slateFilterState.ts';
 import {
@@ -13,7 +13,6 @@ import {
   toSlateFilters,
 } from '../../utils/slateFilters.ts';
 import { buildRecommendedAngle } from '../../utils/recommendedAngle.ts';
-import { fmtCount } from '../../utils/format.ts';
 import { OddsFormatToggle } from '../ui/OddsFormat.tsx';
 import { LeagueChips } from '../ui/Filters.tsx';
 import { LIST_PAGE_SIZE, ShowMoreFooter } from '../ui/ShowMoreFooter.tsx';
@@ -59,7 +58,6 @@ export function FixtureRegisterView({
   const [search, setSearch] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_SIZE);
 
-  const overview = useMemo(() => slateOverview(fixtures), [fixtures]);
   const competitions = useMemo(() => competitionCounts(fixtures), [fixtures]);
   const slateFilters = useMemo(() => toSlateFilters(filters), [filters]);
   const activeSlateFilters = countSlateFilters(slateFilters);
@@ -126,19 +124,12 @@ export function FixtureRegisterView({
           only renders it in register mode instead of stacking a second,
           differently-worded title on top of the board. */}
       {!boardMode && (
-        <>
-          <SlateHeader
-            {...slateHeaderProps}
-            showRecapture={showRecapture}
-            resultCount={filtered.length}
-            totalCount={fixtures.length}
-          />
-          <p className="px-1 text-sm text-slate-500">
-            One row per fixture with the model&apos;s strongest pick ·{' '}
-            {fmtCount(fixtures.length)} fixtures · {overview.leagues} leagues ·{' '}
-            {overview.finished} finished
-          </p>
-        </>
+        <SlateHeader
+          {...slateHeaderProps}
+          showRecapture={showRecapture}
+          resultCount={filtered.length}
+          totalCount={fixtures.length}
+        />
       )}
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
@@ -156,7 +147,7 @@ export function FixtureRegisterView({
                 onChange={(event) =>
                   updateFilter(() => setSearch(event.target.value))
                 }
-                placeholder="Team, league, country or venue"
+                placeholder="Search fixtures"
                 className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
               />
             </label>
@@ -234,8 +225,8 @@ export function FixtureRegisterView({
       {!boardMode && activeSlateFilters > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
           <span>
-            The card board&apos;s slate filters also narrow this register (
-            {activeSlateFilters} active).
+            {activeSlateFilters} shared slate{' '}
+            {activeSlateFilters === 1 ? 'filter' : 'filters'} active
           </span>
           <button
             type="button"
@@ -249,7 +240,7 @@ export function FixtureRegisterView({
             }
             className="font-semibold underline underline-offset-2 hover:text-emerald-950 cursor-pointer"
           >
-            Clear shared filters
+            Clear
           </button>
         </div>
       )}

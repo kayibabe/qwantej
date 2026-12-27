@@ -60,6 +60,49 @@ export function kickoffLabel(
   return /[A-Za-z]{2,5}$/.test(trimmed) ? trimmed : `${trimmed} ${zone}`;
 }
 
+/** Compact kickoff · competition · score · state line shared by pick rows. */
+export function FixtureMeta({
+  kickoffTime,
+  competition,
+  score,
+  state,
+  zone = 'CAT',
+  className = '',
+}: {
+  kickoffTime: string | null | undefined;
+  competition: string;
+  score?: string | null;
+  state?: string | null;
+  zone?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 ${className}`}
+    >
+      <span className="whitespace-nowrap font-mono tabular-nums text-slate-600">
+        {kickoffLabel(kickoffTime, zone)}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>{competition}</span>
+      {score && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span className="whitespace-nowrap font-mono tabular-nums text-slate-700">
+            {score}
+          </span>
+        </>
+      )}
+      {state && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span>{state}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Signed percentage with a semantic tone; never colour alone (the sign stays). */
 export function RoiValue({
   value,
