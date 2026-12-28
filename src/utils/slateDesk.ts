@@ -104,12 +104,18 @@ export interface ScoredPickRow {
   /** The framework admitted this selection at the decision point. */
   qualified: boolean;
   confidence: ConfidenceClass;
-  /** Model probability in percent. */
+  /** Raw model probability in percent. */
   modelProbability: number | null;
+  /** Platt-calibrated model probability in percent, when a fit was available. */
+  calibratedProbability?: number | null;
+  /** Probability the value gates actually used, in percent. */
+  usedProbability?: number | null;
   /** De-vigged book probability in percent. */
   bookProbability: number | null;
-  /** Model minus book, in percentage points. */
+  /** Raw model minus book, in percentage points. */
   edgePts: number | null;
+  /** Used/blended probability minus book, in percentage points. */
+  edgeUsedPts?: number | null;
   odds: number;
   /** Bookmaker that published the captured price, when known. */
   bookmaker?: string | null;
@@ -190,12 +196,26 @@ export function buildScoredPickRows(fixtures: Fixture[]): ScoredPickRow[] {
         typeof framework.pModel === 'number'
           ? round1(framework.pModel * 100)
           : null;
+      const calibratedProbability =
+        typeof framework.pModelCalibrated === 'number'
+          ? round1(framework.pModelCalibrated * 100)
+          : null;
+      const usedProbability =
+        typeof framework.pUsed === 'number'
+          ? round1(framework.pUsed * 100)
+          : modelProbability;
       const bookProbability =
         typeof framework.pFair === 'number'
           ? round1(framework.pFair * 100)
           : typeof market.fairProbability === 'number'
             ? market.fairProbability
             : null;
+      const edgeUsedRaw =
+        typeof framework.value?.edgeUsed === 'number'
+          ? framework.value.edgeUsed
+          : typeof framework.pUsed === 'number' && typeof framework.pFair === 'number'
+            ? framework.pUsed - framework.pFair
+            : edge;
 
       rows.push({
         key: `${fixture.id}:${market.id}`,
@@ -218,8 +238,11 @@ export function buildScoredPickRows(fixtures: Fixture[]): ScoredPickRow[] {
         qualified: framework.status === 'QUALIFIED',
         confidence: framework.confidence,
         modelProbability,
+        calibratedProbability,
+        usedProbability,
         bookProbability,
         edgePts: round1(edge * 100),
+        edgeUsedPts: round1(edgeUsedRaw * 100),
         odds: market.odds,
         bookmaker:
           market.bookmaker ??

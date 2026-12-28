@@ -34,6 +34,7 @@ import {
   getFrameworkHistory,
 } from './lib/frameworkHistory.ts';
 import { getMarketCalibration } from './lib/marketCalibration.ts';
+import { getProbabilityCalibration } from './lib/probabilityCalibration.ts';
 import { applyFrameworkSlateControls } from './lib/frameworkSlate.ts';
 import { hydrateFromDecisionLog } from './lib/decisionReplay.ts';
 import { readDecisionFile } from './lib/frameworkDecisionLog.ts';
@@ -1002,7 +1003,10 @@ export async function getTodayFixtures(
     // before any pick or accumulator is built. Unassessed fixtures keep the
     // legacy resolver path.
     const frameworkHistory = await getFrameworkHistory();
-    const calibration = await getMarketCalibration();
+    const [calibration, probabilityCalibration] = await Promise.all([
+      getMarketCalibration(),
+      getProbabilityCalibration(requestedDate),
+    ]);
     const resolveTeamKey = buildTeamKeyResolver(frameworkHistory);
     const decisionTime = Date.now();
     fixtures = attachFrameworkAssessments(
@@ -1010,7 +1014,8 @@ export async function getTodayFixtures(
       frameworkHistory,
       decisionTime,
       calibration,
-      resolveTeamKey
+      resolveTeamKey,
+      probabilityCalibration
     );
     // Slate controller: rank, cap and record every decision before picks are
     // built, so a capped selection can never reach the recommended ticket.

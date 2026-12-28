@@ -35,6 +35,7 @@ import { DEFAULT_FRAMEWORK_CONFIG } from '../src/framework/config.ts';
 import {
   blendLogit,
   calibratePlattProbability,
+  calibrationFamily,
   fitPlattCalibration,
   type PlattCalibrationFit,
 } from '../src/framework/calibration.ts';
@@ -130,7 +131,7 @@ function loadRows(): Row[] {
 const pUsed = (row: Row, lambda: number): number =>
   (1 - lambda) * row.pFair + lambda * row.pModel;
 
-const marketFamily = (selectionKey: string): string => selectionKey.split('-')[0];
+const marketFamily = (selectionKey: string): string => calibrationFamily(selectionKey);
 const MIN_CALIBRATION_ROWS = 100;
 
 type Calibrators = Map<string, PlattCalibrationFit>;

@@ -136,6 +136,18 @@ export interface ProbabilityCalibrator {
   validationFairBrier?: number;
 }
 
+/**
+ * Canonical family key for probability calibration.
+ *
+ * This must stay identical everywhere a calibrator is fitted or looked up.
+ * It is the selection-key prefix (`BTTS-YES` -> `BTTS`, `GOALS-U2.5` -> `GOALS`,
+ * `DC-X2` -> `DC`, `1X2-H` -> `1X2`), not the UI market type name.
+ */
+export function calibrationFamily(selectionKey: string): string {
+  const prefix = selectionKey.split('-')[0]?.trim();
+  return prefix ? prefix.toUpperCase() : selectionKey;
+}
+
 const logit = (probability: number): number => {
   const p = clipProbability(probability);
   return Math.log(p / (1 - p));

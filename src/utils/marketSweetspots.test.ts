@@ -17,6 +17,8 @@ function row(overrides: Partial<SweetspotRuleRow> = {}): SweetspotRuleRow {
     selectionKey: 'GOALS-U2.5',
     modelProbability: 70,
     odds: 1.8,
+    frameworkStatus: 'CONDITIONAL_REVIEW',
+    bookProbability: 55,
     ...overrides,
   };
 }
@@ -69,11 +71,18 @@ test('the BTTS registry entry preserves the legacy baseline rule', () => {
 test('rules admit picks inside their selection, floor, odds band and edge', () => {
   assert.equal(
     pick(
-      { marketType: 'BTTS', selectionKey: 'BTTS-YES', modelProbability: 70, odds: 1.45 },
+      {
+        marketType: 'BTTS',
+        selectionKey: 'BTTS-YES',
+        modelProbability: 70,
+        bookProbability: 62,
+        odds: 1.45,
+        frameworkStatus: 'CONDITIONAL_REVIEW',
+      },
       'BTTS'
     ),
     true,
-    'BTTS Yes 70% at 1.45 has a positive derived edge'
+    'BTTS Yes 70% at 1.45 has positive used EV and 8pp edge over fair'
   );
   assert.equal(
     pick({ modelProbability: 65, odds: 1.7 }, 'Goals'),
@@ -189,6 +198,62 @@ test('a missing model probability never qualifies', () => {
   assert.equal(pick({ modelProbability: null }, 'Goals'), false);
 });
 
+test('rejected or screened framework rows never qualify as sweetspots', () => {
+  assert.equal(
+    pick(
+      { marketType: 'BTTS', selectionKey: 'BTTS-YES', modelProbability: 75, bookProbability: 62, odds: 1.45, frameworkStatus: 'REJECTED' },
+      'BTTS'
+    ),
+    false
+  );
+  assert.equal(
+    pick({ modelProbability: 72, odds: 1.9, frameworkStatus: 'SCREEN_ONLY' }, 'Goals'),
+    false
+  );
+  assert.equal(
+    pick(
+      { marketType: '1X2', selectionKey: '1X2-A', modelProbability: 58, odds: 2.0, frameworkStatus: 'INSUFFICIENT_DATA' },
+      '1X2'
+    ),
+    false
+  );
+});
+
+test('BTTS uses calibrated/used probability for EV and edge-over-fair guardrails', () => {
+  // Raw looks fine, but calibrated used probability is below book/no-EV -> block.
+  assert.equal(
+    pick(
+      {
+        marketType: 'BTTS',
+        selectionKey: 'BTTS-YES',
+        modelProbability: 72,
+        usedProbability: 58,
+        bookProbability: 64,
+        odds: 1.45,
+        frameworkStatus: 'CONDITIONAL_REVIEW',
+      },
+      'BTTS'
+    ),
+    false
+  );
+  // Calibrated used probability restores edge.
+  assert.equal(
+    pick(
+      {
+        marketType: 'BTTS',
+        selectionKey: 'BTTS-YES',
+        modelProbability: 72,
+        usedProbability: 70,
+        bookProbability: 62,
+        odds: 1.45,
+        frameworkStatus: 'CONDITIONAL_REVIEW',
+      },
+      'BTTS'
+    ),
+    true
+  );
+});
+
 test('BTTS keeps its descriptive bad-zone clause', () => {
   const rule = MARKET_SWEETSPOT_RULES.BTTS;
   const bad = (overrides: Partial<SweetspotRuleRow>): boolean =>
@@ -230,22 +295,22 @@ test('other families have no bad-zone clause', () => {
   );
 });
 
-test('rule labels spell out title, floor, odds band and edge clause', () => {
+test('rule labels spell out title, floor, odds band and guardrails', () => {
   assert.equal(
     marketSweetspotRuleLabel(MARKET_SWEETSPOT_RULES.BTTS),
-    'BTTS Yes · model >= 65% · decimal odds 1.30-1.50 · derived edge > 0'
+    'BTTS Yes · model >= 65% · decimal odds 1.30-1.50 · used EV > 0 · edge over fair >= 5pp · not rejected'
   );
   assert.equal(
     marketSweetspotRuleLabel(MARKET_SWEETSPOT_RULES.Goals),
-    'Goals Under 2.5 · model >= 65% · decimal odds 1.70-2.20 · derived edge > 0'
+    'Goals Under 2.5 · model >= 65% · decimal odds 1.70-2.20 · used EV > 0 · not rejected'
   );
   assert.equal(
     marketSweetspotRuleLabel(MARKET_SWEETSPOT_RULES['Double Chance']),
-    'Double Chance X2 · model >= 75% · decimal odds 1.30-1.70 · derived edge > 0'
+    'Double Chance X2 · model >= 75% · decimal odds 1.30-1.70 · used EV > 0 · not rejected'
   );
   assert.equal(
     marketSweetspotRuleLabel(MARKET_SWEETSPOT_RULES['1X2']),
-    'Match Result Away win · model >= 50% · decimal odds 1.70-2.20 · derived edge > 0'
+    'Match Result Away win · model >= 50% · decimal odds 1.70-2.20 · used EV > 0 · not rejected'
   );
 });
 

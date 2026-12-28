@@ -383,7 +383,7 @@ test('the Goals tab defaults to the Under 2.5 sweetspot and the toggle widens it
   assert.match(text, /Goals sweetspot/);
   assert.match(
     text,
-    /Goals Under 2\.5 · model >= 65% · decimal odds 1\.70-2\.20 · derived edge > 0/
+    /Goals Under 2\.5 · model >= 65% · decimal odds 1\.70-2\.20 · used EV > 0 · not rejected/
   );
   assert.match(text, /3 picks \(1 Under 2\.5\) · 1 sweetspot/);
   assert.match(text, /Under 2\.5 Goals/);
@@ -443,7 +443,7 @@ test('Double Chance and Match Result tabs apply their own derived rules', async 
   assert.match(text, /Double Chance sweetspot/);
   assert.match(
     text,
-    /Double Chance X2 · model >= 75% · decimal odds 1\.30-1\.70 · derived edge > 0/
+    /Double Chance X2 · model >= 75% · decimal odds 1\.30-1\.70 · used EV > 0 · not rejected/
   );
   assert.match(text, /X2 \(Draw or Away\)/);
   assert.doesNotMatch(text, /12 \(Home or Away\)/);
@@ -457,7 +457,7 @@ test('Double Chance and Match Result tabs apply their own derived rules', async 
   assert.match(text, /Match Result sweetspot \(provisional\)/);
   assert.match(
     text,
-    /Match Result Away win · model >= 50% · decimal odds 1\.70-2\.20 · derived edge > 0/
+    /Match Result Away win · model >= 50% · decimal odds 1\.70-2\.20 · used EV > 0 · not rejected/
   );
   assert.match(text, /Away Win/);
   assert.doesNotMatch(text, /Home Win/);
@@ -492,7 +492,7 @@ test('the BTTS tab keeps its baseline rule and bad-zone banner', async () => {
   assert.match(text, /BTTS sweetspot \(legacy\)/);
   assert.match(
     text,
-    /BTTS Yes · model >= 65% · decimal odds 1\.30-1\.50 · derived edge > 0/
+    /BTTS Yes · model >= 65% · decimal odds 1\.30-1\.50 · used EV > 0 · edge over fair >= 5pp · not rejected/
   );
   assert.match(text, /3 picks \(2 Yes\) · 1 sweetspot · 1 bad-zone/);
 

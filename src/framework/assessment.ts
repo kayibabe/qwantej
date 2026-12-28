@@ -24,6 +24,7 @@ import { buildBenchmark, type BookPrice } from './benchmark.ts';
 import { assessIndexFlags, drawRiskFlag, type ThreeWayProbabilities } from './suitability.ts';
 import { evaluateValue, type ValueAssessment } from './value.ts';
 import {
+  calibrationFamily,
   calibratePlattProbability,
   type ProbabilityCalibrator,
 } from './calibration.ts';
@@ -352,7 +353,7 @@ export function assessFixtureFramework(
   const markets: MarketFrameworkAssessment[] = priced.map((market) => {
     const pModel = probabilities[market.selectionKey] ?? null;
     const calibrator =
-      options.probabilityCalibration?.[market.selectionKey.split('-')[0]] ?? null;
+      options.probabilityCalibration?.[calibrationFamily(market.selectionKey)] ?? null;
     const pModelCalibrated =
       pModel !== null && calibrator
         ? calibratePlattProbability(pModel, calibrator.fit)

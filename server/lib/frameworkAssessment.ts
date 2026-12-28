@@ -5,6 +5,7 @@ import type {
   MarketOption,
 } from '../../src/types/fixtures.ts';
 import type { MarketCalibrationRecord } from '../../src/framework/confidence.ts';
+import type { ProbabilityCalibrator } from '../../src/framework/calibration.ts';
 import type { TeamMatchResult } from '../../src/framework/model.ts';
 import type {
   AssessmentFixtureInput,
@@ -110,7 +111,8 @@ export function attachFrameworkAssessment(
   history: TeamMatchResult[],
   nowMs: number,
   calibration?: Record<string, MarketCalibrationRecord> | null,
-  resolveTeamKey?: TeamKeyResolver
+  resolveTeamKey?: TeamKeyResolver,
+  probabilityCalibration?: Record<string, ProbabilityCalibrator> | null
 ): Fixture {
   if (fixture.status !== 'Scheduled' || fixture.markets.length === 0) {
     return fixture;
@@ -119,7 +121,7 @@ export function attachFrameworkAssessment(
   const assessment = assessFixtureFramework(
     toAssessmentInput(fixture, resolveTeamKey),
     history,
-    { nowMs, calibration }
+    { nowMs, calibration, probabilityCalibration }
   );
   const byMarketId = new Map(
     assessment.markets.map((market) => [market.marketId, market])
@@ -153,10 +155,18 @@ export function attachFrameworkAssessments(
   history: TeamMatchResult[],
   nowMs: number = Date.now(),
   calibration?: Record<string, MarketCalibrationRecord> | null,
-  resolveTeamKey?: TeamKeyResolver
+  resolveTeamKey?: TeamKeyResolver,
+  probabilityCalibration?: Record<string, ProbabilityCalibrator> | null
 ): Fixture[] {
   return fixtures.map((fixture) =>
-    attachFrameworkAssessment(fixture, history, nowMs, calibration, resolveTeamKey)
+    attachFrameworkAssessment(
+      fixture,
+      history,
+      nowMs,
+      calibration,
+      resolveTeamKey,
+      probabilityCalibration
+    )
   );
 }
 

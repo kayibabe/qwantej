@@ -19,6 +19,7 @@ import {
 } from '../server/lib/frameworkHistory.ts';
 import { applyFrameworkSlateControls } from '../server/lib/frameworkSlate.ts';
 import { getMarketCalibration } from '../server/lib/marketCalibration.ts';
+import { getProbabilityCalibration } from '../server/lib/probabilityCalibration.ts';
 import { computeCombinationRoi } from '../server/lib/combinationRoi.ts';
 import { computePickAnalytics } from '../server/lib/pickAnalytics.ts';
 import { buildQualifiedPicksResponse } from '../server/lib/qualifiedPicks.ts';
@@ -106,12 +107,14 @@ async function main(): Promise<void> {
 
       for (const input of workbench) {
         try {
+          const probabilityCalibration = await getProbabilityCalibration(dateIso);
           const assessed = attachFrameworkAssessments(
             slate.fixtures.map(asPrematch),
             frameworkHistory,
             decisionMs,
             calibration,
-            resolveTeamKey
+            resolveTeamKey,
+            probabilityCalibration
           );
           // Replay must not rewrite the durable framework decision log.
           const controlled = await applyFrameworkSlateControls(

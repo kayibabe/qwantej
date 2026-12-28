@@ -39,6 +39,7 @@ import {
   getFrameworkHistory,
 } from '../lib/frameworkHistory.ts';
 import { getMarketCalibration } from '../lib/marketCalibration.ts';
+import { getProbabilityCalibration } from '../lib/probabilityCalibration.ts';
 import { applyFrameworkSlateControls } from '../lib/frameworkSlate.ts';
 import { hydrateFromDecisionLog } from '../lib/decisionReplay.ts';
 import {
@@ -357,7 +358,10 @@ export function createResearchHandlers(getSlate: SlateLoader) {
         readRoiRegistry(strategy),
       ]);
       const frameworkHistory = await getFrameworkHistory();
-      const calibration = await getMarketCalibration();
+      const [calibration, probabilityCalibration] = await Promise.all([
+        getMarketCalibration(),
+        getProbabilityCalibration(dateIso),
+      ]);
       const resolveTeamKey = buildTeamKeyResolver(frameworkHistory);
       const decisionTime = Date.now();
       const assessed = attachFrameworkAssessments(
@@ -365,7 +369,8 @@ export function createResearchHandlers(getSlate: SlateLoader) {
         frameworkHistory,
         decisionTime,
         calibration,
-        resolveTeamKey
+        resolveTeamKey,
+        probabilityCalibration
       );
       const controlled = await applyFrameworkSlateControls(
         assessed,
@@ -416,7 +421,10 @@ export function createResearchHandlers(getSlate: SlateLoader) {
         readRoiRegistry(strategy),
       ]);
       const frameworkHistory = await getFrameworkHistory();
-      const calibration = await getMarketCalibration();
+      const [calibration, probabilityCalibration] = await Promise.all([
+        getMarketCalibration(),
+        getProbabilityCalibration(dateIso),
+      ]);
       const resolveTeamKey = buildTeamKeyResolver(frameworkHistory);
       const decisionTime = Date.now();
       const assessed = attachFrameworkAssessments(
@@ -424,7 +432,8 @@ export function createResearchHandlers(getSlate: SlateLoader) {
         frameworkHistory,
         decisionTime,
         calibration,
-        resolveTeamKey
+        resolveTeamKey,
+        probabilityCalibration
       );
       const controlled = await applyFrameworkSlateControls(
         assessed,

@@ -27,6 +27,7 @@ import {
   getFrameworkHistory,
 } from '../lib/frameworkHistory.ts';
 import { getMarketCalibration } from '../lib/marketCalibration.ts';
+import { getProbabilityCalibration } from '../lib/probabilityCalibration.ts';
 import { applyFrameworkSlateControls } from '../lib/frameworkSlate.ts';
 import { hydrateFromDecisionLog } from '../lib/decisionReplay.ts';
 import { getLedgerSummary } from '../lib/ticketLedger.ts';
@@ -125,7 +126,10 @@ export function createAiHandlers(getSlate: SlateLoader) {
       try {
         const loaded = await getSlate(request.dateIso, false);
         const frameworkHistory = await getFrameworkHistory();
-        const calibration = await getMarketCalibration();
+        const [calibration, probabilityCalibration] = await Promise.all([
+          getMarketCalibration(),
+          getProbabilityCalibration(request.dateIso),
+        ]);
         const resolveTeamKey = buildTeamKeyResolver(frameworkHistory);
         const decisionTime = Date.now();
         const assessed = attachFrameworkAssessments(
@@ -133,7 +137,8 @@ export function createAiHandlers(getSlate: SlateLoader) {
           frameworkHistory,
           decisionTime,
           calibration,
-          resolveTeamKey
+          resolveTeamKey,
+          probabilityCalibration
         );
         const controlled = await applyFrameworkSlateControls(
           assessed,

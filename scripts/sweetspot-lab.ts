@@ -5,6 +5,11 @@ import path from 'node:path';
 import type { Fixture } from '../src/types/fixtures.ts';
 import { assessFixtureFramework } from '../src/framework/assessment.ts';
 import {
+  calibratePlattProbability,
+  fitPlattCalibration,
+  type PlattCalibrationFit,
+} from '../src/framework/calibration.ts';
+import {
   evaluateMarketSettlement,
   isDecidedSettlement,
   marketSettlementMetrics,
@@ -55,6 +60,8 @@ export interface LabRow {
   selectionLabel: string;
   odds: number;
   pModel: number;
+  pModelCalibrated: number | null;
+  pUsed: number | null;
   pFair: number | null;
   status: string;
   confidence: string;
@@ -173,6 +180,26 @@ function printSummary(label: string, s: Summary): void {
   );
 }
 
+const MIN_CAL_ROWS = 100;
+
+function fitFamilyCalibrators(rows: LabRow[]): Record<string, PlattCalibrationFit> {
+  const byFamily = new Map<string, Array<{ probability: number; outcome: 0 | 1 }>>();
+  for (const row of rows) {
+    const family = row.selectionKey.split('-')[0];
+    const list = byFamily.get(family) ?? [];
+    list.push({ probability: row.pModel, outcome: row.won ? 1 : 0 });
+    byFamily.set(family, list);
+  }
+  const out: Record<string, PlattCalibrationFit> = {};
+  for (const [family, points] of byFamily) {
+    if (points.length < MIN_CAL_ROWS) continue;
+    const fit = fitPlattCalibration(points);
+    if (!fit || !Number.isFinite(fit.slope) || fit.slope <= 0 || fit.slope > 3) continue;
+    out[family] = fit;
+  }
+  return out;
+}
+
 async function loadRows(): Promise<{
   rows: LabRow[];
   dates: string[];
@@ -258,6 +285,8 @@ async function loadRows(): Promise<{
           selectionLabel: selection.label,
           odds: market.odds,
           pModel: evaluated.pModel,
+          pModelCalibrated: null,
+          pUsed: null,
           pFair: evaluated.pFair,
           status: evaluated.status,
           confidence: evaluated.confidence,
@@ -271,6 +300,25 @@ async function loadRows(): Promise<{
   }
 
   rows.sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  // Point-in-time Platt calibration per family (fit only on prior dates).
+  const byDate = new Map<string, LabRow[]>();
+  for (const row of rows) {
+    const list = byDate.get(row.dateIso) ?? [];
+    list.push(row);
+    byDate.set(row.dateIso, list);
+  }
+  const orderedDates = [...byDate.keys()].sort();
+  const prior: LabRow[] = [];
+  for (const dateIso of orderedDates) {
+    const dayRows = byDate.get(dateIso) ?? [];
+    const fits = fitFamilyCalibrators(prior);
+    for (const row of dayRows) {
+      const fit = fits[row.selectionKey.split('-')[0]];
+      row.pModelCalibrated = fit ? calibratePlattProbability(row.pModel, fit) : null;
+      row.pUsed = row.pModelCalibrated ?? row.pModel;
+    }
+    prior.push(...dayRows);
+  }
   return { rows, dates, fixturesSeen, prematchFinished, modelEligible };
 }
 
@@ -316,12 +364,13 @@ const EDGE_FLOORS = [0, 0.02, 0.05];
  */
 const SHIPPED_RULES = [
   {
-    label: 'BTTS legacy: Yes',
+    label: 'BTTS legacy (guarded): Yes',
     marketType: 'BTTS',
     keys: ['BTTS-YES'],
     minModel: 65,
     minOdds: 1.3,
     maxOdds: 1.5,
+    minEdgeOverFairPct: 5,
   },
   {
     label: 'Goals: Under 2.5',
@@ -330,6 +379,7 @@ const SHIPPED_RULES = [
     minModel: 65,
     minOdds: 1.7,
     maxOdds: 2.2,
+    minEdgeOverFairPct: 0,
   },
   {
     label: 'Double Chance: X2',
@@ -338,6 +388,7 @@ const SHIPPED_RULES = [
     minModel: 75,
     minOdds: 1.3,
     maxOdds: 1.7,
+    minEdgeOverFairPct: 0,
   },
   {
     label: 'Match Result: Away win',
@@ -346,6 +397,7 @@ const SHIPPED_RULES = [
     minModel: 50,
     minOdds: 1.7,
     maxOdds: 2.2,
+    minEdgeOverFairPct: 0,
   },
 ] as const;
 
@@ -370,7 +422,15 @@ function ruleEvidence(
   const list = rows.filter(
     (r) =>
       r.marketType === rule.marketType &&
-      qualifiesRule(r, [...rule.keys], rule.minModel, rule.minOdds, rule.maxOdds, 0)
+      qualifiesRule(
+        r,
+        [...rule.keys],
+        rule.minModel,
+        rule.minOdds,
+        rule.maxOdds,
+        0,
+        rule.minEdgeOverFairPct ?? 0
+      )
   );
   const s = summarize(list, rule.label, midpoint, wfSplit);
   const dev = list.filter((r) => r.dateIso <= devEnd);
@@ -405,7 +465,8 @@ function ruleEvidence(
   };
 }
 
-const derivedEdge = (r: LabRow): number => r.pModel * r.odds - 1;
+const usedP = (r: LabRow): number => r.pUsed ?? r.pModelCalibrated ?? r.pModel;
+const derivedEdge = (r: LabRow): number => usedP(r) * r.odds - 1;
 
 function qualifiesRule(
   r: LabRow,
@@ -413,12 +474,20 @@ function qualifiesRule(
   minModelPct: number,
   minOdds: number,
   maxOdds: number,
-  minEdge: number
+  minEdge: number,
+  minEdgeOverFairPct = 0
 ): boolean {
   if (!selectionKeys.includes(r.selectionKey)) return false;
   if (r.pModel * 100 < minModelPct) return false;
   if (r.odds < minOdds || r.odds > maxOdds) return false;
-  return derivedEdge(r) > minEdge;
+  if (['REJECTED', 'INSUFFICIENT_DATA', 'SCREEN_ONLY'].includes(r.status)) return false;
+  if (derivedEdge(r) <= minEdge) return false;
+  if (minEdgeOverFairPct > 0) {
+    if (r.pFair === null) return false;
+    const edgeOverFair = (usedP(r) - r.pFair) * 100;
+    if (edgeOverFair < minEdgeOverFairPct) return false;
+  }
+  return true;
 }
 
 function isSweetSpot(s: Summary): boolean {
@@ -580,11 +649,11 @@ async function main(): Promise<void> {
 
     if (family.type === 'BTTS') {
       const exact = familyRows.filter((r) =>
-        qualifiesRule(r, ['BTTS-YES'], 65, 1.3, 1.5, 0)
+        qualifiesRule(r, ['BTTS-YES'], 65, 1.3, 1.5, 0, 5)
       );
       console.log('');
-      console.log('BTTS RULE CHECK: BTTS Yes, pModel>=65%, odds 1.30-1.50, derived edge>0');
-      printSummary('BTTS Yes p>=65 odds 1.30-1.50 edge>0', summarize(exact, 'btts-rule', midpoint, wfSplit));
+      console.log('BTTS RULE CHECK: BTTS Yes, pModel>=65%, odds 1.30-1.50, used EV>0, edge-over-fair>=5pp, not rejected');
+      printSummary('BTTS guarded rule', summarize(exact, 'btts-rule', midpoint, wfSplit));
 
       // Bad-zone check from the UI clause.
       const yesRows = familyRows.filter((r) => r.selectionKey === 'BTTS-YES');

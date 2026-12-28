@@ -1,6 +1,7 @@
+import type { FrameworkStatus } from '../framework/config.ts';
 import type { MarketType } from '../types/fixtures.ts';
 import type { ScoredPickRow } from './slateDesk.ts';
-import { BTTS_SWEETSPOT_RULE, derivedEdge } from './bttsSweetspot.ts';
+import { BTTS_SWEETSPOT_RULE } from './bttsSweetspot.ts';
 
 /**
  * Sweet-spot rules for the Picks view, one per evaluated market family.
@@ -34,7 +35,14 @@ export type SweetspotRuleStatus = 'derived' | 'provisional' | 'legacy';
 
 export type SweetspotRuleRow = Pick<
   ScoredPickRow,
-  'marketType' | 'selectionKey' | 'modelProbability' | 'odds'
+  | 'marketType'
+  | 'selectionKey'
+  | 'modelProbability'
+  | 'calibratedProbability'
+  | 'usedProbability'
+  | 'bookProbability'
+  | 'odds'
+  | 'frameworkStatus'
 >;
 
 export interface SweetspotBadZone {
@@ -62,6 +70,10 @@ export interface MarketSweetspotRule {
   minOdds: number;
   maxOdds: number;
   requirePositiveDerivedEdge: boolean;
+  /** Framework statuses that can never be a sweet spot (e.g. REJECTED). */
+  excludedStatuses?: readonly FrameworkStatus[];
+  /** Minimum used/calibrated probability minus fair book probability, percentage points. */
+  minEdgeOverFairPct?: number;
   /** Descriptive losing band shown in the banner; never used as a filter. */
   badZone?: SweetspotBadZone;
   /** Derivation provenance and sample evidence for maintainers. */
@@ -83,6 +95,8 @@ export const MARKET_SWEETSPOT_RULES: Record<
     minOdds: BTTS_SWEETSPOT_RULE.minOdds,
     maxOdds: BTTS_SWEETSPOT_RULE.maxOdds,
     requirePositiveDerivedEdge: BTTS_SWEETSPOT_RULE.requirePositiveDerivedEdge,
+    excludedStatuses: ['REJECTED', 'INSUFFICIENT_DATA', 'SCREEN_ONLY'],
+    minEdgeOverFairPct: 5,
     badZone: {
       selectionKeys: ['BTTS-YES'],
       isBadZone: (row) => {
@@ -97,7 +111,7 @@ export const MARKET_SWEETSPOT_RULES: Record<
       },
     },
     evidence:
-      'Legacy baseline, unchanged. Current archive window: n=82, hit 61.0%, avg odds 1.44, ROI -12.5%, fixture-clustered 95% CI -28.2..+2.0; dev -11.1% (n=42), lockbox -14.0% (n=40); drop-top-5-fixtures ROI -15.5%; worst leave-one-competition-out ROI -14.7% across 42 competitions. Negative in all periods; kept for compatibility pending a re-derivation decision.',
+      'Legacy baseline tightened after loss review. Raw archive rule was negative (n=82, ROI -12.5%, dev -11.1%, lockbox -14.0%). Guardrails now exclude rejected/screened rows, require calibrated/used EV > 0 and >=5pp edge over fair so overconfident raw BTTS probabilities do not surface as sweet spots.',
   },
   Goals: {
     marketType: 'Goals',
@@ -110,8 +124,9 @@ export const MARKET_SWEETSPOT_RULES: Record<
     minOdds: 1.7,
     maxOdds: 2.2,
     requirePositiveDerivedEdge: true,
+    excludedStatuses: ['REJECTED', 'INSUFFICIENT_DATA', 'SCREEN_ONLY'],
     evidence:
-      'Derived: n=125, hit 56.8%, avg odds 1.92, ROI +8.3%, fixture-clustered 95% CI -8.3..+25.1; dev +12.9% (n=53), lockbox +4.9% (n=72); drop-top-5-fixtures ROI +3.6%; worst leave-one-competition-out ROI +6.2% across 69 competitions. All six plateau neighbours positive, but the interval still crosses zero.',
+      'Derived: n=125, hit 56.8%, avg odds 1.92, ROI +8.3%, fixture-clustered 95% CI -8.3..+25.1; dev +12.9% (n=53), lockbox +4.9% (n=72); drop-top-5-fixtures ROI +3.6%; worst leave-one-competition-out ROI +6.2% across 69 competitions. All six plateau neighbours positive, but the interval still crosses zero. Rejected/screened rows are excluded defensively.',
   },
   'Double Chance': {
     marketType: 'Double Chance',
@@ -124,8 +139,9 @@ export const MARKET_SWEETSPOT_RULES: Record<
     minOdds: 1.3,
     maxOdds: 1.7,
     requirePositiveDerivedEdge: true,
+    excludedStatuses: ['REJECTED', 'INSUFFICIENT_DATA', 'SCREEN_ONLY'],
     evidence:
-      'Derived: n=51, hit 80.4%, avg odds 1.46, ROI +17.4%, fixture-clustered 95% CI +1.1..+33.2; dev +24.3% (n=25), lockbox +10.7% (n=26); drop-top-5-fixtures ROI +10.6%; worst leave-one-competition-out ROI +14.9% across 40 competitions. All six plateau neighbours positive, but the lower CI bound is thin.',
+      'Derived: n=51, hit 80.4%, avg odds 1.46, ROI +17.4%, fixture-clustered 95% CI +1.1..+33.2; dev +24.3% (n=25), lockbox +10.7% (n=26); drop-top-5-fixtures ROI +10.6%; worst leave-one-competition-out ROI +14.9% across 40 competitions. All six plateau neighbours positive, but the lower CI bound is thin. Rejected/screened rows are excluded defensively.',
   },
   '1X2': {
     marketType: '1X2',
@@ -138,8 +154,9 @@ export const MARKET_SWEETSPOT_RULES: Record<
     minOdds: 1.7,
     maxOdds: 2.2,
     requirePositiveDerivedEdge: true,
+    excludedStatuses: ['REJECTED', 'INSUFFICIENT_DATA', 'SCREEN_ONLY'],
     evidence:
-      'Provisional (weakest derived rule): n=44, hit 61.4%, avg odds 1.98, ROI +21.4%, fixture-clustered 95% CI -6.9..+51.1; dev +35.6% (n=22), lockbox +7.1% (n=22); drop-top-5-fixtures ROI +7.9%; worst leave-one-competition-out ROI +14.1% across 36 competitions. All six plateau neighbours positive; sample is small, the interval crosses zero and an independent audit recommends no rule under a strict publish bar.',
+      'Provisional (weakest derived rule): n=44, hit 61.4%, avg odds 1.98, ROI +21.4%, fixture-clustered 95% CI -6.9..+51.1; dev +35.6% (n=22), lockbox +7.1% (n=22); drop-top-5-fixtures ROI +7.9%; worst leave-one-competition-out ROI +14.1% across 36 competitions. Small sample and interval crosses zero; rejected/screened rows are excluded defensively.',
   },
 };
 
@@ -161,20 +178,35 @@ export function sweetspotRuleFor(
     : null;
 }
 
+function usedModelProbability(row: SweetspotRuleRow): number | null {
+  const value = row.usedProbability ?? row.calibratedProbability ?? row.modelProbability;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 export function isMarketSweetspotPick(
   row: SweetspotRuleRow,
   rule: MarketSweetspotRule
 ): boolean {
   if (row.marketType !== rule.marketType) return false;
   if (!rule.selectionKeys.includes(row.selectionKey)) return false;
+  if (rule.excludedStatuses?.includes(row.frameworkStatus)) return false;
   const model = row.modelProbability;
   if (model === null || !Number.isFinite(model)) return false;
   if (model < rule.minModelProbability) return false;
   if (!Number.isFinite(row.odds)) return false;
   if (row.odds < rule.minOdds || row.odds > rule.maxOdds) return false;
+  const used = usedModelProbability(row);
   if (rule.requirePositiveDerivedEdge) {
-    const edge = derivedEdge({ modelProbability: model, odds: row.odds });
-    if (edge === null || edge <= 0) return false;
+    if (used === null) return false;
+    const edge = (used / 100) * row.odds - 1;
+    if (!Number.isFinite(edge) || edge <= 0) return false;
+  }
+  if (typeof rule.minEdgeOverFairPct === 'number') {
+    if (used === null || typeof row.bookProbability !== 'number' || !Number.isFinite(row.bookProbability)) {
+      return false;
+    }
+    const edgeOverFair = used - row.bookProbability;
+    if (!Number.isFinite(edgeOverFair) || edgeOverFair < rule.minEdgeOverFairPct) return false;
   }
   return true;
 }
@@ -197,6 +229,10 @@ export function marketSweetspotRuleLabel(rule: MarketSweetspotRule): string {
     `model >= ${rule.minModelProbability}%`,
     `decimal odds ${rule.minOdds.toFixed(2)}-${rule.maxOdds.toFixed(2)}`,
   ];
-  if (rule.requirePositiveDerivedEdge) parts.push('derived edge > 0');
+  if (rule.requirePositiveDerivedEdge) parts.push('used EV > 0');
+  if (typeof rule.minEdgeOverFairPct === 'number' && rule.minEdgeOverFairPct > 0) {
+    parts.push(`edge over fair >= ${rule.minEdgeOverFairPct}pp`);
+  }
+  if (rule.excludedStatuses?.includes('REJECTED')) parts.push('not rejected');
   return parts.join(' · ');
 }
