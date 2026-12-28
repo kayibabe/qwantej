@@ -529,6 +529,14 @@ export function PickGuideView({
     () => buildPickSelection(fixtures, strategy),
     [fixtures, strategy]
   );
+  const [pickFilter, setPickFilter] = useState<'all' | 'value' | 'qualified' | 'shortlist'>('all');
+  const visibleCandidates = useMemo(() => {
+    if (pickFilter === 'shortlist') return selection.shortlist;
+    if (pickFilter === 'qualified') return selection.candidates.filter((c) => c.eligible);
+    if (pickFilter === 'value') return selection.candidates.filter((c) => (c.ev ?? -1) > 0 && (c.evStress ?? -1) > 0);
+    return selection.candidates;
+  }, [pickFilter, selection]);
+  const positiveEvCount = selection.candidates.filter((c) => (c.ev ?? -1) > 0 && (c.evStress ?? -1) > 0).length;
   const shortlistGuard: TicketGuardSummary = useMemo(
     () => ({
       recommended: selection.guard.recommended,
@@ -652,7 +660,7 @@ export function PickGuideView({
 
       <DataCard
         title="Live angle audit"
-        subtitle={`${selection.candidates.length} angle cards · ${selection.eligible.length} pass the hard filters · ${selection.shortlist.length} in the shortlist`}
+        subtitle={`${selection.candidates.length} angle cards · ${selection.eligible.length} pass the hard filters · ${positiveEvCount} positive-EV (stress) · ${selection.shortlist.length} in the shortlist`}
         actions={
           selection.legs.length > 0 ? (
             <button
@@ -681,12 +689,37 @@ export function PickGuideView({
             }
           />
         ) : (
-          <CandidateTable
-            candidates={selection.candidates}
-            fixtures={fixtures}
-            shortlist={selection.shortlist}
-            held={selection.held}
-          />
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">AI filter</span>
+              {([
+                ['all', `All (${selection.candidates.length})`],
+                ['value', `Positive EV (${positiveEvCount})`],
+                ['qualified', `Qualified (${selection.eligible.length})`],
+                ['shortlist', `Shortlist (${selection.shortlist.length})`],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPickFilter(id)}
+                  className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    pickFilter === id
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-xs text-slate-500">Rule: prefer positive stress EV + fresh evidence.</span>
+            </div>
+            <CandidateTable
+              candidates={visibleCandidates}
+              fixtures={fixtures}
+              shortlist={selection.shortlist}
+              held={selection.held}
+            />
+          </div>
         )}
       </DataCard>
 

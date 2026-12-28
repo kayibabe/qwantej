@@ -135,6 +135,37 @@ export function AccaTicketSlip({
   const meetsTarget = legs.length > 0 && totalOdds >= minOdds;
   const fixtureMap = new Map(fixtures.map((f) => [f.id, f]));
 
+  // AI decision support: identify the weakest leg (lowest fair/model probability)
+  // so the user can improve ticket quality quickly.
+  const weakestLeg = (() => {
+    if (legs.length < 2) return null;
+    let worst: AccaLeg | null = null;
+    let worstScore = Number.POSITIVE_INFINITY;
+    for (const leg of legs) {
+      const p =
+        typeof leg.fairProbability === 'number' && Number.isFinite(leg.fairProbability)
+          ? leg.fairProbability
+          : (1 / leg.odds) * 100;
+      const edge = typeof leg.framework?.ev === 'number' ? leg.framework.ev : p / 100 * leg.odds - 1;
+      const score = p + edge * 10; // prefer higher fair chance and positive EV
+      if (score < worstScore) {
+        worstScore = score;
+        worst = leg;
+      }
+    }
+    return worst;
+  })();
+  const suggestedStakePct = guard.stakePct ?? 0;
+  const ticketEvPct = ((guard.ticketEv ?? guard.economics.expectedRoi / 100) * 100);
+  const stressEvPct = (() => {
+    // Approximate stress EV from leg framework values when available.
+    const legsWithStress = legs.filter((l) => typeof l.framework?.evStress === 'number' && typeof l.framework?.pStress === 'number');
+    if (legsWithStress.length !== legs.length || legs.length === 0) return null;
+    const pStress = legsWithStress.reduce((acc, l) => acc * (l.framework!.pStress as number), 1);
+    const odds = legs.reduce((acc, l) => acc * l.odds, 1);
+    return (pStress * odds - 1) * 100;
+  })();
+
   /** A ticket leg always opens the loaded slate fixture when one exists. */
   const openLegDetail = (leg: AccaLeg) => {
     const matched = fixtureMap.get(leg.fixtureId);
@@ -480,6 +511,40 @@ export function AccaTicketSlip({
                         )}
               </p>
             </div>
+
+            {legs.length > 0 && (
+              <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs leading-snug text-slate-700">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-slate-900">AI decision check</p>
+                  {weakestLeg && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveLeg(weakestLeg.fixtureId)}
+                      className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      title={`Remove weakest leg: ${weakestLeg.homeTeam} vs ${weakestLeg.awayTeam}`}
+                    >
+                      Drop weakest leg
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 font-mono tabular-nums">
+                  <div className="flex items-center justify-between gap-2"><span className="font-sans text-slate-500">Ticket EV</span><span className={ticketEvPct >= 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-600'}>{ticketEvPct >= 0 ? '+' : ''}{ticketEvPct.toFixed(1)}%</span></div>
+                  <div className="flex items-center justify-between gap-2"><span className="font-sans text-slate-500">Stress EV</span><span className={stressEvPct === null ? 'text-slate-500' : stressEvPct >= 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-600'}>{stressEvPct === null ? 'n/a' : `${stressEvPct >= 0 ? '+' : ''}${stressEvPct.toFixed(1)}%`}</span></div>
+                  <div className="flex items-center justify-between gap-2"><span className="font-sans text-slate-500">Win chance</span><span className="text-slate-800">{(guard.jointProbability ?? guard.economics.fairChance).toFixed(1)}%</span></div>
+                  <div className="flex items-center justify-between gap-2"><span className="font-sans text-slate-500">Suggested stake</span><span className="text-slate-800">{suggestedStakePct > 0 ? `${(suggestedStakePct / 100).toFixed(2)}% bankroll` : '0% (no edge)'}</span></div>
+                </div>
+                <p className="mt-2 font-sans text-[11px] leading-relaxed text-slate-500">
+                  {guard.recommended
+                    ? 'Positive edge and risk gates pass. Use fractional staking; no pick is guaranteed.'
+                    : `Not a recommended bet: ${guard.reason}`}
+                </p>
+                {guard.exposureViolations && guard.exposureViolations.length > 0 && (
+                  <p className="mt-1 font-sans text-[11px] text-amber-700">
+                    Exposure: {guard.exposureViolations.join(' ')}
+                  </p>
+                )}
+              </div>
+            )}
 
             {unqualifiedAutoLegs.length > 0 && (
               <div

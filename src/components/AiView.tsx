@@ -363,6 +363,7 @@ export function AiView({
   const [competitionFilter, setCompetitionFilter] = useState('all');
   const [riskMode, setRiskMode] = useState<AiRiskMode>('balanced');
   const [minScore, setMinScore] = useState(60);
+  const [minEvPct, setMinEvPct] = useState(0);
   const [briefing, setBriefing] = useState<AiBriefingResponse | null>(null);
   const [ticket, setTicket] = useState<AiAccumulatorResponse | null>(null);
   const [ticketScore, setTicketScore] = useState<number | null>(null);
@@ -531,8 +532,11 @@ export function AiView({
   }, [briefing]);
 
   const picks = useMemo(
-    () => (briefing?.picks ?? []).filter((pick) => pick.aiScore >= minScore),
-    [briefing, minScore]
+    () =>
+      (briefing?.picks ?? []).filter(
+        (pick) => pick.aiScore >= minScore && pick.ev * 100 >= minEvPct
+      ),
+    [briefing, minScore, minEvPct]
   );
 
   // A ticket built under a previous score bar or risk mode is stale, even if
@@ -643,7 +647,7 @@ export function AiView({
         }
         bodyClassName="px-4 py-3"
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <label className="block">
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
               Market
@@ -697,6 +701,20 @@ export function AiView({
               max={100}
               value={minScore}
               onChange={(event) => setMinScore(Number(event.target.value))}
+              className="w-full accent-emerald-700"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Min EV · {minEvPct.toFixed(1)}%
+            </span>
+            <input
+              type="range"
+              min={-10}
+              max={20}
+              step={0.5}
+              value={minEvPct}
+              onChange={(event) => setMinEvPct(Number(event.target.value))}
               className="w-full accent-emerald-700"
             />
           </label>
@@ -920,8 +938,8 @@ export function AiView({
 
             <div className="lg:col-span-5 min-w-0 space-y-3">
               <DataCard
-                title="Research slip builder"
-                subtitle="Auto-built · 2–5 legs · EV and joint-probability gates"
+                title="AI strategy ticket"
+                subtitle="Auto-built · 2–5 legs · EV/stress-EV, joint probability and exposure gates"
                 actions={
                   visibleTicket ? (
                     <button
