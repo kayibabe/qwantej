@@ -75,6 +75,17 @@ function marketChipLabels(container: HTMLElement): string[] {
   );
 }
 
+/** The view-local "Sweetspot only" checkbox in the family banner. */
+function sweetspotToggle(container: HTMLElement): HTMLInputElement {
+  const label = [...container.querySelectorAll('label')].find((item) =>
+    item.textContent?.includes('Sweetspot only')
+  );
+  assert.ok(label, 'expected a "Sweetspot only" toggle');
+  const input = label.querySelector('input[type="checkbox"]');
+  assert.ok(input, 'expected the toggle to be a checkbox');
+  return input as HTMLInputElement;
+}
+
 async function renderView(
   initial: Partial<SlateFilterState> = {},
   rowOverrides?: ScoredPickRow[]
@@ -336,4 +347,157 @@ test('markets of one match fold into a single expandable group', async () => {
     /Preferred/,
     'the desk ranks a pick but never calls it the only choice'
   );
+});
+
+test('the Goals tab defaults to the Under 2.5 sweetspot and the toggle widens it', async () => {
+  const rows = [
+    makeRow(makeMarket('g-u25', 1.8, 'Goals', 'Under 2.5 Goals'), {
+      family: 'Goals',
+      selectionKey: 'GOALS-U2.5',
+      selectionLabel: 'Under 2.5 Goals',
+      modelProbability: 66,
+      bookProbability: 55,
+      edgePts: 11,
+    }),
+    makeRow(makeMarket('g-o25', 2.0, 'Goals', 'Over 2.5 Goals'), {
+      family: 'Goals',
+      selectionKey: 'GOALS-O2.5',
+      selectionLabel: 'Over 2.5 Goals',
+      modelProbability: 60,
+      bookProbability: 50,
+      edgePts: 10,
+    }),
+    makeRow(makeMarket('g-u35', 1.6, 'Goals', 'Under 3.5 Goals'), {
+      family: 'Goals',
+      selectionKey: 'GOALS-U3.5',
+      selectionLabel: 'Under 3.5 Goals',
+      modelProbability: 70,
+      bookProbability: 60,
+      edgePts: 10,
+    }),
+  ];
+  const { container } = await renderView({ marketType: 'Goals' }, rows);
+
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  const text = container.textContent ?? '';
+  assert.match(text, /Goals sweetspot/);
+  assert.match(
+    text,
+    /Goals Under 2\.5 · model >= 65% · decimal odds 1\.70-2\.20 · derived edge > 0/
+  );
+  assert.match(text, /3 picks \(1 Under 2\.5\) · 1 sweetspot/);
+  assert.match(text, /Under 2\.5 Goals/);
+  assert.doesNotMatch(text, /Over 2\.5 Goals/);
+  assert.doesNotMatch(text, /Under 3\.5 Goals/);
+  assert.equal(sweetspotToggle(container).checked, true);
+
+  await act(async () => {
+    sweetspotToggle(container).click();
+  });
+  assert.equal(sweetspotToggle(container).checked, false);
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 3);
+});
+
+test('Double Chance and Match Result tabs apply their own derived rules', async () => {
+  const rows = [
+    makeRow(makeMarket('dc-x2', 1.5, 'Double Chance', 'X2 (Draw or Away)'), {
+      family: 'Double Chance',
+      selectionKey: 'DC-X2',
+      selectionLabel: 'X2 (Draw or Away)',
+      modelProbability: 80,
+      bookProbability: 65,
+      edgePts: 15,
+    }),
+    makeRow(makeMarket('dc-12', 1.4, 'Double Chance', '12 (Home or Away)'), {
+      family: 'Double Chance',
+      selectionKey: 'DC-12',
+      selectionLabel: '12 (Home or Away)',
+      modelProbability: 85,
+      bookProbability: 70,
+      edgePts: 15,
+    }),
+    makeRow(makeMarket('x-a', 2.0, '1X2', 'Away Win'), {
+      family: 'Match Result',
+      selectionKey: '1X2-A',
+      selectionLabel: 'Away Win',
+      modelProbability: 55,
+      bookProbability: 46,
+      edgePts: 9,
+    }),
+    makeRow(makeMarket('x-h', 2.0, '1X2', 'Home Win'), {
+      family: 'Match Result',
+      selectionKey: '1X2-H',
+      selectionLabel: 'Home Win',
+      modelProbability: 65,
+      bookProbability: 50,
+      edgePts: 15,
+    }),
+  ];
+  const { container, rerender } = await renderView(
+    { marketType: 'Double Chance' },
+    rows
+  );
+
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  let text = container.textContent ?? '';
+  assert.match(text, /Double Chance sweetspot/);
+  assert.match(
+    text,
+    /Double Chance X2 · model >= 75% · decimal odds 1\.30-1\.70 · derived edge > 0/
+  );
+  assert.match(text, /X2 \(Draw or Away\)/);
+  assert.doesNotMatch(text, /12 \(Home or Away\)/);
+
+  await act(async () => {
+    familyChip(container, 'Match Result').click();
+  });
+  await rerender();
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  text = container.textContent ?? '';
+  assert.match(text, /Match Result sweetspot \(provisional\)/);
+  assert.match(
+    text,
+    /Match Result Away win · model >= 50% · decimal odds 1\.70-2\.20 · derived edge > 0/
+  );
+  assert.match(text, /Away Win/);
+  assert.doesNotMatch(text, /Home Win/);
+});
+
+test('the BTTS tab keeps its baseline rule and bad-zone banner', async () => {
+  const rows = [
+    makeRow(makeMarket('b-yes-good', 1.45, 'BTTS', 'BTTS Yes'), {
+      modelProbability: 75,
+      bookProbability: 62,
+      edgePts: 13,
+    }),
+    makeRow(makeMarket('b-yes-bad', 1.4, 'BTTS', 'BTTS Yes'), {
+      selectionKey: 'BTTS-YES',
+      selectionLabel: 'BTTS Yes',
+      modelProbability: 54,
+      bookProbability: 50,
+      edgePts: 4,
+    }),
+    makeRow(makeMarket('b-no', 1.4, 'BTTS', 'BTTS No'), {
+      selectionKey: 'BTTS-NO',
+      selectionLabel: 'BTTS No',
+      modelProbability: 80,
+      bookProbability: 70,
+      edgePts: 10,
+    }),
+  ];
+  const { container } = await renderView({ marketType: 'BTTS' }, rows);
+
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  const text = container.textContent ?? '';
+  assert.match(text, /BTTS sweetspot \(legacy\)/);
+  assert.match(
+    text,
+    /BTTS Yes · model >= 65% · decimal odds 1\.30-1\.50 · derived edge > 0/
+  );
+  assert.match(text, /3 picks \(2 Yes\) · 1 sweetspot · 1 bad-zone/);
+
+  await act(async () => {
+    sweetspotToggle(container).click();
+  });
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 3);
 });

@@ -29,10 +29,12 @@ import { matchesStatusFilter } from '../../utils/fixtureStatus.ts';
 import { fmtCount, fmtFixed, fmtPercent } from '../../utils/format.ts';
 import { formatOddsValue } from '../../utils/oddsFormat.ts';
 import {
-  BTTS_SWEETSPOT_RULE,
-  bttsSweetspotRuleLabel,
-  isBttsSweetspotPick,
-} from '../../utils/bttsSweetspot.ts';
+  isMarketSweetspotPick,
+  isSweetspotBadZonePick,
+  marketSweetspotRuleLabel,
+  sweetspotRuleFor,
+  type SweetspotMarketType,
+} from '../../utils/marketSweetspots.ts';
 import {
   SORT_ASC,
   SORT_DESC,
@@ -97,6 +99,13 @@ const BASIS_TITLES: Record<ProbabilityBasis, string> = {
   both: 'Every estimate the pick carries must clear the floor.',
 };
 
+const DEFAULT_SWEETSPOT_ONLY: Record<SweetspotMarketType, boolean> = {
+  BTTS: true,
+  Goals: true,
+  'Double Chance': true,
+  '1X2': true,
+};
+
 const PICK_SORT_CHOICES: ReadonlyArray<RecordSortChoice> = [
   { key: 'default', label: 'Strongest first' },
   { key: 'kickoff', label: 'Kick-off', defaultDirection: SORT_ASC },
@@ -127,7 +136,9 @@ export function ScoredPicksView({
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState<PickMode>('scored');
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_SIZE);
-  const [bttsSweetspotOnly, setBttsSweetspotOnly] = useState(true);
+  const [sweetspotOnly, setSweetspotOnly] = useState<
+    Record<SweetspotMarketType, boolean>
+  >(DEFAULT_SWEETSPOT_ONLY);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {}
   );
@@ -225,12 +236,21 @@ export function ScoredPicksView({
     return MARKET_FAMILY_ORDER.filter((type) => present.has(type));
   }, [rows]);
 
+  const activeSweetspotRule = sweetspotRuleFor(filters.marketType);
+  const activeSweetspotOnly = activeSweetspotRule
+    ? sweetspotOnly[activeSweetspotRule.marketType]
+    : false;
+
   // Search and the edge floor are view-local. The shared slate filters are
   // applied on top of that same base, so facet counts and the table agree.
   const baseRows = useMemo(() => {
     const query = search.trim().toLowerCase();
     return rows.filter((row) => {
-      if (filters.marketType === 'BTTS' && bttsSweetspotOnly && !isBttsSweetspotPick(row, BTTS_SWEETSPOT_RULE)) {
+      if (
+        activeSweetspotRule &&
+        activeSweetspotOnly &&
+        !isMarketSweetspotPick(row, activeSweetspotRule)
+      ) {
         return false;
       }
       // League and match state are part of the shared slate query, set from
@@ -254,7 +274,16 @@ export function ScoredPicksView({
         row.family.toLowerCase().includes(query)
       );
     });
-  }, [rows, edgeFilter, search, filters.status, filters.leagueIds, filters.marketType, bttsSweetspotOnly]);
+  }, [
+    rows,
+    edgeFilter,
+    search,
+    filters.status,
+    filters.leagueIds,
+    filters.marketType,
+    activeSweetspotRule,
+    activeSweetspotOnly,
+  ]);
 
   const facets = useMemo(
     () => scoredPickFacets(baseRows, filters),
@@ -416,36 +445,48 @@ export function ScoredPicksView({
             />
           </div>
 
-          {filters.marketType === 'BTTS' && (() => {
-            const bttsRows = rows.filter((r) => r.marketType === 'BTTS');
-            const bttsYesRows = bttsRows.filter((r) => (r.selectionLabel || '').toLowerCase().includes('yes'));
-            const sweetspotRows = bttsRows.filter((r) => isBttsSweetspotPick(r, BTTS_SWEETSPOT_RULE));
-            const badZoneRows = bttsYesRows.filter((r) => {
-              const odds = r.odds;
-              const fair = r.modelProbability;
-              if (fair === null) return false;
-              return odds >= 1.7 || fair < 55 || (fair >= 50 && fair < 60 && odds >= 1.5 && odds <= 1.8);
-            });
+          {activeSweetspotRule && (() => {
+            const rule = activeSweetspotRule;
+            const familyRows = rows.filter(
+              (r) => r.marketType === rule.marketType
+            );
+            const targetRows = familyRows.filter((r) =>
+              rule.selectionKeys.includes(r.selectionKey)
+            );
+            const sweetspotRows = familyRows.filter((r) =>
+              isMarketSweetspotPick(r, rule)
+            );
+            const badZoneRows = rule.badZone
+              ? familyRows.filter((r) => isSweetspotBadZonePick(r, rule))
+              : [];
             return (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-                      BTTS sweetspot
+                      {rule.bannerTitle}
+                      {rule.status !== 'derived' ? ` (${rule.status})` : ''}
                     </p>
                     <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                      {bttsSweetspotRuleLabel(BTTS_SWEETSPOT_RULE)} ·{' '}
-                      {fmtCount(bttsRows.length)} picks ({fmtCount(bttsYesRows.length)}{' '}
-                      Yes) · {fmtCount(sweetspotRows.length)} sweetspot ·{' '}
-                      {fmtCount(badZoneRows.length)} bad-zone
+                      {marketSweetspotRuleLabel(rule)} ·{' '}
+                      {fmtCount(familyRows.length)} picks (
+                      {fmtCount(targetRows.length)} {rule.selectionSummary}) ·{' '}
+                      {fmtCount(sweetspotRows.length)} sweetspot
+                      {rule.badZone
+                        ? ` · ${fmtCount(badZoneRows.length)} bad-zone`
+                        : ''}
                     </p>
                   </div>
                   <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={bttsSweetspotOnly}
+                      checked={activeSweetspotOnly}
                       onChange={(e) => {
-                        setBttsSweetspotOnly(e.target.checked);
+                        const checked = e.target.checked;
+                        setSweetspotOnly((previous) => ({
+                          ...previous,
+                          [rule.marketType]: checked,
+                        }));
                         setVisibleLimit(LIST_PAGE_SIZE);
                       }}
                       className="accent-emerald-700"
