@@ -8,6 +8,7 @@ import type {
 } from '../types/analytics.ts';
 import {
   DEFAULT_POSITIVE_READ_FILTERS,
+  NEW_USER_POSITIVE_READ_FILTERS,
   POSITIVE_READ_FILTER_STORAGE_KEY,
   activePositiveReadFilterCount,
   applyPositiveReadFilters,
@@ -222,8 +223,9 @@ test('filter state round-trips through storage and degrades safely', () => {
   });
 
   storage.setItem(POSITIVE_READ_FILTER_STORAGE_KEY, '{bad json');
-  assert.deepEqual(loadPositiveReadFilters(asStorage(storage)), DEFAULT_POSITIVE_READ_FILTERS);
-  assert.deepEqual(loadPositiveReadFilters(null), DEFAULT_POSITIVE_READ_FILTERS);
+  // New users / unreadable storage fall back to the safer high-evidence default.
+  assert.deepEqual(loadPositiveReadFilters(asStorage(storage)), NEW_USER_POSITIVE_READ_FILTERS);
+  assert.deepEqual(loadPositiveReadFilters(null), NEW_USER_POSITIVE_READ_FILTERS);
 
   const throwing = {
     getItem: () => {
@@ -233,7 +235,7 @@ test('filter state round-trips through storage and degrades safely', () => {
       throw new Error('blocked');
     },
   } as unknown as Storage;
-  assert.deepEqual(loadPositiveReadFilters(throwing), DEFAULT_POSITIVE_READ_FILTERS);
+  assert.deepEqual(loadPositiveReadFilters(throwing), NEW_USER_POSITIVE_READ_FILTERS);
   assert.doesNotThrow(() => savePositiveReadFilters(state, throwing));
 });
 

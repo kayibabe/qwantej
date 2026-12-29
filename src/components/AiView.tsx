@@ -48,6 +48,7 @@ interface AiViewProps {
   maxLegs: number;
   canApplyTicket: boolean;
   onGoToSlate: () => void;
+  onGoToSaved?: () => void;
   onApplyTicket: (legs: AiTicketLeg[], filters?: AiDeskTicketFilters) => void;
 }
 
@@ -357,6 +358,7 @@ export function AiView({
   maxLegs,
   canApplyTicket,
   onGoToSlate,
+  onGoToSaved,
   onApplyTicket,
 }: AiViewProps) {
   const [marketFilter, setMarketFilter] = useState('all');
@@ -640,14 +642,14 @@ export function AiView({
       </div>
 
       <DataCard
-        title="Model controls"
-        subtitle="Filter price pool, risk and confidence bar"
+        title="Pick filters"
+        subtitle="Filter the ranked shortlist (does not change the ticket risk mode)"
         actions={
           loading ? <InlineLoading label="Recomputing…" /> : null
         }
         bodyClassName="px-4 py-3"
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block">
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
               Market
@@ -679,20 +681,6 @@ export function AiView({
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Risk mode � ticket
-            </span>
-            <select
-              value={riskMode}
-              onChange={(event) => setRiskMode(event.target.value as AiRiskMode)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-            >
-              {RISK_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
               Min model score · {minScore}
             </span>
             <input
@@ -706,7 +694,7 @@ export function AiView({
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Min EV · {minEvPct.toFixed(1)}%
+              Min stressed EV · {minEvPct.toFixed(1)}%
             </span>
             <input
               type="range"
@@ -718,18 +706,10 @@ export function AiView({
               className="w-full accent-emerald-700"
             />
           </label>
-          <div className="flex items-end">
-            <button
-              type="button"
-              onClick={() => void generate()}
-              disabled={building || picks.length === 0}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {building ? 'Building…' : 'Build research ticket'}
-            </button>
-          </div>
         </div>
+        <p className="mt-3 text-xs text-slate-500">
+          Next step: review the ranked picks, then use the gated research ticket on the right (2-5 legs, policy-checked).
+        </p>
       </DataCard>
 
       {error && (
@@ -775,22 +755,53 @@ export function AiView({
                 subtitle={picksSummary}
                 actions={
                   picks.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onApplyTicket(picks.map(toLeg), currentAiFilters())
-                      }
-                      disabled={!canApplyTicket}
-                      title={
-                        canApplyTicket
-                          ? `Add all ${picks.length} visible picks to a wide research ticket`
-                          : 'Load the matchday slate first'
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add all to ticket
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const eligible = picks.filter((p) => (p.calibration?.status ?? 'unavailable') !== 'poor');
+                          const blocked = picks.length - eligible.length;
+                          const legs = eligible.slice(0, AI_MAX_ACCUMULATOR_LEGS).map(toLeg);
+                          if (legs.length === 0) {
+                            window.alert('All visible picks are blocked because calibration is poor.');
+                            return;
+                          }
+                          if (blocked > 0) {
+                            const ok = window.confirm(
+                              `Add ${legs.length} pick(s) to a research ticket.\n\n${blocked} poor-calibration pick(s) were excluded (hard-blocked). Thin/unavailable picks are allowed but shown as unverified.`
+                            );
+                            if (!ok) return;
+                          }
+                          onApplyTicket(legs, currentAiFilters());
+                        }}
+                        disabled={!canApplyTicket}
+                        title={
+                          canApplyTicket
+                            ? `Add the top ${Math.min(picks.length, AI_MAX_ACCUMULATOR_LEGS)} visible picks (poor calibration excluded, unverified warned).`
+                            : 'Load the matchday slate first'
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        {picks.length > AI_MAX_ACCUMULATOR_LEGS ? `Add top ${AI_MAX_ACCUMULATOR_LEGS} to ticket` : 'Add all visible to ticket'}
+                      </button>
+                      {picks.length > AI_MAX_ACCUMULATOR_LEGS && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ok = window.confirm(
+                              `Add all ${picks.length} visible picks to one wide research ticket?\n\nThis bypasses the ${AI_MAX_ACCUMULATOR_LEGS}-leg default cap and the 2-5 leg policy gate. It can create a noisy, low-coherence slip.`
+                            );
+                            if (!ok) return;
+                            onApplyTicket(picks.map(toLeg), currentAiFilters());
+                          }}
+                          disabled={!canApplyTicket}
+                          className="text-xs font-medium text-slate-500 underline-offset-2 hover:text-slate-700 hover:underline disabled:opacity-50 cursor-pointer"
+                        >
+                          Add all {picks.length} (wide)
+                        </button>
+                      )}
+                    </div>
                   ) : null
                 }
               >
@@ -849,6 +860,20 @@ export function AiView({
                                 Framework {pick.frameworkStatus.toLowerCase().replace(/_/g, ' ')}
                               </span>
                             )}
+                            {(() => {
+                              const status = pick.calibration?.status ?? 'unavailable';
+                              const tone = status === 'verified'
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                : status === 'thin'
+                                  ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                  : 'border-rose-200 bg-rose-50 text-rose-700';
+                              const label = status === 'unavailable' ? 'Uncalibrated' : `Calibration ${status}`;
+                              return (
+                                <span className={`rounded-full border px-2 py-0.5 text-xs font-bold uppercase ${tone}`} title={pick.calibration ? `${pick.calibration.settled} settled picks · Brier ${pick.calibration.brier.toFixed(3)}` : 'No settled calibration history for this selection'}>
+                                  {label}
+                                </span>
+                              );
+                            })()}
                             <span className={`rounded-full border px-2 py-0.5 text-xs font-bold uppercase ${frameworkTone(pick.frameworkStatus)}`}>
                               {pick.band}
                             </span>
@@ -875,8 +900,8 @@ export function AiView({
                             </p>
                           </div>
                           <div className="rounded-lg bg-slate-50 px-2.5 py-2">
-                            <p className="text-xs text-slate-500">Price check</p>
-                            <p className="font-mono text-sm font-bold text-slate-900">{pct(pick.evStress)}</p>
+                            <p className="text-xs text-slate-500">Stressed EV</p>
+                            <p className={`font-mono text-sm font-bold ${pnlTone(pick.evStress)}`}>{fmtSignedPercent(pick.evStress * 100)}</p>
                           </div>
                         </div>
 
@@ -910,18 +935,36 @@ export function AiView({
 
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                           <span className="text-xs text-slate-500">
-                            Stake {pct(pick.stakePct, 2)} · {signalCount(pick)} signals · calibration{' '}
-                            {pick.calibration?.status ?? 'unavailable'}
+                            Stake {pct(pick.stakePct, 2)} · {signalCount(pick)} signals
+                            {pick.calibration ? ` · calibration ${pick.calibration.status} (${pick.calibration.settled} settled, Brier ${pick.calibration.brier.toFixed(3)})` : ' · calibration unavailable (no settled history)'}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => onApplyTicket([toLeg(pick)])}
-                            disabled={!canApplyTicket}
-                            title={canApplyTicket ? 'Add to a wide research ticket; one leg per match in the ticket' : 'Load the matchday slate first'}
-                            className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
-                          >
-                            Add to ticket
-                          </button>
+                          {(() => {
+                            const calStatus = pick.calibration?.status ?? 'unavailable';
+                            const blocked = calStatus === 'poor';
+                            const warn = calStatus === 'unavailable' || calStatus === 'thin';
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (blocked) return;
+                                  onApplyTicket([toLeg(pick)]);
+                                }}
+                                disabled={!canApplyTicket || blocked}
+                                title={
+                                  !canApplyTicket
+                                    ? 'Load the matchday slate first'
+                                    : blocked
+                                      ? `Blocked: calibration is poor (${pick.calibration?.settled ?? 0} settled, Brier ${pick.calibration?.brier.toFixed(3) ?? 'n/a'}). Not enough reliable evidence.`
+                                      : warn
+                                        ? `Calibration is ${calStatus} - limited evidence (shown as warning). You can still add it for research.`
+                                        : 'Add this single pick to a research ticket (one leg per match). Prefer the gated ticket for a policy-checked slip.'
+                                }
+                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                              >
+                                {blocked ? 'Blocked (poor calibration)' : 'Add pick to ticket'}
+                              </button>
+                            );
+                          })()}
                         </div>
                       </li>
                     ))}
@@ -938,8 +981,8 @@ export function AiView({
 
             <div className="lg:col-span-5 min-w-0 space-y-3">
               <DataCard
-                title="AI strategy ticket"
-                subtitle="Auto-built · 2–5 legs · EV/stress-EV, joint probability and exposure gates"
+                title="Gated research ticket"
+                subtitle="Policy-checked 2-5 legs · separate matches · EV/stress-EV, joint probability and exposure gates"
                 actions={
                   visibleTicket ? (
                     <button
@@ -953,6 +996,36 @@ export function AiView({
                   ) : null
                 }
               >
+                <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Ticket risk mode (affects ticket only)
+                    </span>
+                    <select
+                      value={riskMode}
+                      onChange={(event) => setRiskMode(event.target.value as AiRiskMode)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                    >
+                      {RISK_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Changes the ticket builder rules. It does not refetch or rerank the pick list.
+                  </p>
+                  {!visibleTicket && (
+                    <button
+                      type="button"
+                      onClick={() => void generate()}
+                      disabled={building || picks.length === 0}
+                      className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      {building ? 'Building…' : 'Build research ticket'}
+                    </button>
+                  )}
+                </div>
                 {!visibleTicket ? (
                   <EmptyState
                     title="No research ticket yet"
@@ -1057,13 +1130,24 @@ export function AiView({
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => onApplyTicket(visibleTicket.legs)}
+                        onClick={() => {
+                          const overall = performance?.accumulators?.rows?.find((row) => row.key === 'overall');
+                          const avgClv = overall?.avgClvPct ?? null;
+                          const clvSample = overall?.clvSample ?? 0;
+                          if (avgClv !== null && avgClv < 0 && clvSample >= 20) {
+                            const ok = window.confirm(
+                              `Archived AI Desk accumulators show negative average CLV (${avgClv.toFixed(2)}% over ${clvSample} tickets).\n\nThis is a warning sign, not proof of value. Load this gated ticket anyway?`
+                            );
+                            if (!ok) return;
+                          }
+                          onApplyTicket(visibleTicket.legs);
+                        }}
                         disabled={!canApplyTicket}
-                        title={canApplyTicket ? 'Load into a wide research ticket; the 2�5 leg recommendation policy is not applied' : 'Load the matchday slate first'}
+                        title={canApplyTicket ? 'Load this policy-checked 2-5 leg ticket into Ticket Review (research only; not a recommendation)' : 'Load the matchday slate first'}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
                       >
                         <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-                        Load into ticket
+                        Load gated ticket
                       </button>
                       <button
                         type="button"
@@ -1081,7 +1165,7 @@ export function AiView({
                 </p>
               </DataCard>
 
-              <DataCard title="How the free models work" subtitle="Ranking and ticket rules">
+              <DataCard title="How the free models work" subtitle="Ranking and ticket rules (reference)" collapsible defaultOpen={false}>
                 <div className="space-y-2 text-xs leading-relaxed text-slate-600">
                   <p className="flex gap-2">
                     <Filter className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
@@ -1095,7 +1179,7 @@ export function AiView({
                   <p className="flex gap-2">
                     <Layers3 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
                     <span>
-                      Tickets use 2�5 legs from separate matches (one per match, max two per
+                      Tickets use 2-5 legs from separate matches (one per match, max two per
                       league, three market types preferred), with a per-leg EV gate (≥4%, or
                       +7% below 1.25), ~20% joint probability and +5% ticket EV. Stakes use
                       quarter-Kelly capped at 1% per ticket (0.25% for small lottery tickets;
@@ -1118,7 +1202,9 @@ export function AiView({
       {briefing && (
         <DataCard
           title="What the models read"
-          subtitle="Existing workbench sources · no paid feed or extra upstream calls"
+          subtitle="Existing workbench sources · no paid feed or extra upstream calls (reference)"
+          collapsible
+          defaultOpen={false}
         >
           {(briefing.inputs ?? []).length > 0 && (
             <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -1169,7 +1255,9 @@ export function AiView({
 
       <DataCard
         title="Historical performance"
-        subtitle="Archived picks graded flat 1u · live vs replayed"
+        subtitle="Archived picks and tickets graded flat 1u · live vs replayed (audit record)"
+        collapsible
+        defaultOpen={false}
         actions={
           <button
             type="button"
@@ -1182,6 +1270,12 @@ export function AiView({
           </button>
         }
       >
+        {onGoToSaved && (
+          <p className="mb-3 text-xs text-slate-500">
+            Your own saved AI Desk ticket outcomes are in{' '}
+            <button type="button" onClick={onGoToSaved} className="font-semibold text-emerald-800 underline-offset-2 hover:underline cursor-pointer">Saved Tickets → Performance</button>.
+          </p>
+        )}
         {performanceError ? (
           <p className="text-sm text-rose-700">{performanceError}</p>
         ) : performanceLoading ? (
@@ -1233,6 +1327,59 @@ export function AiView({
               One snapshot per fixture/market per matchday. Voids are excluded from hit rate
               and ROI. Lower Brier is better; replayed snapshots are backfilled, not live.
             </p>
+
+            {performance.accumulators && (
+              <div className="mt-4 border-t border-slate-200 pt-4 space-y-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Accumulator ticket record</p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {performance.accumulators.sample.dedupedTickets} archived tickets · {performance.accumulators.sample.settled} settled · {performance.accumulators.sample.pending} pending · {performance.accumulators.sample.clvTickets} with CLV
+                  </p>
+                </div>
+                {performance.accumulators.rows.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[620px] text-left text-sm">
+                      <caption className="sr-only">Archived AI Desk accumulator performance</caption>
+                      <thead>
+                        <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                          <th className="py-2 pr-3 font-semibold">Segment</th>
+                          <th className="py-2 pr-3 text-right font-semibold">Settled</th>
+                          <th className="py-2 pr-3 text-right font-semibold">Hit rate</th>
+                          <th className="py-2 pr-3 text-right font-semibold">ROI</th>
+                          <th className="py-2 pr-3 text-right font-semibold">Profit</th>
+                          <th className="py-2 pr-3 text-right font-semibold">Avg odds</th>
+                          <th className="py-2 text-right font-semibold">Avg CLV</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {performance.accumulators.rows.map((row) => (
+                          <tr key={row.key} className="border-b border-slate-100 last:border-0">
+                            <td className={`py-2 pr-3 ${row.key === 'overall' ? 'font-semibold text-slate-800' : 'text-slate-600'}`}>{row.label}</td>
+                            <td className="py-2 pr-3 text-right font-mono text-slate-700">{row.settled}</td>
+                            <td className="py-2 pr-3 text-right font-mono text-slate-700">{row.hitRate === null ? '—' : `${row.hitRate.toFixed(1)}%`}</td>
+                            <td className={`py-2 pr-3 text-right font-mono ${pnlTone(row.roiPct ?? 0)}`}>{fmtSignedPercent(row.roiPct)}</td>
+                            <td className={`py-2 pr-3 text-right font-mono ${pnlTone(row.profitUnits)}`}>{fmtUnits(row.profitUnits)}</td>
+                            <td className="py-2 pr-3 text-right font-mono text-slate-700">{row.avgOdds === null ? '—' : row.avgOdds.toFixed(2)}</td>
+                            <td className={`py-2 text-right font-mono ${pnlTone(row.avgClvPct ?? 0)}`}>
+                              {row.avgClvPct === null ? '—' : `${row.avgClvPct >= 0 ? '+' : ''}${row.avgClvPct.toFixed(2)}%`}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {performance.accumulators.flaggedSegments.length > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <strong>Flagged segments (negative CLV, review before auto-use):</strong>{' '}
+                    {performance.accumulators.flaggedSegments.join(', ')}
+                  </div>
+                )}
+                <p className="text-xs leading-relaxed text-slate-500">
+                  Ticket CLV compares the ticket price to closing price. Negative CLV over a meaningful sample is a warning sign, not proof of value.
+                </p>
+              </div>
+            )}
           </div>
         )}
       </DataCard>

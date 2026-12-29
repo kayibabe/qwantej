@@ -446,7 +446,11 @@ export default function App() {
     persistFixtureSnapshots(fixtureSnapshots, savedTicketDatesRef.current);
   }, [fixtureSnapshots]);
 
-  useTicketArchiveSync(savedTickets, setSavedTickets, knownTicketIdsRef);
+  const { storageWarning: ticketStorageWarning } = useTicketArchiveSync(
+    savedTickets,
+    setSavedTickets,
+    knownTicketIdsRef
+  );
 
   useEffect(() => {
     saveSlateFilterState(filters);
@@ -1637,25 +1641,24 @@ export default function App() {
             maxLegs={maxLegs}
             canApplyTicket={Boolean(viewSlate)}
             onGoToSlate={() => navigate('slate')}
+            onGoToSaved={() => {
+              selectSection('performance');
+              navigate('saved');
+            }}
             onApplyTicket={handleApplyAiTicket}
           />
-        ) : activeTab === 'positive-reads' ? (
-          <PositiveReadMatches
-            strategy={strategy}
-            todayDate={todayDate}
-            refreshKey={slateRefreshKey}
-            selectedDate={selectedDate}
-            onAddPicks={handleAddPositiveReadPicks}
-            onOpenTicket={() => navigate('acca')}
-          />
-        ) : activeTab === 'roi-research' ? (
+        ) : activeTab === 'positive-reads' || activeTab === 'roi-research' ? (
           <RoiResearchView
             strategy={strategy}
             selectedDate={selectedDate}
             displayDate={viewSlate?.displayDate || selectedDate}
-            activeSection={activeSection}
+            todayDate={todayDate}
+            refreshKey={slateRefreshKey}
+            activeSection={activeSection ?? (activeTab === 'positive-reads' ? 'today' : 'overview')}
             onSectionChange={selectSection}
             onGoToSlate={() => navigate('slate')}
+            onAddPicks={handleAddPositiveReadPicks}
+            onOpenTicket={() => navigate('acca')}
           />
         ) : activeTab === 'saved' ? (
           <SavedSlipsView
@@ -1666,6 +1669,7 @@ export default function App() {
             selectedDate={selectedDate}
             hasCurrentTicket={selectedLegs.length > 0}
             activeSection={activeSection}
+            storageWarning={ticketStorageWarning}
             onSectionChange={selectSection}
             onLoadTicket={handleLoadTicket}
             onDeleteTicket={handleDeleteTicket}
@@ -1763,6 +1767,7 @@ export default function App() {
                     onClearAll={handleClearLegs}
                     onSaveTicket={handleSaveTicket}
                     isTicketSaved={isCurrentTicketSaved}
+                    storageWarning={ticketStorageWarning}
                     boostState={boostState}
                     onResearchBoost={handleResearchBoost}
                   />
@@ -1790,6 +1795,7 @@ export default function App() {
                 onRemoveLeg={handleRemoveLeg}
                 onClearAll={handleClearLegs}
                 isTicketSaved={isCurrentTicketSaved}
+                storageWarning={ticketStorageWarning}
               />
             )}
 

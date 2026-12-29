@@ -186,6 +186,47 @@ const performance = {
       residualAuc: 0.6,
     },
   ],
+  accumulators: {
+    sample: {
+      snapshots: 2,
+      archivedTickets: 3,
+      dedupedTickets: 2,
+      settled: 2,
+      wins: 1,
+      losses: 1,
+      voids: 0,
+      pending: 0,
+      clvTickets: 2,
+    },
+    rows: [
+      {
+        key: 'overall',
+        label: 'All AI Desk accumulators',
+        settled: 2,
+        legs: 6,
+        wins: 1,
+        losses: 1,
+        voids: 0,
+        hitRate: 50,
+        roiPct: -5,
+        profitUnits: -0.1,
+        avgOdds: 3.2,
+        avgLegs: 3,
+        avgJointProbabilityPct: 28,
+        brierModel: 0.24,
+        brierFair: 0.25,
+        logLossModel: 0.7,
+        logLossFair: 0.72,
+        clvSample: 2,
+        avgClvPct: -1.5,
+      },
+    ],
+    byMarket: [],
+    byLeague: [],
+    byOddsBand: [],
+    byLegCount: [],
+    flaggedSegments: [],
+  },
 };
 
 async function renderAiView(
@@ -285,19 +326,19 @@ test('the ranked-picks summary and add-to-ticket buttons follow the score bar', 
   const text = () => container.textContent ?? '';
 
   assert.match(text(), /2 selections clear the model-score bar of 60/);
-  assert.equal(buttons(container, 'Add to ticket').length, 2);
+  assert.equal(buttons(container, 'Add pick to ticket').length, 2);
   assert.match(text(), /Picks above bar\s*2\s*of 3 eligible/);
   assert.match(text(), /Framework rejected/);
 
   await setScoreBar(container, 70);
   assert.match(text(), /1 selections clear the model-score bar of 70/);
-  assert.equal(buttons(container, 'Add to ticket').length, 1);
+  assert.equal(buttons(container, 'Add pick to ticket').length, 1);
   assert.match(text(), /Picks above bar\s*1\s*of 3 eligible/);
   assert.doesNotMatch(text(), /Framework rejected/);
 
   await setScoreBar(container, 90);
   assert.match(text(), /No priced selection .* clears the model-score bar of 90/);
-  assert.equal(buttons(container, 'Add to ticket').length, 0);
+  assert.equal(buttons(container, 'Add pick to ticket').length, 0);
   assert.equal(buttons(container, 'Lower threshold to 40').length, 1);
 });
 
@@ -343,7 +384,7 @@ test('Add all to slip carries the active model filters', async () => {
   await selectOption(container, 1, 'Test League');
   await selectOption(container, 2, 'conservative');
   await setScoreBar(container, 70);
-  await click(container, 'Add all to ticket');
+  await click(container, 'Add all visible to ticket');
 
   assert.equal(applied.length, 1);
   assert.equal(applied[0].legs.length, 1);

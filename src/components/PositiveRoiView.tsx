@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AccaStrategy, SettlementStatus } from '../types/fixtures.ts';
 import type {
+  PositiveReadPick,
   QualifiedPicksResponse,
   RoiAccaResponse,
   RoiRegistryEntry,
   RoiRegistryStatus,
 } from '../types/analytics.ts';
+import { PositiveReadMatches } from './analytics/PositiveReadMatches.tsx';
 import { apiFetch } from '../utils/api.ts';
 import {
   SORT_ASC,
@@ -47,22 +49,33 @@ interface PositiveRoiViewProps {
   strategy: AccaStrategy;
   selectedDate: string;
   displayDate: string;
+  todayDate: string;
+  refreshKey?: number;
   /** Deep-linkable page selected in the research tab strip. */
   activeSection?: string;
   onSectionChange: (id: string) => void;
   onGoToSlate: () => void;
+  onAddPicks?: (picks: PositiveReadPick[]) => number;
+  onOpenTicket?: () => void;
 }
 
-/** Read-only research view of the promoted-ROI whitelist and its daily table. */
+/** Combined ROI evidence workspace: today's reads plus promoted-ROI research. */
 export function PositiveRoiView({
   strategy,
   selectedDate,
   displayDate,
+  todayDate,
+  refreshKey = 0,
   activeSection,
   onSectionChange,
   onGoToSlate,
+  onAddPicks,
+  onOpenTicket,
 }: PositiveRoiViewProps) {
-  const currentSection = resolvePositiveRoiSection(activeSection);
+  const currentSection = resolvePositiveRoiSection(
+    activeSection,
+    activeSection === 'today' ? 'today' : 'overview'
+  );
   const [qualified, setQualified] = useState<QualifiedPicksResponse | null>(null);
   const [registry, setRegistry] = useState<RoiRegistryEntry[]>([]);
   const [ticket, setTicket] = useState<RoiAccaResponse | null>(null);
@@ -123,8 +136,8 @@ export function PositiveRoiView({
   }, [selectedDate, strategy]);
 
   useEffect(() => {
-    // The combination study owns its own data; avoid a redundant research fetch.
-    if (currentSection === 'combination-roi') return;
+    // The combination study and today's reads own their own data.
+    if (currentSection === 'combination-roi' || currentSection === 'today') return;
     void load();
   }, [currentSection, load]);
 
@@ -191,7 +204,7 @@ export function PositiveRoiView({
 
   if (currentSection === 'combination-roi') {
     return (
-      <section aria-label="Combination ROI research" className="space-y-6">
+      <section aria-label="ROI evidence workspace" className="space-y-6">
         <PositiveRoiSectionNav
           activeId={currentSection}
           onSelect={onSectionChange}
@@ -209,8 +222,27 @@ export function PositiveRoiView({
     );
   }
 
+  if (currentSection === 'today') {
+    return (
+      <section aria-label="ROI evidence workspace" className="space-y-6">
+        <PositiveRoiSectionNav
+          activeId={currentSection}
+          onSelect={onSectionChange}
+        />
+        <PositiveReadMatches
+          strategy={strategy}
+          todayDate={todayDate}
+          refreshKey={refreshKey}
+          selectedDate={selectedDate}
+          onAddPicks={onAddPicks}
+          onOpenTicket={onOpenTicket}
+        />
+      </section>
+    );
+  }
+
   return (
-    <section aria-label="Promoted ROI research" className="space-y-6">
+    <section aria-label="ROI evidence workspace" className="space-y-6">
       <PositiveRoiSectionNav
         activeId={currentSection}
         onSelect={onSectionChange}

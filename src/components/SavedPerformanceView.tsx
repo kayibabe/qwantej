@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
 import type { SavedTicket } from '../types/fixtures.ts';
+import type { SlipOrigin } from '../utils/ticketNaming.ts';
+import { SLIP_ORIGIN_LABELS, originFromTicketName } from '../utils/ticketNaming.ts';
 import type { SlipActivityData } from '../utils/slipActivity.ts';
+import { fmtSignedPercent, fmtUnits } from '../utils/format.ts';
+import { pnlTone } from '../utils/uiTone.ts';
+import { DataCard } from './ui/DataCard.tsx';
 import { SlipPerformancePanel } from './SlipPerformancePanel.tsx';
 import { RecentActivityList } from './tickets/RecentActivityList.tsx';
 import { EmptyState } from './ui/States.tsx';
@@ -48,6 +53,27 @@ export function SavedPerformanceView({
     [savedTickets, settlements]
   );
 
+  const byOrigin = useMemo(() => {
+    const rows = new Map<SlipOrigin, { origin: SlipOrigin; saved: number; settled: number; wins: number; profitUnits: number; staked: number }>();
+    for (const ticket of savedTickets) {
+      const origin = (originFromTicketName(ticket.name) ?? 'manual') as SlipOrigin;
+      const row = rows.get(origin) ?? { origin, saved: 0, settled: 0, wins: 0, profitUnits: 0, staked: 0 };
+      row.saved += 1;
+      const entry = settlements.get(ticket.id);
+      if (entry && entry.settlement.status !== 'Pending') {
+        row.settled += 1;
+        if (entry.settlement.status === 'Win') row.wins += 1;
+        if (entry.settlement.status === 'Win' || entry.settlement.status === 'Lost') {
+          const stake = ticket.stake ?? 0;
+          row.staked += stake;
+          row.profitUnits += entry.settlement.settledReturn - stake;
+        }
+      }
+      rows.set(origin, row);
+    }
+    return [...rows.values()].sort((a, b) => b.saved - a.saved);
+  }, [savedTickets, settlements]);
+
   if (savedTickets.length === 0) {
     return (
       <EmptyState
@@ -76,6 +102,47 @@ export function SavedPerformanceView({
         todayDate={todayDate}
         selectedDate={selectedDate}
       />
+
+      <DataCard
+        title="Your ticket record by source"
+        subtitle="Per-user feedback loop: how tickets from each source settled (your saved slips only)"
+      >
+        {byOrigin.length === 0 ? (
+          <p className="text-sm text-slate-500">No saved tickets yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <caption className="sr-only">Saved ticket performance by source</caption>
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                  <th className="py-2 pr-3 font-semibold">Source</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Saved</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Settled</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Wins</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Profit</th>
+                  <th className="py-2 text-right font-semibold">ROI</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byOrigin.map((row) => {
+                  const roi = row.staked > 0 ? (row.profitUnits / row.staked) * 100 : null;
+                  return (
+                    <tr key={row.origin} className="border-b border-slate-100 last:border-0">
+                      <td className="py-2 pr-3 font-medium text-slate-800">{SLIP_ORIGIN_LABELS[row.origin] ?? row.origin}</td>
+                      <td className="py-2 pr-3 text-right font-mono text-slate-700">{row.saved}</td>
+                      <td className="py-2 pr-3 text-right font-mono text-slate-700">{row.settled}</td>
+                      <td className="py-2 pr-3 text-right font-mono text-slate-700">{row.wins}</td>
+                      <td className={`py-2 pr-3 text-right font-mono ${pnlTone(row.profitUnits)}`}>{fmtUnits(row.profitUnits)}</td>
+                      <td className={`py-2 text-right font-mono ${pnlTone(roi ?? 0)}`}>{fmtSignedPercent(roi)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-slate-500">Based on your saved tickets only. This is personal record-keeping, not a global model claim.</p>
+          </div>
+        )}
+      </DataCard>
 
       <RecentActivityList
         rows={recent}

@@ -47,6 +47,13 @@ export const DEFAULT_POSITIVE_READ_FILTERS: PositiveReadFilterState = {
   query: '',
 };
 
+/** New users (no saved filters) start with a safer, higher-evidence view. */
+export const NEW_USER_POSITIVE_READ_FILTERS: PositiveReadFilterState = {
+  ...DEFAULT_POSITIVE_READ_FILTERS,
+  quality: 'qualified',
+  smallSample: 'exclude',
+};
+
 export const POSITIVE_READ_FILTER_STORAGE_KEY =
   'qwantej:positive-read-filters:v1';
 
@@ -119,14 +126,14 @@ export function parsePositiveReadFilters(raw: unknown): PositiveReadFilterState 
 export function loadPositiveReadFilters(
   storage: Storage | null = availableStorage()
 ): PositiveReadFilterState {
-  if (!storage) return DEFAULT_POSITIVE_READ_FILTERS;
+  if (!storage) return NEW_USER_POSITIVE_READ_FILTERS;
 
   try {
     const raw = storage.getItem(POSITIVE_READ_FILTER_STORAGE_KEY);
-    if (!raw) return DEFAULT_POSITIVE_READ_FILTERS;
+    if (!raw) return NEW_USER_POSITIVE_READ_FILTERS;
     return parsePositiveReadFilters(JSON.parse(raw));
   } catch {
-    return DEFAULT_POSITIVE_READ_FILTERS;
+    return NEW_USER_POSITIVE_READ_FILTERS;
   }
 }
 

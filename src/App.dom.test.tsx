@@ -1525,7 +1525,7 @@ test('an AI Desk add-all slip keeps its filter name through review and save', as
 
   const container = await renderApp();
   await waitFor(() => {
-    const button = buttonIn(container, 'Add all to ticket');
+    const button = buttonIn(container, 'Add all visible to ticket');
     return button !== null && !button.disabled;
   }, 'an enabled AI Desk add-all button');
 
@@ -1550,7 +1550,7 @@ test('an AI Desk add-all slip keeps its filter name through review and save', as
     slider.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
 
-  await click(requireButton(container, 'Add all to ticket'));
+  await click(requireButton(container, 'Add all visible to ticket'));
 
   const reviewTab = navButton(container, 'Ticket Review');
   assert.ok(reviewTab, 'expected the Ticket Review tab');

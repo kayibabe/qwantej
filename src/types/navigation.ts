@@ -87,12 +87,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       {
         id: 'positive-reads',
         label: 'Positive Reads',
-        description: 'Model angles that read positive across the board.',
+        description: "Today's model angles with positive historical reads (same ROI workspace).",
       },
       {
         id: 'roi-research',
         label: 'ROI Research',
-        description: 'Promoted ROI angles, combinations and historical returns.',
+        description: 'Registry, combinations and historical ROI evidence (same ROI workspace).',
         minRole: 'pro',
       },
     ],

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { HelpCircle } from 'lucide-react';
+import { ChevronDown, HelpCircle } from 'lucide-react';
 import { METRIC_INFO } from '../../utils/uiTone.ts';
 
 interface DataCardProps {
@@ -10,6 +10,10 @@ interface DataCardProps {
   className?: string;
   bodyClassName?: string;
   labelledBy?: string;
+  /** When true, the card body can be collapsed. */
+  collapsible?: boolean;
+  /** Initial open state for collapsible cards. Defaults to true. */
+  defaultOpen?: boolean;
 }
 
 /** The standard white bordered surface used by every data view. */
@@ -21,31 +25,63 @@ export function DataCard({
   className = '',
   bodyClassName = '',
   labelledBy,
+  collapsible = false,
+  defaultOpen = true,
 }: DataCardProps) {
+  const content = <div className={bodyClassName || 'px-4 py-4'}>{children}</div>;
+  const headerInner = (
+    <>
+      <div className="min-w-0 flex-1">
+        {title && (
+          <h2
+            id={labelledBy}
+            className="text-sm font-bold uppercase tracking-wide text-slate-500"
+          >
+            {title}
+          </h2>
+        )}
+        {subtitle && (
+          <p className="mt-0.5 text-xs text-slate-600">{subtitle}</p>
+        )}
+      </div>
+      {!collapsible && actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
+      {collapsible && (
+        <ChevronDown
+          className="h-4 w-4 shrink-0 text-slate-400 transition-transform -rotate-90 group-open:rotate-0"
+          aria-hidden="true"
+        />
+      )}
+    </>
+  );
+  const header = (title || actions) && (
+    <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
+      {headerInner}
+    </div>
+  );
+
   return (
     <section
       aria-labelledby={labelledBy}
       className={`rounded-xl border border-slate-200 bg-white overflow-hidden ${className}`}
     >
-      {(title || actions) && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
-          <div className="min-w-0">
-            {title && (
-              <h2
-                id={labelledBy}
-                className="text-sm font-bold uppercase tracking-wide text-slate-500"
-              >
-                {title}
-              </h2>
-            )}
-            {subtitle && (
-              <p className="mt-0.5 text-xs text-slate-600">{subtitle}</p>
-            )}
-          </div>
-          {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
-        </div>
+      {collapsible ? (
+        <details className="group" open={defaultOpen}>
+          <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            {header}
+          </summary>
+          {actions ? (
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2 bg-slate-50/60">
+              <div className="ml-auto flex flex-wrap gap-2">{actions}</div>
+            </div>
+          ) : null}
+          {content}
+        </details>
+      ) : (
+        <>
+          {header}
+          {content}
+        </>
       )}
-      <div className={bodyClassName || 'px-4 py-4'}>{children}</div>
     </section>
   );
 }

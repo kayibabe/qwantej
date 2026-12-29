@@ -60,7 +60,7 @@ const TIER_STYLES: Record<PositiveReadTier, { label: string; className: string }
   confirmed: { label: 'Confirmed', className: 'bg-emerald-800 text-white' },
   qualified: { label: 'Qualified', className: 'bg-emerald-100 text-emerald-800' },
   observed: { label: 'Observed', className: 'bg-slate-100 text-slate-600' },
-  'small-sample': { label: 'Small sample', className: 'bg-amber-100 text-amber-800' },
+  'small-sample': { label: 'Small sample', className: 'bg-slate-200 text-slate-600' },
 };
 
 /** Settled picks read at a glance: green win, red loss, amber void. */
@@ -135,7 +135,17 @@ function ComboChip({
   }
 
   const hasMatches = (matchCount ?? 0) > 0;
-  const accent = hasMatches
+  const isSmall = tier.label === 'Small sample';
+  const accent = isSmall
+    ? {
+        container: 'border-slate-200 bg-slate-50 text-slate-700',
+        icon: 'text-slate-400',
+        roi: 'text-slate-500',
+        badge: 'text-slate-500',
+        expand: 'text-slate-500 hover:bg-slate-100',
+        detailBorder: 'border-slate-200/70',
+      }
+    : hasMatches
     ? {
         container: 'border-sky-400 bg-sky-100 text-sky-900',
         icon: 'text-sky-700',
@@ -448,12 +458,32 @@ export function PositiveReadMatches({
 
   const addPicks = (picks: PositiveReadPick[]): number => {
     if (!onAddPicks) return 0;
+    const risky = picks.filter((pick) => {
+      if (pick.bandDrift) return true;
+      const combo = (filtered?.combos ?? data?.combos ?? []).find((c) => c.key === pick.comboKey);
+      const tier = combo ? positiveReadTier(combo) : 'observed';
+      return tier === 'small-sample' || tier === 'observed';
+    });
+    if (risky.length > 0) {
+      const drift = risky.filter((p) => p.bandDrift).length;
+      const lowEvidence = risky.length - drift;
+      const ok = window.confirm(
+        `Some picks need caution before adding.\n\n${drift > 0 ? `- ${drift} pick(s) have live band drift.\n` : ''}${lowEvidence > 0 ? `- ${lowEvidence} pick(s) come from Small-sample/Observed parameters.\n` : ''}\nAdd anyway for research?`
+      );
+      if (!ok) return 0;
+    }
     const sent = onAddPicks(picks);
     if (sent > 0) setLastAdded(sent);
     return sent;
   };
 
   const pendingPicks = filtered?.eligiblePicks ?? [];
+  const highEvidencePendingPicks = pendingPicks.filter((pick) => {
+    const combo = (filtered?.combos ?? []).find((c) => c.key === pick.comboKey);
+    const tier = combo ? positiveReadTier(combo) : 'observed';
+    return tier === 'confirmed' || tier === 'qualified';
+  });
+  const pendingMatchCount = new Set(pendingPicks.map((pick) => pick.fixtureId)).size;
   const universe = data?.universe;
   const universeLabel = universe
     ? `${universe.sections.length} sections × ${universe.bands.length} bands × ${universe.markets.length} markets`
@@ -472,12 +502,19 @@ export function PositiveReadMatches({
             <CalendarDays className="h-5 w-5 text-emerald-700" aria-hidden="true" />
             {POSITIVE_READ_TITLE}
           </h2>
-          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-600">
-            {positiveReadIntroduction(fmtShortDate(displayedDate))}
-          </p>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-500">
-            {positiveReadModeNote(surface)}
-          </p>
+          <details className="mt-2 max-w-3xl">
+            <summary className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-700">
+              Method & caveats (research signal, not proven edge)
+            </summary>
+            <div className="mt-2 space-y-1">
+              <p className="text-sm leading-relaxed text-slate-600">
+                {positiveReadIntroduction(fmtShortDate(displayedDate))}
+              </p>
+              <p className="text-xs leading-relaxed text-slate-500">
+                {positiveReadModeNote(surface)}
+              </p>
+            </div>
+          </details>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-lg">
@@ -559,6 +596,65 @@ export function PositiveReadMatches({
         </p>
       )}
 
+      {!loading && !error && data && data.combos.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Decision summary</p>
+              <p className="mt-1 text-sm text-slate-800">
+                <span className="font-semibold">{fmtCount(pendingPicks.length)}</span> pending picks across{' '}
+                <span className="font-semibold">{fmtCount(pendingMatchCount)}</span> matches
+                {' · '}
+                <span className="font-semibold">{fmtCount(highEvidencePendingPicks.length)}</span> from Confirmed/Qualified parameters
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Recommended path: review Confirmed/Qualified pending picks first, then add a small capped ticket. Small-sample and band-drift reads are research signals, not proof of value.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => updateFilters({ quality: effectiveFilters.quality === 'qualified' ? 'all' : 'qualified', smallSample: effectiveFilters.quality === 'qualified' ? 'all' : 'exclude' })}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${effectiveFilters.quality === 'qualified' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+                >
+                  {effectiveFilters.quality === 'qualified' ? 'High evidence filter: on' : 'High evidence only'}
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {pendingPicks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const source = highEvidencePendingPicks.length > 0 ? highEvidencePendingPicks : pendingPicks;
+                    const cap = 5;
+                    const picks = source.slice(0, cap);
+                    if (source.length > cap) {
+                      const ok = window.confirm(`Add top ${cap} pending picks (of ${source.length} ${highEvidencePendingPicks.length > 0 ? 'high-evidence ' : ''}pending)?\n\nThis keeps the ticket small. Use "Add all pending picks" below only if you intentionally want a wide research slip.`);
+                      if (!ok) return;
+                    }
+                    addPicks(picks);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add top pending picks
+                </button>
+              )}
+              {onOpenTicket && (
+                <button
+                  type="button"
+                  onClick={onOpenTicket}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Open ticket
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {loading && !data ? (
         <LoadingState label="Loading qualifying reads…" count={3} />
       ) : error ? (
@@ -613,17 +709,25 @@ export function PositiveReadMatches({
 
           <DataCard
             title="Qualifying parameters"
-            subtitle={`${fmtCount(filtered?.combos.length ?? 0)} of ${fmtCount(data.combos.length)} shown`}
+            subtitle={`${fmtCount(filtered?.combos.length ?? 0)} of ${fmtCount(data.combos.length)} shown (reference - open to inspect)`}
+            collapsible
+            defaultOpen={false}
             actions={
               <div className="flex items-center gap-2">
                 {pendingPicks.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => addPicks(pendingPicks)}
-                    title="Add every filtered pending pick (one per fixture)"
-                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                    onClick={() => {
+                      if (pendingPicks.length > 5) {
+                        const ok = window.confirm(`Add all ${pendingPicks.length} pending picks to one wide research ticket?\n\nThis bypasses the 5-pick default cap and can create a noisy, low-coherence slip. Prefer "Add top pending picks".`);
+                        if (!ok) return;
+                      }
+                      addPicks(pendingPicks);
+                    }}
+                    title="Add every filtered pending pick (one per fixture). Wide research action."
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
-                    Add all pending picks
+                    Add all pending picks (wide)
                   </button>
                 )}
                 {loading && <InlineLoading label="Refreshing…" />}
@@ -748,7 +852,7 @@ export function PositiveReadMatches({
                   >
                     <DataCard
                       className="[&>div:first-child]:border-b-0"
-                      bodyClassName="hidden"
+                      bodyClassName="px-4 py-2"
                       title={
                         openFixture ? (
                           <button
@@ -788,7 +892,25 @@ export function PositiveReadMatches({
                         </div>
                       }
                     >
-                      {null}
+                      {(() => {
+                        const cautions: string[] = [];
+                        const drift = match.picks.filter((p) => p.bandDrift).length;
+                        const small = match.combos.filter((c) => c.smallSample).length;
+                        const nonQualified = match.combos.filter((c) => !c.qualified).length;
+                        const confirmed = match.combos.filter((c) => c.confirmed).length;
+                        if (drift > 0) cautions.push(`${drift} live band-drift pick(s)`);
+                        if (small > 0) cautions.push(`${small} small-sample parameter(s)`);
+                        if (nonQualified > 0 && small === 0) cautions.push(`${nonQualified} non-qualified parameter(s)`);
+                        const why = confirmed > 0 ? `${confirmed} confirmed parameter(s)` : `${match.combos.length} qualifying parameter(s)`;
+                        if (cautions.length === 0) {
+                          return <p className="text-xs text-slate-500"><span className="font-semibold text-slate-600">Why:</span> {why}. No band drift flagged. Still a research signal, not proof of value.</p>;
+                        }
+                        return (
+                          <p className="text-xs text-amber-800">
+                            <span className="font-semibold">Caution:</span> {cautions.join(' · ')}. {why}. Research signal only.
+                          </p>
+                        );
+                      })()}
                     </DataCard>
                   </div>
                 );
@@ -796,11 +918,14 @@ export function PositiveReadMatches({
             </div>
           )}
 
-          <ul className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">
-            {data.caveats.map((caveat) => (
-              <li key={caveat}>· {caveat}</li>
-            ))}
-          </ul>
+          <details className="rounded-xl border border-slate-200 bg-slate-50">
+            <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-slate-600 hover:text-slate-800">Caveats & evidence notes</summary>
+            <ul className="space-y-1 px-4 pb-4 text-xs leading-relaxed text-slate-600">
+              {data.caveats.map((caveat) => (
+                <li key={caveat}>· {caveat}</li>
+              ))}
+            </ul>
+          </details>
         </>
       )}
     </section>

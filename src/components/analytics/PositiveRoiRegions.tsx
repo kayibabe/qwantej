@@ -63,6 +63,7 @@ const ROI_STATUS_LABEL: Record<string, string> = {
 };
 
 export const POSITIVE_ROI_SECTIONS = [
+  { id: 'today', label: "Today's reads" },
   { id: 'overview', label: 'Overview' },
   { id: 'table', label: 'Table' },
   { id: 'combination-roi', label: 'Combination ROI' },
@@ -73,11 +74,12 @@ export type PositiveRoiSectionId =
 
 /** Unknown or stale deep links land on the overview page. */
 export function resolvePositiveRoiSection(
-  value: string | undefined
+  value: string | undefined,
+  fallback: PositiveRoiSectionId = 'overview'
 ): PositiveRoiSectionId {
   return POSITIVE_ROI_SECTIONS.some((section) => section.id === value)
     ? (value as PositiveRoiSectionId)
-    : 'overview';
+    : fallback;
 }
 
 interface PositiveRoiSectionNavProps {
