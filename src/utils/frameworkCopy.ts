@@ -57,7 +57,7 @@ export const REASON_CODE_LABEL: Record<ReasonCode, string> = {
   INVALID_LEG_COUNT: 'Wrong number of legs',
   UNQUALIFIED_LEG: 'One leg is not recommended',
   SAME_FIXTURE_NOT_ACCA: 'Two legs are from the same match',
-  ACCA_NON_POSITIVE_EV: 'The slip’s expected return is not positive',
+  ACCA_NON_POSITIVE_EV: "The ticket's expected return is not positive",
   SHARED_TEAM_DEPENDENCE: 'Legs share a team',
   SHARED_COMPETITION_DEPENDENCE: 'Legs share a competition',
 };

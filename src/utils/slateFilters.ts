@@ -711,3 +711,19 @@ export function countSlateFilters(filters: SlateFilters): number {
   if (filters.kickoffWindowHours > 0) count++;
   return count;
 }
+
+/**
+ * Every shared dimension that narrows the fixture slate, including the ones
+ * that live outside `SlateFilters` (league, match state and free-text search).
+ * The probability basis is excluded for the same reason as above. Both the
+ * card board and the register read this count so they can never disagree about
+ * whether the slate is narrowed.
+ */
+export function countSharedSlateFilters(state: SlateFilterState): number {
+  return (
+    countSlateFilters(toSlateFilters(state)) +
+    (state.leagueIds.length > 0 ? 1 : 0) +
+    (state.status !== 'all' ? 1 : 0) +
+    (state.search.trim() ? 1 : 0)
+  );
+}

@@ -7,7 +7,7 @@ import { EmptyState } from './ui/States.tsx';
 
 interface SavedPerformanceViewProps {
   savedTickets: SavedTicket[];
-  /** Settlement projection built once by the Saved Slips page. */
+  /** Settlement projection built once by the Saved Tickets page. */
   activity: SlipActivityData;
   /** CAT calendar date, used for "Today"/"Yesterday" labels. */
   todayDate: string;
@@ -19,7 +19,7 @@ interface SavedPerformanceViewProps {
 const RECENT_LIMIT = 12;
 
 /**
- * Performance section of the Saved Slips page.
+ * Performance section of the Saved Tickets page.
  *
  * Everything here comes from the slips this user saved. It is intentionally
  * separate from the global Shadow Ticket Ledger (the engine's append-only
@@ -52,14 +52,14 @@ export function SavedPerformanceView({
     return (
       <EmptyState
         title="No activity to show yet"
-        description="Save an accumulator slip on today’s fixture board and your settlement record, ROI and recent activity will appear here."
+        description="Save a ticket on today’s fixture board and your settlement record, ROI and recent activity will appear here."
         action={
           <button
             type="button"
             onClick={onGoToSlate}
             className="px-4 py-2 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors cursor-pointer"
           >
-            Build First Slip
+            Build a ticket
           </button>
         }
       />

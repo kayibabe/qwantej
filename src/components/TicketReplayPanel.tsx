@@ -34,7 +34,7 @@ interface TicketReplayPanelProps {
 type ReplayTab = 'shape' | 'strategy' | 'odds' | 'legs';
 
 const TABS: Array<{ id: ReplayTab; label: string; hint: string }> = [
-  { id: 'shape', label: 'Ticket shapes', hint: 'The presets on the slip' },
+  { id: 'shape', label: 'Ticket shapes', hint: 'The presets on the ticket' },
   { id: 'strategy', label: 'Strategy', hint: 'Current target held fixed; auto legs capped at 5' },
   { id: 'odds', label: 'Min odds', hint: 'Current strategy held fixed; auto legs capped at 5' },
   { id: 'legs', label: 'Leg budget', hint: 'Historical leg-budget sensitivity' },
@@ -59,7 +59,7 @@ function rowsForTab(data: TicketReplayResponse, tab: ReplayTab): TicketReplayRow
 }
 
 /**
- * Inception-to-date replay of the accumulator slip controls. Kept separate from
+ * Inception-to-date replay of the ticket builder controls. Kept separate from
  * the pick tables because it answers a different question: not "which picks
  * won?" but "what would each way of building a ticket have returned?"
  */
@@ -134,7 +134,7 @@ export function TicketReplayPanel({
   if (unavailable) {
     return (
       <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-500">
-        <p className="font-semibold text-slate-700">Accumulator ticket replay unavailable</p>
+        <p className="font-semibold text-slate-700">Ticket replay unavailable</p>
         <p className="mt-1">
           Inception-to-date ticket replay is not available on the connected API
           yet. Pick analytics above are unaffected.
@@ -313,12 +313,12 @@ export function TicketReplayPanel({
   ];
 
   return (
-    <section aria-label="Accumulator ticket replay" className="space-y-3">
+    <section aria-label="Ticket replay" className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wide text-slate-500">
             <Layers3 className="h-4 w-4 text-slate-600" aria-hidden="true" />
-            Accumulator ticket replay
+            Ticket replay
           </h2>
           <p className="mt-0.5 text-xs text-slate-600">
             One reconstructed ticket per matchday since data collection began ·
@@ -338,7 +338,7 @@ export function TicketReplayPanel({
           {fmtCount(data.pricedFixtures)} clean pre-match priced fixtures.{' '}
           {fmtCount(data.excludedFixtures)} finished fixtures were excluded because
           their prices were captured after kickoff or were incomplete. Each ticket is
-          rebuilt with the same engine the slip uses and settled at a flat{' '}
+          rebuilt with the same engine the ticket uses and settled at a flat{' '}
           {data.stakePerTicket}-unit stake; void legs return their stake.
         </p>
       </div>
@@ -546,7 +546,7 @@ export function TicketReplayPanel({
         )}
         <p className="border-t border-slate-100 px-4 py-2 text-xs leading-relaxed text-slate-600">
           Replay uses the frozen pre-match prices and the same builder as the
-          slip. Manual Reset Pick / Clear edits and saved ledger slips are not
+          ticket. Manual Reset Pick / Clear edits and saved ledger tickets are not
           included. Short tickets are kept in the record and counted against
           "Target met" rather than padded with lottery legs. Research figures,
           not real money.

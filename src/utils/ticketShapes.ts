@@ -65,7 +65,7 @@ export const TICKET_SHAPES: ReadonlyArray<TicketShape> = [
     targetOdds: 10.0,
     strategy: 'goals',
     description:
-      'High-odds short-ticket lottery request aimed at 10.00+ from at most 3 legs. The builder never pads the slip with extra legs to chase the price; anything below 20% joint probability is labelled a small lottery ticket with a 0.25% bankroll cap, not a recommendation.',
+      'High-odds short-ticket lottery request aimed at 10.00+ from at most 3 legs. The builder never pads the ticket with extra legs to chase the price; anything below 20% joint probability is labelled a small lottery ticket with a 0.25% bankroll cap, not a recommendation.',
   },
   {
     id: 'market-conservative',

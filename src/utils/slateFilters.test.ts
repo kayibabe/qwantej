@@ -11,6 +11,7 @@ import {
   countMarketTypes,
   countModelEdges,
   countNoteBands,
+  countSharedSlateFilters,
   countSlateFilters,
   coverConfidence,
   filterSlate,
@@ -872,6 +873,37 @@ test('the shared filter count ignores the probability basis', () => {
   assert.equal(
     count({ ...DEFAULT_SLATE_FILTER_STATE, marketFairBands: ['80-89.9'] }),
     1
+  );
+});
+
+test('the shared slate count includes search, league and match state', () => {
+  assert.equal(countSharedSlateFilters(DEFAULT_SLATE_FILTER_STATE), 0);
+  assert.equal(
+    countSharedSlateFilters({
+      ...DEFAULT_SLATE_FILTER_STATE,
+      probabilityBasis: 'model',
+    }),
+    0,
+    'the probability basis is a pick-table preference, not fixture narrowing'
+  );
+  assert.equal(
+    countSharedSlateFilters({
+      ...DEFAULT_SLATE_FILTER_STATE,
+      search: '   ',
+    }),
+    0,
+    'whitespace-only search does not narrow the slate'
+  );
+  assert.equal(
+    countSharedSlateFilters({
+      ...DEFAULT_SLATE_FILTER_STATE,
+      search: 'Arsenal',
+      leagueIds: ['Premier League'],
+      status: 'upcoming',
+      minProbability: 60,
+      minOddsInput: '1.50',
+    }),
+    5
   );
 });
 

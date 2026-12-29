@@ -6,9 +6,9 @@
 export const researchCopy = {
   notRecommendation: 'Research, not a betting recommendation.',
   verifyPrices: 'Verify prices and results with your bookmaker before placing a bet.',
-  wideSlip: 'Wide research slip — kept in full, never marked as recommended.',
+  wideSlip: 'Wide research ticket � kept in full, never marked as recommended.',
   ledgerBoundary:
-    'Saved slips stay in this browser; the engine’s simulated ledger is a separate append-only record.',
+    "Saved tickets stay in this browser; the engine's simulated ledger is a separate append-only record.",
 } as const;
 
 /** The shadow ledger's flat-stake, never-staked rule, with a variable stake. */

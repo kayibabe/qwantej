@@ -89,7 +89,7 @@ const VARIANT_SORT_CHOICES: ReadonlyArray<RecordSortChoice> = [
 /**
  * Server-side record of the engine's own tickets.
  *
- * This is deliberately separate from the user's saved slips: it includes every
+ * This is deliberately separate from the user's saved tickets: it includes every
  * strategy and leg budget, whether the user saved it or not, so the numbers
  * cannot be cherry-picked after the fact.
  */

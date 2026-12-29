@@ -32,7 +32,7 @@ export function EquityCurve({ points }: EquityCurveProps) {
     return (
       <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60">
         <p className="px-4 text-center text-sm text-slate-600">
-          Not enough settled slips to plot an equity curve yet.
+          Not enough settled tickets to plot an equity curve yet.
         </p>
       </div>
     );
@@ -77,7 +77,7 @@ export function EquityCurve({ points }: EquityCurveProps) {
 
   const ariaLabel =
     `Equity curve from zero to ${signedMwk(last.value)} over ` +
-    `${points.length - 1} settled slips. Lowest ${signedMwk(min)}, ` +
+    `${points.length - 1} settled tickets. Lowest ${signedMwk(min)}, ` +
     `highest ${signedMwk(max)}.`;
 
   function handlePointerMove(event: ReactPointerEvent<SVGSVGElement>) {

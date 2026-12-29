@@ -251,7 +251,7 @@ export function TicketReviewLegTable({
           trailing action column on narrow xl viewports. */}
       <div className="relative hidden overflow-x-auto xl:block">
         <table className="w-full min-w-[920px] border-collapse text-left text-sm">
-          <caption className="sr-only">Selected accumulator legs</caption>
+          <caption className="sr-only">Selected ticket legs</caption>
           <thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600">
             <tr>
               <SortableTh

@@ -79,7 +79,7 @@ export function SlipDailyTable({
     },
     {
       key: 'slips',
-      header: sortable('Slips', 'slips', 'right'),
+      header: sortable('Tickets', 'slips', 'right'),
       cell: (row) => row.slips,
       align: 'right',
       priority: 'secondary',
@@ -154,13 +154,13 @@ export function SlipDailyTable({
             columns={columns}
             rows={dayRows}
             rowKey={(row) => row.dateIso}
-            caption="Settled slip profit and loss by matchday"
+            caption="Settled ticket profit and loss by matchday"
             minWidth="min-w-[720px]"
             compact
             details={(row) => (
               <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                 <div>
-                  <dt className="text-slate-600">Slips</dt>
+                  <dt className="text-slate-600">Tickets</dt>
                   <dd className="font-mono text-slate-700">{row.slips}</dd>
                 </div>
                 <div>
@@ -198,7 +198,7 @@ export function SlipDailyTable({
         empty={
           <EmptyState
             title={EMPTY_COPY.settledMatchdays}
-            description="Saved slips appear here once their matchday has been settled."
+            description="Saved tickets appear here once their matchday has been settled."
           />
         }
       />

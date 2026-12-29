@@ -280,28 +280,28 @@ afterEach(async () => {
   globalThis.fetch = originalFetch;
 });
 
-test('the ranked-picks summary and add-to-slip buttons follow the score bar', async () => {
+test('the ranked-picks summary and add-to-ticket buttons follow the score bar', async () => {
   const container = await renderAiView();
   const text = () => container.textContent ?? '';
 
   assert.match(text(), /2 selections clear the model-score bar of 60/);
-  assert.equal(buttons(container, 'Add to slip').length, 2);
+  assert.equal(buttons(container, 'Add to ticket').length, 2);
   assert.match(text(), /Picks above bar\s*2\s*of 3 eligible/);
   assert.match(text(), /Framework rejected/);
 
   await setScoreBar(container, 70);
   assert.match(text(), /1 selections clear the model-score bar of 70/);
-  assert.equal(buttons(container, 'Add to slip').length, 1);
+  assert.equal(buttons(container, 'Add to ticket').length, 1);
   assert.match(text(), /Picks above bar\s*1\s*of 3 eligible/);
   assert.doesNotMatch(text(), /Framework rejected/);
 
   await setScoreBar(container, 90);
   assert.match(text(), /No priced selection .* clears the model-score bar of 90/);
-  assert.equal(buttons(container, 'Add to slip').length, 0);
+  assert.equal(buttons(container, 'Add to ticket').length, 0);
   assert.equal(buttons(container, 'Lower threshold to 40').length, 1);
 });
 
-test('the model controls drive the briefing and slip requests', async () => {
+test('the model controls drive the briefing and ticket requests', async () => {
   const container = await renderAiView();
   calls = [];
 
@@ -318,15 +318,15 @@ test('the model controls drive the briefing and slip requests', async () => {
   await selectOption(container, 2, 'conservative');
   assert.ok(
     !calls.some((call) => call.url.includes('/api/ai/briefing')),
-    'risk mode only shapes the slip, so it must not refetch the briefing'
+    'risk mode only shapes the ticket, so it must not refetch the briefing'
   );
 
   await setScoreBar(container, 70);
   calls = [];
-  await click(container, 'Build research slip');
+  await click(container, 'Build research ticket');
 
   const build = calls.find((call) => call.url.includes('/api/ai/accumulator'));
-  assert.ok(build, 'the button requests a slip');
+  assert.ok(build, 'the button requests a ticket');
   assert.equal(build.body?.riskMode, 'conservative');
   assert.equal(build.body?.minScore, 70);
   assert.equal(build.body?.maxLegs, 5);
@@ -343,7 +343,7 @@ test('Add all to slip carries the active model filters', async () => {
   await selectOption(container, 1, 'Test League');
   await selectOption(container, 2, 'conservative');
   await setScoreBar(container, 70);
-  await click(container, 'Add all to slip');
+  await click(container, 'Add all to ticket');
 
   assert.equal(applied.length, 1);
   assert.equal(applied[0].legs.length, 1);
@@ -375,16 +375,16 @@ test('the coverage strip reports what the models actually read', async () => {
   assert.match(text, /test · generated 10:00/);
 });
 
-test('the slip generates itself once the briefing lands', async () => {
+test('the ticket generates itself once the briefing lands', async () => {
   const container = await renderAiView();
 
   const built = calls.find((call) => call.url.includes('/api/ai/accumulator'));
-  assert.ok(built, 'mount builds a slip without a click');
+  assert.ok(built, 'mount builds a ticket without a click');
   assert.equal(built.body?.minScore, 60);
   assert.equal(buttons(container, 'Regenerate').length, 1);
 });
 
-test('a slip built at an older score bar is hidden after the bar moves', async () => {
+test('a ticket built at an older score bar is hidden after the bar moves', async () => {
   const container = await renderAiView();
   assert.equal(buttons(container, 'Regenerate').length, 1);
 

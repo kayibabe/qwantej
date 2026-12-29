@@ -9,8 +9,8 @@ import { fmtPercent, fmtSignedPercent } from '../../utils/format.ts';
  * Small presentational pieces shared by the Matchday desk pages.
  *
  * The desk repeats the same handful of concepts (a panel, a family result, a
- * confidence class, a fixture state) on three screens; keeping them here means
- * a chip can never read differently between the dashboard and the picks table.
+ * confidence class, a fixture state) across the desk pages; keeping them here
+ * means a chip can never read differently between the register and the picks.
  */
 
 interface DeskPanelProps {
@@ -212,7 +212,7 @@ interface LeagueSelectProps {
   className?: string;
 }
 
-/** One competition scope control, shared by the dashboard and the register. */
+/** One competition scope control, shared by the card board and the register. */
 export function LeagueSelect({
   fixtures,
   value,

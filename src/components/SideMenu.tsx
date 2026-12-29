@@ -277,7 +277,7 @@ export function SideMenu({
               ? 'Slate'
               : tab === 'acca'
                 ? 'Ticket'
-                : 'My Slips';
+                : 'Saved';
           const badge =
             tab === 'acca'
               ? ticketLegCount

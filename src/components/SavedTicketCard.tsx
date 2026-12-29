@@ -177,8 +177,8 @@ export function SavedTicketCard({
         >
           <span>
             {confirmDelete
-              ? 'Delete this saved slip permanently? This cannot be undone.'
-              : 'Replace the ticket currently in the builder with this saved slip?'}
+              ? 'Delete this saved ticket permanently? This cannot be undone.'
+              : 'Replace the ticket currently in the builder with this saved ticket?'}
           </span>
           <span className="flex items-center gap-2">
             <button
@@ -206,7 +206,7 @@ export function SavedTicketCard({
                   : 'bg-emerald-700 hover:bg-emerald-800'
               }`}
             >
-              {confirmDelete ? 'Delete slip' : 'Replace ticket'}
+              {confirmDelete ? 'Delete ticket' : 'Replace ticket'}
             </button>
           </span>
         </div>

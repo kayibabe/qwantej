@@ -29,13 +29,13 @@ import { EmptyState, ErrorState, InlineLoading } from './ui/States.tsx';
 import { TabNav } from './ui/TabNav.tsx';
 
 const SAVED_SECTIONS = [
-  { id: 'slips', label: 'Slips' },
+  { id: 'slips', label: 'Tickets' },
   { id: 'performance', label: 'Performance' },
 ] as const;
 
 type SavedSectionId = (typeof SAVED_SECTIONS)[number]['id'];
 
-/** Unknown or stale deep links land on the slip archive. */
+/** Unknown or stale deep links land on the ticket archive. */
 function resolveSavedSection(value: string | undefined): SavedSectionId {
   return value === 'performance' ? 'performance' : 'slips';
 }
@@ -218,17 +218,17 @@ export function SavedSlipsView({
   };
 
   return (
-    <section aria-label="Saved Accumulator Slips" className="flex flex-1 flex-col gap-6">
+    <section aria-label="Saved Tickets" className="flex flex-1 flex-col gap-6">
       <PageHeader
         eyebrow="Ticket Archive & Performance"
-        title="My Slips"
-        description="Your personal archive of saved slips and their settlement record. Settlements come from captured price snapshots and the live slate."
+        title="Saved Tickets"
+        description="Your personal archive of saved tickets and their settlement record. Settlements come from captured price snapshots and the live slate."
         scope="personal"
         onBack={onGoToSlate}
       />
 
       <DataStatus
-        source="Saved slip archive"
+        source="Saved ticket archive"
         mode="Archived price snapshots"
         note={
           <span className="font-mono tabular-nums">
@@ -255,22 +255,22 @@ export function SavedSlipsView({
         />
       ) : savedTickets.length === 0 ? (
         <EmptyState
-          title="No saved accumulator slips yet"
-          description="Saving a pre-match accumulator stores its legs, odds, stake and captured price snapshot here. Settlements and personal performance are tracked automatically as results arrive."
+          title="No saved tickets yet"
+          description="Saving a pre-match ticket stores its legs, odds, stake and captured price snapshot here. Settlements and personal performance are tracked automatically as results arrive."
           action={
             <button
               type="button"
               onClick={onGoToSlate}
               className="px-4 py-2 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors cursor-pointer"
             >
-              Build First Slip
+              Build a ticket
             </button>
           }
         />
       ) : (
         <>
           <div
-            aria-label="Saved slip status"
+            aria-label="Saved ticket status"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm"
           >
             <p className="text-slate-600">
@@ -301,12 +301,12 @@ export function SavedSlipsView({
                     pendingFixtureIds.length === 1 ? '' : 's'
                   } not yet final`
                 : analytics.live > 0
-                  ? `${fmtCount(analytics.live)} slip${
+                  ? `${fmtCount(analytics.live)} ticket${
                       analytics.live === 1 ? '' : 's'
                     } in play — all finished matches are settled`
                   : analytics.pending > 0
-                    ? 'All finished matches are settled; open slips are waiting on kickoff.'
-                    : 'Every match on these slips is settled.'}
+                    ? 'All finished matches are settled; open tickets are waiting on kickoff.'
+                    : 'Every match on these tickets is settled.'}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {isRefreshing && <InlineLoading label="Refreshing results…" />}

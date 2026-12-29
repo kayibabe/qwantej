@@ -87,7 +87,7 @@ test('Free users see the new groups and Pro items with a lock badge', async () =
     groupButtons(container, 'Tickets').map((button) =>
       button.textContent?.replace(/\d+$/, '').trim()
     ),
-    ['Ticket Review', 'My Slips', 'Analytics']
+    ['Ticket Review', 'Saved Tickets', 'Analytics']
   );
 
   const ai = itemButton(container, 'Picks', 'AI Desk');

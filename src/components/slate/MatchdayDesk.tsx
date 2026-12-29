@@ -256,14 +256,18 @@ export function MatchdayDesk({
 
   return (
     <div className="space-y-4">
-      <SlateSummaryStrip
-        slate={slate}
-        scoredPicks={scoredPicks}
-        selectedCount={selectedLegs.length}
-        onOpenFixtures={() => onSectionChange('fixtures')}
-        onOpenPicks={() => onSectionChange('picks')}
-        onOpenAnalytics={onOpenAnalytics}
-      />
+      {/* The Ticket tab is its own focused surface; the picking counts above
+          the tabs would only repeat what the builder already shows. */}
+      {activeSection !== 'ticket' && (
+        <SlateSummaryStrip
+          slate={slate}
+          scoredPicks={scoredPicks}
+          selectedCount={selectedLegs.length}
+          onOpenFixtures={() => onSectionChange('fixtures')}
+          onOpenPicks={() => onSectionChange('picks')}
+          onOpenAnalytics={onOpenAnalytics}
+        />
+      )}
       <TabNav
         items={SLATE_DESK_SECTIONS}
         activeId={activeSection}

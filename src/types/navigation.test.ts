@@ -19,7 +19,7 @@ test('the sidebar groups discovery feeds before tickets and results', () => {
   );
   assert.deepEqual(
     NAV_GROUPS[1].items.map((item) => item.label),
-    ['Ticket Review', 'My Slips', 'Analytics']
+    ['Ticket Review', 'Saved Tickets', 'Analytics']
   );
 });
 

@@ -36,10 +36,10 @@ import {
 /**
  * Derivation layer for the Matchday desk.
  *
- * The desk has three working pages over one frozen slate: the dashboard's
- * aggregate read, the fixture register, and the scored-pick table. All three
- * must describe the same snapshot with the same numbers, so every count, row
- * and family roll-up is built here once and rendered by the views.
+ * The desk has three working pages over one frozen slate: Fixtures (register
+ * and card board), Picks (scored picks, shortlist and strategy) and the
+ * Ticket. They must describe the same snapshot with the same numbers, so every
+ * count, row and family roll-up is built here once and rendered by the views.
  */
 
 /**

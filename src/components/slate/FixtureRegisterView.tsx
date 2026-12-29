@@ -8,7 +8,7 @@ import type { SlateFilterState } from '../../utils/slateFilterState.ts';
 import { DEFAULT_SLATE_FILTER_STATE } from '../../utils/slateFilterState.ts';
 import {
   boardMarketPool,
-  countSlateFilters,
+  countSharedSlateFilters,
   matchesSlateFilters,
   toSlateFilters,
 } from '../../utils/slateFilters.ts';
@@ -60,13 +60,12 @@ export function FixtureRegisterView({
   const competitions = useMemo(() => competitionCounts(fixtures), [fixtures]);
   const slateFilters = useMemo(() => toSlateFilters(filters), [filters]);
   // Search, league and match state live in the shared filter state alongside
-  // the slate chips, so the count reflects every narrowing dimension and the
+  // the slate chips, so one count reflects every narrowing dimension and the
   // register and card board can never diverge on what is filtered.
-  const activeSlateFilters =
-    countSlateFilters(slateFilters) +
-    (filters.leagueIds.length > 0 ? 1 : 0) +
-    (filters.status !== 'all' ? 1 : 0) +
-    (filters.search.trim() ? 1 : 0);
+  const activeSlateFilters = useMemo(
+    () => countSharedSlateFilters(filters),
+    [filters]
+  );
 
   // The register is the board's sibling, not a separate silo: the same shared
   // filters (search, league, status, markets, floors) narrow both.

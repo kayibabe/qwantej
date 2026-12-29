@@ -48,7 +48,7 @@ test('research mode keeps short prices but still applies the policy leg cap', ()
   assert.equal(research.economics.legCount, 6);
 });
 
-test('a wide research slip keeps every leg and never claims a recommendation', () => {
+test('a wide research ticket keeps every leg and never claims a recommendation', () => {
   const wideLegs = legs(8, 1.5, 66);
   const result = guardTicket(wideLegs, { wideResearchSlip: true });
 
@@ -57,11 +57,11 @@ test('a wide research slip keeps every leg and never claims a recommendation', (
   assert.equal(result.trimmedCount, 0);
   assert.equal(result.economics.legCount, 8);
   assert.equal(result.recommended, false);
-  assert.match(result.reason, /Wide research slip/);
+  assert.match(result.reason, /Wide research ticket/);
   assert.doesNotMatch(result.reason, /Capped/);
 });
 
-test('an open-ended slip is graded whole instead of trimmed', () => {
+test('an open-ended ticket is graded whole instead of trimmed', () => {
   const openLegs = legs(6, 1.8, 60);
   const result = guardTicket(openLegs, { keepAllLegs: true });
 

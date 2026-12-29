@@ -58,10 +58,10 @@ interface AccaTicketSlipProps {
   strategy: AccaStrategy;
   /** Active market-priced tier, or null for the legacy model/edge builder. */
   marketTier?: MarketTicketTierId | null;
-  /** Suggested slip name shown as a preview before saving. */
+  /** Suggested ticket name shown as a preview before saving. */
   slipName?: string | null;
   displayDate: string;
-  /** Matchday framework summary, used to explain an empty auto-built slip. */
+  /** Matchday framework summary, used to explain an empty auto-built ticket. */
   framework?: FrameworkSlateSummary;
   stake: number;
   onChangeStake: (stake: number) => void;
@@ -74,7 +74,7 @@ interface AccaTicketSlipProps {
   onRebuildUnlocked: () => void;
   onResetRecommended: () => void;
   onClearAll: () => void;
-  /** Resolves only once the slip has actually been persisted. */
+  /** Resolves only once the ticket has actually been persisted. */
   onSaveTicket: (stake: number) => Promise<boolean>;
   /** True when this exact ticket (selections, matchday, stake) is already archived. */
   isTicketSaved: boolean;
@@ -205,7 +205,7 @@ export function AccaTicketSlip({
   const boostExhausted = boostState !== 'idle';
   const researchExhausted = boostState === 'research-exhausted';
   // Auto legs that never cleared the framework gate make this a research
-  // slip. Market-tier tickets carry no framework by design and are excluded.
+  // ticket. Market-tier tickets carry no framework by design and are excluded.
   const unqualifiedAutoLegs = guard.marketPriced
     ? []
     : legs.filter(
@@ -282,7 +282,7 @@ export function AccaTicketSlip({
             </h2>
             {slipName && (
               <p
-                title="Name saved with this slip"
+                title="Name saved with this ticket"
                 className="mt-0.5 text-xs font-medium text-slate-500"
               >
                 {slipName}
@@ -555,7 +555,7 @@ export function AccaTicketSlip({
                 <p className="mt-0.5">
                   {unqualifiedAutoLegs.length} auto{' '}
                   {unqualifiedAutoLegs.length === 1 ? 'selection' : 'selections'}{' '}
-                  did not clear the framework gate. Treat this slip as research,
+                  did not clear the framework gate. Treat this ticket as research,
                   not a recommended bet.
                 </p>
               </div>
@@ -651,12 +651,12 @@ export function AccaTicketSlip({
           <p className="text-sm font-semibold text-slate-900">
             {marketEmptyCopy?.headline ??
               noQualifiedCopy?.headline ??
-              'Your ticket slip is empty'}
+              'Your ticket is empty'}
           </p>
           <p className="text-sm text-slate-500 leading-relaxed">
             {marketEmptyCopy?.detail ??
               noQualifiedCopy?.detail ??
-              `No value today: no auto leg cleared the hard EV, joint-probability and exposure gates. Click a pre-match market manually to research a slip, or try a ${minOdds.toFixed(2)}+ accumulator.`}
+              `No value today: no auto leg cleared the hard EV, joint-probability and exposure gates. Click a pre-match market manually to research a ticket, or try a ${minOdds.toFixed(2)}+ ticket.`}
           </p>
           {marketTier ? null : noQualifiedCopy ? (
             <p
@@ -861,7 +861,7 @@ export function AccaTicketSlip({
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs leading-snug text-amber-800">
             Save disabled — {startedLeg.homeTeam} vs {startedLeg.awayTeam} has
             already kicked off. Remove the started selection to save a
-            pre-match slip.
+            pre-match ticket.
           </p>
         )}
 
@@ -875,7 +875,7 @@ export function AccaTicketSlip({
             {copied ? (
               <>
                 <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Copied Slip</span>
+                <span>Copied Ticket</span>
               </>
             ) : (
               <>
@@ -893,10 +893,10 @@ export function AccaTicketSlip({
             }
             title={
               startedLeg
-                ? 'This slip contains a match that has already started.'
+                ? 'This ticket contains a match that has already started.'
                 : isTicketSaved
-                  ? 'This exact ticket is already in My Slips.'
-                  : 'Save this slip to your archive'
+                  ? 'This exact ticket is already in Saved Tickets.'
+                  : 'Save this ticket to your archive'
             }
             aria-live="polite"
             className="inline-flex min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer"
@@ -919,7 +919,7 @@ export function AccaTicketSlip({
             ) : (
               <>
                 <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Save Slip</span>
+                <span>Save Ticket</span>
               </>
             )}
           </button>

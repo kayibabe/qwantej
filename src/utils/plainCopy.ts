@@ -4,7 +4,7 @@
  *
  * The rule behind this module: every number stays, but it is stated as a
  * consequence a bettor can act on (minimum odds, expected return per unit,
- * effect on the slip) rather than as engine shorthand (pp, stress, λ, n=).
+ * effect on the ticket) rather than as engine shorthand (pp, stress, λ, n=).
  * Definitions that explain a metric live in `METRIC_INFO` in `uiTone.ts`;
  * this file holds the sentence fragments the surfaces reuse.
  */
@@ -19,7 +19,7 @@ export const PLAIN_COPY = {
   showNumbers: 'Show the numbers',
   hideNumbers: 'Hide the numbers',
   showDetails: 'Why?',
-  whatIfAdded: 'What this would do to your slip',
+  whatIfAdded: 'What this would do to your ticket',
   priceChecked: 'Price checked',
 } as const;
 

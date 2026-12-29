@@ -28,7 +28,7 @@ export function PerformanceDetail({ analytics }: { analytics: SlipAnalytics }) {
         : 'text-slate-500';
   const streakText =
     analytics.currentStreak.kind === null
-      ? 'no decided slips'
+      ? 'no decided tickets'
       : `${analytics.currentStreak.length} ${
           analytics.currentStreak.kind === 'Win'
             ? analytics.currentStreak.length === 1
@@ -79,7 +79,7 @@ export function PerformanceDetail({ analytics }: { analytics: SlipAnalytics }) {
           <DetailRow label="Profit factor">
             {fmtFixed(analytics.profitFactor, 2)}
           </DetailRow>
-          <DetailRow label={'Avg P&L / slip'}>
+          <DetailRow label={'Avg P&L / ticket'}>
             <span className={avgPnlPerSlip === null ? '' : pnlTone(avgPnlPerSlip)}>
               {avgPnlPerSlip === null ? '—' : signedMwk(avgPnlPerSlip)}
             </span>

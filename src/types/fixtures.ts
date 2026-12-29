@@ -435,7 +435,7 @@ export interface DailySlateResponse {
 }
 
 /** AI Desk controls active when a filtered slip was added. */
-export interface AiDeskSlipFilters {
+export interface AiDeskTicketFilters {
   market: string;
   competition: string;
   riskMode: 'conservative' | 'balanced' | 'aggressive';
@@ -470,7 +470,7 @@ export interface SavedTicket {
   /** Set when the saved slip was built by a market-priced tier. */
   marketTier?: MarketTicketTierId;
   /** Structured AI Desk filters behind a filtered slip name. */
-  aiFilters?: AiDeskSlipFilters;
+  aiFilters?: AiDeskTicketFilters;
   /** Structured Accumulator Ticket shape/strategy/target behind the name. */
   builderFilters?: BuilderSlipFilters;
 }

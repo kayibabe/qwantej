@@ -67,13 +67,13 @@ export interface TicketGuardOptions {
    */
   researchMode?: boolean;
   /**
-   * Positive Reads wide slips. Keeps every leg for review, never grants the
-   * "recommended" label and grades economics on the full slip. Unlike
+   * Positive Reads wide tickets. Keeps every leg for review, never grants the
+   * "recommended" label and grades economics on the full ticket. Unlike
    * `researchMode`, this deliberately has no leg cap.
    */
   wideResearchSlip?: boolean;
   /**
-   * Grade the whole slip without trimming it. Used by the open-ended ticket
+   * Grade the whole ticket without trimming it. Used by the open-ended ticket
    * builder: the target decides the leg count, while the guard still reports
    * economics and withholds the recommended label when policy gates fail.
    */
@@ -203,7 +203,7 @@ export function guardTicket(
     const economics = ticketEconomics(legs);
     const legNoun = legs.length === 1 ? 'leg' : 'legs';
     const reasons = [
-      `Wide research slip: all ${legs.length} ${legNoun} are retained for review. This ticket is not a recommendation because bookmaker margin compounds with each added leg.`,
+      `Wide research ticket: all ${legs.length} ${legNoun} are retained for review. This ticket is not a recommendation because bookmaker margin compounds with each added leg.`,
     ];
     if (economics.basis === 'implied') {
       reasons.push(
@@ -219,7 +219,7 @@ export function guardTicket(
       );
     } else {
       reasons.push(
-        'A positive leg-level edge does not grant the recommended label to a wide slip.'
+        'A positive leg-level edge does not grant the recommended label to a wide ticket.'
       );
     }
     const wideStake = suggestTicketStake({

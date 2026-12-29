@@ -39,8 +39,8 @@ export function PerformanceMetrics({ analytics }: { analytics: SlipAnalytics }) 
             {fmtPercent(analytics.voidRate)} void
             <InfoHint
               label="Hit rate"
-              definition="Wins as a share of decided (Win/Lost) slips. Void and open slips are excluded."
-              source="Settled archive · saved slips"
+              definition="Wins as a share of decided (Win/Lost) tickets. Void and open tickets are excluded."
+              source="Settled archive · saved tickets"
             />
           </>
         }
@@ -53,25 +53,25 @@ export function PerformanceMetrics({ analytics }: { analytics: SlipAnalytics }) 
             Wins / losses / voids
             <InfoHint
               label="Settlement record"
-              definition="Win, Lost and Void counts across saved slips, including slips still open elsewhere in the archive."
-              source="Saved slip settlement"
+              definition="Win, Lost and Void counts across saved tickets, including tickets still open elsewhere in the archive."
+              source="Saved ticket settlement"
             />
           </>
         }
       />
       <MetricCard
-        label="Avg P&L / slip"
+        label="Avg P&L / ticket"
         value={avgPnlPerSlip === null ? '—' : signedMwk(avgPnlPerSlip)}
         tone={
           avgPnlPerSlip === null ? 'text-slate-600' : pnlTone(avgPnlPerSlip)
         }
         detail={
           <>
-            Across {settled} settled slips
+            Across {settled} settled tickets
             <InfoHint
-              label="Average P&L per slip"
-              definition="Net settled profit divided by Win, Lost and Void slips. Open slips are excluded."
-              source="Settled archive / saved slips"
+              label="Average P&L per ticket"
+              definition="Net settled profit divided by Win, Lost and Void tickets. Open tickets are excluded."
+              source="Settled archive / saved tickets"
             />
           </>
         }

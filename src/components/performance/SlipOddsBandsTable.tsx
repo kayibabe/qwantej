@@ -23,7 +23,7 @@ const ACCESSORS: SortAccessors<OddsBandPerformance> = {
   hitRate: (row) => row.hitRate,
 };
 
-/** Settled slips grouped by their effective (void-adjusted) total odds. */
+/** Settled tickets grouped by their effective (void-adjusted) total odds. */
 export function SlipOddsBandsTable({
   oddsBands,
 }: {
@@ -50,7 +50,7 @@ export function SlipOddsBandsTable({
     },
     {
       key: 'slips',
-      header: sortable('Slips', 'slips'),
+      header: sortable('Tickets', 'slips'),
       cell: (row) => row.slips,
       align: 'right',
       priority: 'secondary',
@@ -106,7 +106,7 @@ export function SlipOddsBandsTable({
           P&amp;L by odds band
         </h3>
         <p className="mt-0.5 text-xs text-slate-600">
-          Settled slips grouped by their void-adjusted total odds.
+          Settled tickets grouped by their void-adjusted total odds.
         </p>
       </div>
       <SortStatus sort={sort} label="odds band table" />
@@ -120,7 +120,7 @@ export function SlipOddsBandsTable({
         details={(row) => (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
             <div>
-              <dt className="text-slate-600">Slips</dt>
+              <dt className="text-slate-600">Tickets</dt>
               <dd className="font-mono text-slate-700">{row.slips}</dd>
             </div>
             <div>
@@ -142,7 +142,7 @@ export function SlipOddsBandsTable({
         empty={<EmptyState title={EMPTY_COPY.settledSlipsInBands} />}
       />
       <p className="border-t border-slate-100 px-1 pt-2 text-xs text-slate-600">
-        Hit rate counts wins against Win/Lost slips only. Void and open slips stay
+        Hit rate counts wins against Win/Lost tickets only. Void and open tickets stay
         out of both ratios.
       </p>
     </div>

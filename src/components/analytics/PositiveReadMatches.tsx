@@ -51,7 +51,7 @@ interface PositiveReadMatchesProps {
   refreshKey: number;
   /** Controlled matchday from the app-wide date bar. */
   selectedDate: string;
-  /** Returns the number of picks sent to the slip. */
+  /** Returns the number of picks sent to the ticket. */
   onAddPicks?: (picks: PositiveReadPick[]) => number;
   onOpenTicket?: () => void;
 }
@@ -287,7 +287,7 @@ function ComboChip({
  * Archive is the default so a settled matchday and the ROI study read the same
  * frozen prices. `Live` is an explicit opt-in for upcoming fixtures and may
  * trigger an upstream slate fetch. In Build mode each labelled card can be
- * copied straight into the accumulator slip.
+ * copied straight into the ticket builder.
  */
 export function PositiveReadMatches({
   strategy,
@@ -530,7 +530,7 @@ export function PositiveReadMatches({
           role="status"
           className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
         >
-          {fmtCount(lastAdded)} {lastAdded === 1 ? 'pick' : 'picks'} sent to your slip.
+          {fmtCount(lastAdded)} {lastAdded === 1 ? 'pick' : 'picks'} sent to your ticket.
           {onOpenTicket && (
             <>
               {' '}

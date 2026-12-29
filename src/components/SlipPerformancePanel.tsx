@@ -26,7 +26,7 @@ interface SlipPerformancePanelProps {
 }
 
 /**
- * Saved-slip performance dashboard. The section components own their own
+ * Saved-ticket performance dashboard. The section components own their own
  * sorting and formatting; this file only composes the surfaces.
  */
 export function SlipPerformancePanel({
@@ -41,15 +41,15 @@ export function SlipPerformancePanel({
   const lastEquity = analytics.equity[analytics.equity.length - 1]?.value ?? 0;
 
   return (
-    <section aria-label="Slip performance analytics" className="space-y-4">
+    <section aria-label="Ticket performance analytics" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <div>
           <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
             Performance
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Settled slips only. Void stakes are returned and kept out of ROI;
-            open slips never enter the money metrics.
+            Settled tickets only. Void stakes are returned and kept out of ROI;
+            open tickets never enter the money metrics.
           </p>
         </div>
         <p className="text-xs font-mono text-slate-500 tabular-nums">
@@ -58,14 +58,14 @@ export function SlipPerformancePanel({
         </p>
       </div>
 
-      <DataStatus source="Settled archive" mode="Saved slips" />
+      <DataStatus source="Settled archive" mode="Saved tickets" />
 
       <PerformanceMetrics analytics={analytics} />
       <PerformanceDetail analytics={analytics} />
 
       <DataCard
         title="Equity curve"
-        subtitle="Cumulative net P&L, one point per settled slip"
+        subtitle="Cumulative net P&L, one point per settled ticket"
         actions={
           <span
             className={`font-mono text-lg font-bold tabular-nums ${pnlTone(lastEquity)}`}

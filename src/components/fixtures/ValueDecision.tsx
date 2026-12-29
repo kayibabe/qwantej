@@ -108,7 +108,7 @@ function TicketImpactLine({ impact }: { impact: TicketImpact }) {
     <div className="space-y-1 rounded-md border border-slate-200 bg-white/60 px-2 py-1.5 text-slate-600">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-semibold text-slate-700">
-          {impact.inTicket ? 'This slip' : PLAIN_COPY.whatIfAdded}
+          {impact.inTicket ? 'This ticket' : PLAIN_COPY.whatIfAdded}
         </span>
         <span className="font-mono tabular-nums">{impact.legCount} legs</span>
         {impact.combinedEv !== null ? (
@@ -117,7 +117,7 @@ function TicketImpactLine({ impact }: { impact: TicketImpact }) {
             {impact.beforeEv !== null ? (
               <span
                 className="font-mono tabular-nums text-slate-700"
-                title="The slip's expected return before and after this leg; the change is what this decision does."
+                title="the ticket's expected return before and after this leg; the change is what this decision does."
               >
                 Expected return {fmtSignedPercent(impact.beforeEv * 100, 1)} →{' '}
                 {fmtSignedPercent(impact.combinedEv * 100, 1)}
@@ -137,7 +137,7 @@ function TicketImpactLine({ impact }: { impact: TicketImpact }) {
                   className={`font-mono font-semibold tabular-nums ${
                     deltaEvPts >= 0 ? 'text-emerald-700' : 'text-amber-700'
                   }`}
-                  title="Change in the slip's expected return from adding this leg, in percentage points."
+                  title="Change in the ticket's expected return from adding this leg, in percentage points."
                 >
                   Change {fmtFixed(deltaEvPts, 1, { sign: true, suffix: ' points' })}
                 </span>

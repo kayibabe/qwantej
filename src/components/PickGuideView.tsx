@@ -555,7 +555,7 @@ export function PickGuideView({
       <PageHeader
         eyebrow="Framework check"
         title="How to Choose the Actual Picks"
-        description="Audits the slate's Recommended Angle cards against the hard filters before a leg touches the slip. It grades existing picks; it does not invent new ones."
+        description="Audits the slate's Recommended Angle cards against the hard filters before a leg touches the ticket. It grades existing picks; it does not invent new ones."
         scope="personal"
         onBack={onGoToSlate}
         backLabel="Back to Matchday Slate"

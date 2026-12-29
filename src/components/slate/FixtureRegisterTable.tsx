@@ -25,8 +25,8 @@ import { FixtureStateBadge, kickoffLabel } from './deskShared.tsx';
 /**
  * The matchday register: one row per fixture with the model's strongest pick.
  *
- * Shared by the dashboard (a short preview) and the Fixtures page (the full
- * register), so the same fixture always reads the same in both places.
+ * Rendered by the Fixtures page (the full register), so the same fixture
+ * always reads the same across the desk.
  */
 
 interface RegisterRow {

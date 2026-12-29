@@ -54,7 +54,7 @@ import {
   countMarketTypes,
   countModelEdges,
   countNoteBands,
-  countSlateFilters,
+  countSharedSlateFilters,
   hasMarketFilters,
   matchingMarkets,
   matchesSlateFilters,
@@ -354,10 +354,8 @@ export function FixtureBoard({
 
   const marketChipsActive = hasMarketFilters(slateFilters);
 
-  const hasSlateFilters =
-    countSlateFilters(slateFilters) > 0 ||
-    leagueIds.length > 0 ||
-    status !== 'all';
+  const activeFilterCount = countSharedSlateFilters(filters);
+  const hasSlateFilters = activeFilterCount > 0;
 
   // What the sticky summary bar renders, one removable chip per active filter.
   const activeFilterChips: ActiveFilterChip[] = [];

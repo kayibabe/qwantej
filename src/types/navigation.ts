@@ -100,7 +100,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'tickets',
     label: 'Tickets',
-    description: 'Review, save and track slips and their results.',
+    description: 'Review, save and track tickets and their results.',
     items: [
       {
         id: 'acca',
@@ -109,8 +109,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       {
         id: 'saved',
-        label: 'My Slips',
-        description: 'Your saved slips and their settlement record.',
+        label: 'Saved Tickets',
+        description: 'Your saved tickets and their settlement record.',
       },
       {
         id: 'analytics',

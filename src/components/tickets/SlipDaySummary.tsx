@@ -26,7 +26,7 @@ export function SlipDaySummary({
   return (
     <span className="flex items-center gap-3">
       <span className="font-mono text-slate-500 tabular-nums">
-        {fmtCount(tickets.length)} {tickets.length === 1 ? 'slip' : 'slips'}
+        {fmtCount(tickets.length)} {tickets.length === 1 ? 'ticket' : 'tickets'}
       </span>
       <span className="flex items-center gap-2 font-semibold">
         {won > 0 && (

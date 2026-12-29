@@ -270,7 +270,7 @@ export function SavedMatchDetailDialog({
             </div>
             <p className="text-xs text-slate-500">
               Picked from the {matchDay} matchday
-              {savedAt ? ` · slip saved ${savedAt} CAT` : ''}
+              {savedAt ? ` · ticket saved ${savedAt} CAT` : ''}
             </p>
           </section>
 
@@ -432,7 +432,7 @@ export function SavedMatchDetailDialog({
               {pricedAt && (
                 <p className="text-xs text-slate-600">
                   Prices captured {pricedAt} CAT. Kicked-off prices stay frozen
-                  unless this date is explicitly recaptured. The odds the slip
+                  unless this date is explicitly recaptured. The odds the ticket
                   was built from remain recorded on the ticket.
                 </p>
               )}
@@ -444,7 +444,7 @@ export function SavedMatchDetailDialog({
               <MapPin className="mt-0.5 w-3 h-3 shrink-0" aria-hidden="true" />
               <span>
                 No fixture archive is stored for this matchday. Showing the
-                selection and result recorded on the slip.
+                selection and result recorded on the ticket.
               </span>
             </p>
           )}

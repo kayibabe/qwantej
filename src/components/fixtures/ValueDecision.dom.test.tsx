@@ -185,7 +185,7 @@ test('adding a leg shows the ticket delta, not just the new combined EV', async 
 
   assert.match(text, /Expected return \+6\.4% → \+9\.1%/);
   assert.match(text, /Change \+2\.7 points/);
-  assert.match(text, /What this would do to your slip/);
+  assert.match(text, /What this would do to your ticket/);
 });
 
 test('a market without a model probability is context only', async () => {

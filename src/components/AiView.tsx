@@ -12,7 +12,7 @@ import {
   Sparkles,
   Ticket,
 } from 'lucide-react';
-import type { AccaStrategy, AiDeskSlipFilters } from '../types/fixtures.ts';
+import type { AccaStrategy, AiDeskTicketFilters } from '../types/fixtures.ts';
 import { AI_MAX_ACCUMULATOR_LEGS } from '../types/ai.ts';
 import type {
   AiAccumulatorResponse,
@@ -48,7 +48,7 @@ interface AiViewProps {
   maxLegs: number;
   canApplyTicket: boolean;
   onGoToSlate: () => void;
-  onApplyTicket: (legs: AiTicketLeg[], filters?: AiDeskSlipFilters) => void;
+  onApplyTicket: (legs: AiTicketLeg[], filters?: AiDeskTicketFilters) => void;
 }
 
 const MARKET_OPTIONS = [
@@ -427,7 +427,7 @@ export function AiView({
     []
   );
 
-  // Risk mode only shapes the slip, so it stays out of the briefing key:
+  // Risk mode only shapes the ticket, so it stays out of the briefing key:
   // changing it must not refetch the analysis or discard the ranked list.
   const briefingPayload = useMemo(
     () => ({
@@ -488,7 +488,7 @@ export function AiView({
           riskMode: mode,
           minScore: bar,
           targetOdds: minOdds,
-          // The slip control can hold a saved shape wider than the AI ceiling.
+          // The ticket control can hold a saved shape wider than the AI ceiling.
           maxLegs: Math.min(maxLegs, AI_MAX_ACCUMULATOR_LEGS),
         }),
       });
@@ -500,7 +500,7 @@ export function AiView({
       if (requestId !== generateRequestRef.current) return;
       setError({
         scope: 'generate',
-        message: err instanceof Error ? err.message : 'Could not build the research slip.',
+        message: err instanceof Error ? err.message : 'Could not build the research ticket.',
       });
     } finally {
       if (requestId === generateRequestRef.current) setBuilding(false);
@@ -546,14 +546,14 @@ export function AiView({
       ? ticket
       : null;
 
-  const currentAiFilters = (): AiDeskSlipFilters => ({
+  const currentAiFilters = (): AiDeskTicketFilters => ({
     market: marketFilter,
     competition: competitionFilter,
     riskMode,
     minScore,
   });
 
-  // The desk builds its own slip once per loaded briefing: the buttons are the
+  // The desk builds its own ticket once per loaded briefing: the buttons are the
   // retry, not the only path. Control changes do not auto-rebuild, so dragging
   // the score bar cannot fire a request (and an archive write) per step.
   useEffect(() => {
@@ -633,7 +633,7 @@ export function AiView({
       <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">
         <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
         <p>
-          <strong>Estimates, not certainty.</strong> Slip hit chances assume independent
+          <strong>Estimates, not certainty.</strong> Ticket hit chances assume independent
           outcomes and run optimistic; the archive has not shown this ensemble beating the
           market. {researchCopy.wideSlip}
         </p>
@@ -679,7 +679,7 @@ export function AiView({
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Risk mode · slip
+              Risk mode � ticket
             </span>
             <select
               value={riskMode}
@@ -726,7 +726,7 @@ export function AiView({
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {building ? 'Building…' : 'Build research slip'}
+              {building ? 'Building…' : 'Build research ticket'}
             </button>
           </div>
         </div>
@@ -736,12 +736,12 @@ export function AiView({
         <ErrorState
           title={
             error.scope === 'generate'
-              ? 'Research slip could not be built'
+              ? 'Research ticket could not be built'
               : 'AI briefing could not be loaded'
           }
           description={error.message}
           onRetry={() => void (error.scope === 'generate' ? generate() : load())}
-          retryLabel={error.scope === 'generate' ? 'Retry building slip' : 'Retry analysis'}
+          retryLabel={error.scope === 'generate' ? 'Retry building ticket' : 'Retry analysis'}
         />
       )}
 
@@ -783,13 +783,13 @@ export function AiView({
                       disabled={!canApplyTicket}
                       title={
                         canApplyTicket
-                          ? `Add all ${picks.length} visible picks to a wide research slip`
+                          ? `Add all ${picks.length} visible picks to a wide research ticket`
                           : 'Load the matchday slate first'
                       }
                       className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add all to slip
+                      Add all to ticket
                     </button>
                   ) : null
                 }
@@ -917,10 +917,10 @@ export function AiView({
                             type="button"
                             onClick={() => onApplyTicket([toLeg(pick)])}
                             disabled={!canApplyTicket}
-                            title={canApplyTicket ? 'Add to a wide research slip; one leg per match in the ticket' : 'Load the matchday slate first'}
+                            title={canApplyTicket ? 'Add to a wide research ticket; one leg per match in the ticket' : 'Load the matchday slate first'}
                             className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
                           >
-                            Add to slip
+                            Add to ticket
                           </button>
                         </div>
                       </li>
@@ -955,7 +955,7 @@ export function AiView({
               >
                 {!visibleTicket ? (
                   <EmptyState
-                    title="No research slip yet"
+                    title="No research ticket yet"
                     description={
                       picks.length === 0
                         ? 'No pick clears the score bar, so there is nothing to combine. Lower the bar or widen the market filter.'
@@ -974,7 +974,7 @@ export function AiView({
                   />
                 ) : visibleTicket.legs.length === 0 ? (
                   <EmptyState
-                    title="The builder declined to make a slip"
+                    title="The builder declined to make a ticket"
                     description={visibleTicket.reason}
                   />
                 ) : (
@@ -1059,11 +1059,11 @@ export function AiView({
                         type="button"
                         onClick={() => onApplyTicket(visibleTicket.legs)}
                         disabled={!canApplyTicket}
-                        title={canApplyTicket ? 'Load into a wide research slip; the 2–5 leg recommendation policy is not applied' : 'Load the matchday slate first'}
+                        title={canApplyTicket ? 'Load into a wide research ticket; the 2�5 leg recommendation policy is not applied' : 'Load the matchday slate first'}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
                       >
                         <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-                        Load into slip
+                        Load into ticket
                       </button>
                       <button
                         type="button"
@@ -1071,7 +1071,7 @@ export function AiView({
                         className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                       >
                         {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Clipboard className="h-3.5 w-3.5" aria-hidden="true" />}
-                        {copied ? 'Copied' : 'Copy slip'}
+                        {copied ? 'Copied' : 'Copy ticket'}
                       </button>
                     </div>
                   </div>
@@ -1081,7 +1081,7 @@ export function AiView({
                 </p>
               </DataCard>
 
-              <DataCard title="How the free models work" subtitle="Ranking and slip rules">
+              <DataCard title="How the free models work" subtitle="Ranking and ticket rules">
                 <div className="space-y-2 text-xs leading-relaxed text-slate-600">
                   <p className="flex gap-2">
                     <Filter className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
@@ -1095,10 +1095,10 @@ export function AiView({
                   <p className="flex gap-2">
                     <Layers3 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
                     <span>
-                      Slips use 2–5 legs from separate matches (one per match, max two per
+                      Tickets use 2�5 legs from separate matches (one per match, max two per
                       league, three market types preferred), with a per-leg EV gate (≥4%, or
                       +7% below 1.25), ~20% joint probability and +5% ticket EV. Stakes use
-                      quarter-Kelly capped at 1% per slip (0.25% for small lottery tickets;
+                      quarter-Kelly capped at 1% per ticket (0.25% for small lottery tickets;
                       3% daily total).
                     </span>
                   </p>

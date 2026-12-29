@@ -91,7 +91,7 @@ function saveButton(container: HTMLElement): HTMLButtonElement {
   const button = container.querySelector<HTMLButtonElement>(
     'button[aria-live="polite"]'
   );
-  assert.ok(button, 'expected a Save Slip button in the review footer');
+  assert.ok(button, 'expected a Save Ticket button in the review footer');
   return button;
 }
 
@@ -177,7 +177,7 @@ test('clear drops every match from a populated ticket', async () => {
   assert.equal(cleared(), 1);
 });
 
-test('the suggested AI Desk slip name is shown in review', async () => {
+test('the suggested AI Desk ticket name is shown in review', async () => {
   const slipName = 'AI Desk · BTTS · All competitions · Balanced · Score ≥80';
   const { container } = await renderView(ticketLegs, false, slipName);
 
@@ -189,18 +189,18 @@ test('an unsaved ticket still offers Save', async () => {
 
   const button = saveButton(container);
   assert.equal(button.disabled, false);
-  assert.equal(button.textContent, 'Save Slip');
+  assert.equal(button.textContent, 'Save Ticket');
 });
 
 test('a ticket already in the archive offers no second save', async () => {
   const { container, saves } = await renderView(ticketLegs, true);
 
   const button = saveButton(container);
-  assert.equal(button.textContent, 'Saved to Slips');
+  assert.equal(button.textContent, 'Saved to Tickets');
   assert.equal(button.disabled, true);
   assert.equal(
     button.title,
-    'This exact ticket is already in My Slips.'
+    'This exact ticket is already in Saved Tickets.'
   );
 
   await act(async () => {

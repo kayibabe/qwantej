@@ -150,9 +150,9 @@ export function modelAdviceBoxTone(
 /** One canonical wording for empty settled-data surfaces. */
 export const EMPTY_COPY = {
   settledData: 'No settled data yet',
-  settledSlips: 'No settled slips yet',
+  settledSlips: 'No settled tickets yet',
   settledMatchdays: 'No settled matchdays yet',
-  settledSlipsInBands: 'No settled slips in these bands',
+  settledSlipsInBands: 'No settled tickets in these bands',
   settledPicks: 'No settled picks in the archive yet',
 } as const;
 
@@ -175,7 +175,7 @@ export const SCOPE_META: Record<
   personal: {
     label: 'Personal',
     className: 'border-sky-200 bg-sky-50 text-sky-700',
-    description: 'Only the slips saved in this account or browser.',
+    description: 'Only the tickets saved in this account or browser.',
   },
   global: {
     label: 'Global',
@@ -226,7 +226,7 @@ export const METRIC_INFO: Record<
   roi: {
     label: 'ROI',
     definition: 'Net profit divided by total stake across settled selections. Voids return stake but are excluded from hit rate.',
-    source: 'Settled archive / saved slips',
+    source: 'Settled archive / saved tickets',
   },
   archiveRecord: {
     label: 'Tracked record',
@@ -275,8 +275,8 @@ export const METRIC_INFO: Record<
   },
   pnl: {
     label: 'Profit / loss',
-    definition: 'Returns minus stake for settled slips only. Open slips are excluded; voids are flat.',
-    source: 'Saved slip settlement',
+    definition: 'Returns minus stake for settled tickets only. Open tickets are excluded; voids are flat.',
+    source: 'Saved ticket settlement',
   },
   ev: {
     label: 'EV %',

@@ -49,7 +49,7 @@ import {
 interface AnalyticsViewProps {
   strategy: AccaStrategy;
   strategyName: string;
-  /** Current slip controls, so the ticket replay can describe this shape too. */
+  /** Current ticket controls, so the ticket replay can describe this shape too. */
   minOdds: number;
   maxLegs: number;
   /** Grounding citations for the current slate, shown under the Sources tab. */

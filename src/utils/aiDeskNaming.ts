@@ -1,4 +1,4 @@
-import type { AiDeskSlipFilters } from '../types/fixtures.ts';
+import type { AiDeskTicketFilters } from '../types/fixtures.ts';
 
 const MARKET_TOKENS: Record<string, string> = {
   all: 'All markets',
@@ -9,14 +9,14 @@ const MARKET_TOKENS: Record<string, string> = {
   'Draw No Bet': 'Draw no bet',
 };
 
-const RISK_TOKENS: Record<AiDeskSlipFilters['riskMode'], string> = {
+const RISK_TOKENS: Record<AiDeskTicketFilters['riskMode'], string> = {
   conservative: 'Conservative',
   balanced: 'Balanced',
   aggressive: 'Wide',
 };
 
 /** Short, stable tokens for the AI Desk filter name. */
-export function aiDeskFilterTokens(filters: AiDeskSlipFilters): string[] {
+export function aiDeskFilterTokens(filters: AiDeskTicketFilters): string[] {
   const market =
     MARKET_TOKENS[filters.market] ??
     (filters.market.trim() || 'All markets');
@@ -36,6 +36,6 @@ export function aiDeskFilterTokens(filters: AiDeskSlipFilters): string[] {
  * Slips. The prefix keeps it readable by originFromTicketName; the rest
  * records the active filters so filtered slips can be compared later.
  */
-export function aiDeskSlipName(filters: AiDeskSlipFilters): string {
+export function aiDeskSlipName(filters: AiDeskTicketFilters): string {
   return `AI Desk · ${aiDeskFilterTokens(filters).join(' · ')}`;
 }

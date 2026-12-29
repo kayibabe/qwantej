@@ -86,7 +86,7 @@ export function SlipMarketTypesTable({
           Leg hit rate by market
         </h3>
         <p className="mt-0.5 text-xs text-slate-600">
-          Every leg on a saved slip, settled independently.
+          Every leg on a saved ticket, settled independently.
         </p>
       </div>
       <SortStatus sort={sort} label="market table" />

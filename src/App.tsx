@@ -48,7 +48,7 @@ import type { MatchDetailResponse } from './types/matchDetail.ts';
 import type {
   AccaLeg,
   AccaStrategy,
-  AiDeskSlipFilters,
+  AiDeskTicketFilters,
   BuilderSlipFilters,
   DailySlateResponse,
   Fixture,
@@ -186,7 +186,7 @@ export default function App() {
     )
   );
   /** Structured AI Desk filters for long-run filter performance tracking. */
-  const [aiFilters, setAiFilters] = useState<AiDeskSlipFilters | null>(null);
+  const [aiFilters, setAiFilters] = useState<AiDeskTicketFilters | null>(null);
   /** Structured Accumulator Ticket controls behind the builder name. */
   const [builderFilters, setBuilderFilters] = useState<BuilderSlipFilters | null>(
     () =>
@@ -432,7 +432,7 @@ export default function App() {
     []
   );
 
-  // Saved slips must keep their matchday even after the retention window.
+  // Saved tickets must keep their matchday even after the retention window.
   const savedTicketDatesRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     savedTicketDatesRef.current = new Set(
@@ -883,7 +883,7 @@ export default function App() {
     setBoostState('idle');
   };
 
-  /** Empties the ticket without touching the saved-slip archive. */
+  /** Empties the ticket without touching the saved-ticket archive. */
   const handleClearLegs = () => {
     setSelectedLegs([]);
     resetSlipProvenance('slate');
@@ -1007,7 +1007,7 @@ export default function App() {
    * The desk stays put: the user opens Ticket Review when they are satisfied.
    */
   const handleApplyAiTicket = useCallback(
-    (legs: AiTicketLeg[], filters?: AiDeskSlipFilters) => {
+    (legs: AiTicketLeg[], filters?: AiDeskTicketFilters) => {
       if (!viewSlate || legs.length === 0) return;
       const built = buildLegsFromRefs(
         viewSlate.fixtures,
@@ -1035,7 +1035,7 @@ export default function App() {
 
   /**
    * Positive-read cards carry their own market and price, so they go straight
-   * into the slip. One pick per fixture: a later selection replaces the leg
+   * into the ticket. One pick per fixture: a later selection replaces the leg
    * already held for that match rather than creating a same-match combination.
    * Unlike the recommendation builders, this research path keeps every leg.
    */
@@ -1084,7 +1084,7 @@ export default function App() {
     if (hasStartedLeg) return false;
 
     const totalOdds = calculateTotalOdds(selectedLegs);
-    const savedAiFilters: AiDeskSlipFilters | null =
+    const savedAiFilters: AiDeskTicketFilters | null =
       slipOrigin === 'ai-desk' ? aiFilters : null;
     const savedBuilderFilters: BuilderSlipFilters | null =
       slipOrigin === 'slate' ? builderFilters : null;
@@ -1137,7 +1137,7 @@ export default function App() {
     setSelectedLegs(ticket.legs);
     setBoostState('idle');
 
-    // Restore the saved slip's disclosure mode so a market-priced ticket keeps
+    // Restore the saved ticket's disclosure mode so a market-priced ticket keeps
     // its honest margin verdict after reload, and a legacy slip is not
     // mislabeled as a tier pick while market mode happens to be selected.
     const ticketMarketTier = loadedBuilderFilters
@@ -1203,8 +1203,8 @@ export default function App() {
   };
 
   /**
-   * Pulls fresh status/score for the fixtures behind saved slips, then folds
-   * them into the local snapshots so settled slips stay settled after reload.
+   * Pulls fresh status/score for the fixtures behind saved tickets, then folds
+   * them into the local snapshots so settled tickets stay settled after reload.
    */
   const handleRefreshSavedResults = useCallback(
     async (fixtureIds: string[], forceRefresh = false): Promise<Fixture[]> => {
@@ -1375,7 +1375,7 @@ export default function App() {
     activeTab === 'saved';
 
   // The desk has three working pages: Fixtures, Picks and Ticket. Legacy
-  // section links (dashboard, board, pick-shortlist, accumulator-ticket,
+  // Legacy section links (dashboard/board/picks/ticket aliases) are mapped
   // analysis-strategy) land on the page that replaced them.
   const slateSection: SlateDeskSection =
     activeSection === 'picks' ||

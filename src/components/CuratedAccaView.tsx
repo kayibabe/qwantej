@@ -35,17 +35,17 @@ interface CuratedAccaViewProps {
   isFetchingDate: boolean;
   legs: AccaLeg[];
   fixtures: Fixture[];
-  /** Matchday framework summary, used to explain an empty auto-built slip. */
+  /** Matchday framework summary, used to explain an empty auto-built ticket. */
   framework?: FrameworkSlateSummary;
   /** Active market-priced tier, or null for the legacy model/edge builder. */
   marketTier?: MarketTicketTierId | null;
-  /** Suggested slip name, kept unchanged into review and save. */
+  /** Suggested ticket name, kept unchanged into review and save. */
   slipName?: string | null;
   minOdds: number;
   stake: number;
   onGoToSlate: () => void;
   onOpenArchive: () => void;
-  /** Resolves only once the slip has actually been persisted. */
+  /** Resolves only once the ticket has actually been persisted. */
   onSaveTicket: (stake: number) => Promise<boolean>;
   onAutoComplete: () => void;
   /** True when this exact ticket (selections, matchday, stake) is already archived. */
@@ -153,12 +153,12 @@ export function CuratedAccaView({
     try {
       const saved = await onSaveTicket(stake);
       if (!saved) {
-        setSaveError('The slip could not be saved. Check your sign-in and try again.');
+        setSaveError('The ticket could not be saved. Check your sign-in and try again.');
       }
       setSaveState(saved ? 'saved' : 'failed');
     } catch (err) {
       setSaveError(
-        err instanceof Error ? err.message : 'Could not save your slip.'
+        err instanceof Error ? err.message : 'Could not save your ticket.'
       );
       setSaveState('failed');
     }
@@ -208,7 +208,7 @@ export function CuratedAccaView({
         >
           Save disabled — {startedLeg.homeTeam} vs {startedLeg.awayTeam} has
           already kicked off. Remove the started selection to save a pre-match
-          slip.
+          ticket.
         </div>
       )}
 
@@ -322,10 +322,10 @@ export function CuratedAccaView({
             }
             title={
               startedLeg
-                ? 'This slip contains a match that has already started.'
+                ? 'This ticket contains a match that has already started.'
                 : isTicketSaved
-                  ? 'This exact ticket is already in My Slips.'
-                  : 'Save this slip to your archive'
+                  ? 'This exact ticket is already in Saved Tickets.'
+                  : 'Save this ticket to your archive'
             }
             aria-live="polite"
             className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
@@ -338,7 +338,7 @@ export function CuratedAccaView({
             ) : showSaved ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                <span>Saved to Slips</span>
+                <span>Saved to Tickets</span>
               </>
             ) : saveState === 'failed' ? (
               <>
@@ -348,7 +348,7 @@ export function CuratedAccaView({
             ) : (
               <>
                 <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Save Slip</span>
+                <span>Save Ticket</span>
               </>
             )}
           </button>
@@ -377,14 +377,14 @@ export function CuratedAccaView({
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
         <p className="text-slate-600">
-          Saved slip history and settlement tracking live in My Slips.
+          Saved ticket history and settlement tracking live in Saved Tickets.
         </p>
         <button
           type="button"
           onClick={onOpenArchive}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
         >
-          Open My Slips
+          Open Saved Tickets
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>

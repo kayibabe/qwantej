@@ -41,7 +41,7 @@ export function RecentActivityList({
           <span>Recent Activity</span>
         </span>
       }
-      subtitle={`Latest ${fmtCount(rows.length)} of ${fmtCount(total)} slips`}
+      subtitle={`Latest ${fmtCount(rows.length)} of ${fmtCount(total)} tickets`}
       bodyClassName="p-4 sm:p-5"
     >
       <DateGroups
@@ -51,7 +51,7 @@ export function RecentActivityList({
         idPrefix="recent-activity"
         empty={
           <p className="py-4 text-center text-sm text-slate-500">
-            No saved slips in this range.
+            No saved tickets in this range.
           </p>
         }
         renderDay={(dayRows) => (

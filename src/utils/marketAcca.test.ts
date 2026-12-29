@@ -243,7 +243,7 @@ test('a market-priced guard discloses negative EV instead of withholding the tic
   assert.match(market.reason, /Average bookmaker margin paid per leg/);
 });
 
-test('a market-priced slip edited past three legs uses the wide-research verdict', () => {
+test('a market-priced ticket edited past three legs uses the wide-research verdict', () => {
   const legs = ['a', 'b', 'c', 'd'].map((id) =>
     makeLeg(id, `${id}-1x2-h`, 1.35, { fairProbability: 55 })
   );
@@ -254,7 +254,7 @@ test('a market-priced slip edited past three legs uses the wide-research verdict
   assert.equal(guard.recommended, false);
   assert.equal(guard.marketPriced, undefined);
   assert.equal(guard.legs.length, 4);
-  assert.match(guard.reason, /Wide research slip/);
+  assert.match(guard.reason, /Wide research ticket/);
 });
 
 test('market-priced leg refs bypass the legacy fair-floor and framework gates', () => {
