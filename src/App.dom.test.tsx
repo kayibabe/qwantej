@@ -1,7 +1,11 @@
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDomTestEnv } from './utils/domTestEnv.ts';
-import { SAVED_TICKET_KEY_PREFIX, SAVED_TICKETS_LEGACY_KEY } from './utils/ticketArchive.ts';
+import {
+  PRE_REBRAND_TICKET_KEY_PREFIX,
+  SAVED_TICKET_KEY_PREFIX,
+  SAVED_TICKETS_LEGACY_KEY,
+} from './utils/ticketArchive.ts';
 import { makeFixture, makeLeg, makeMarket, makeTicket } from './utils/testFactories.ts';
 import type { DailySlateResponse, Fixture, SavedTicket } from './types/fixtures.ts';
 import type { PickAnalyticsResponse } from './types/analytics.ts';
@@ -415,7 +419,7 @@ function seedArchive(...tickets: SavedTicket[]): void {
 }
 
 function findSlipPanel(container: HTMLElement): HTMLElement | null {
-  return container.querySelector('aside[aria-label^="Accumulator Ticket"]');
+  return container.querySelector('aside[aria-label="Ticket builder"]');
 }
 
 function slipPanel(container: HTMLElement): HTMLElement {
@@ -457,6 +461,18 @@ function slipCard(container: HTMLElement, name: string): HTMLElement | null {
 async function click(button: HTMLButtonElement): Promise<void> {
   await act(async () => {
     button.click();
+  });
+}
+
+/** Set a controlled input through the prototype so React sees the change. */
+async function typeInto(input: HTMLInputElement, value: string): Promise<void> {
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
 }
 
@@ -511,13 +527,46 @@ async function openAccumulatorTicket(container: HTMLElement): Promise<void> {
   await waitFor(
     () =>
       findSlipPanel(container) !== null ||
-      buttonIn(container, 'Accumulator Ticket') !== null,
-    'the accumulator ticket tab'
+      buttonIn(container, 'Ticket') !== null,
+    'the ticket tab'
   );
   if (!findSlipPanel(container)) {
-    await click(requireButton(container, 'Accumulator Ticket'));
+    const slateNav = container.querySelector('nav[aria-label="Slate pages"]');
+    assert.ok(slateNav, 'expected the Slate page tabs');
+    const ticketTab = [...slateNav.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Ticket'
+    );
+    assert.ok(ticketTab, 'expected the Slate Ticket tab');
+    await click(ticketTab as HTMLButtonElement);
   }
   await waitFor(() => findSlipPanel(container) !== null, 'the ticket page');
+  // DEBUG
+}
+
+/** The settled picks digest and record now live in Analytics → Settled. */
+async function openSettledAnalytics(container: HTMLElement): Promise<void> {
+  await waitFor(
+    () => navButton(container, 'Analytics') !== null,
+    'the Analytics navigation item'
+  );
+  await click(navButton(container, 'Analytics')!);
+  await waitFor(
+    () => container.querySelector('nav[aria-label="Analytics pages"]') !== null,
+    'the Analytics section tabs'
+  );
+  const nav = container.querySelector('nav[aria-label="Analytics pages"]')!;
+  const settled = [...nav.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Settled'
+  );
+  assert.ok(settled, 'expected a Settled analytics section');
+  await click(settled as HTMLButtonElement);
+  await waitFor(
+    () =>
+      container.querySelector(
+        'section[aria-label="Settled picks and record"]'
+      ) !== null,
+    'the settled picks section'
+  );
 }
 
 /** The slate has landed and built a ticket that is actually saveable. */
@@ -631,85 +680,80 @@ afterEach(async () => {
   globalThis.fetch = originalFetch;
 });
 
-test('the desk opens on the Dashboard and the ticket keeps its own tab', async () => {
-  console.error('probe: render');
+test('the desk has Fixtures, Picks and Ticket tabs; the ticket keeps its own tab', async () => {
   const container = await renderApp();
-  console.error('probe: rendered');
   await waitFor(
     () => container.querySelector('nav[aria-label="Slate pages"]') !== null,
     'the Slate page tabs'
   );
-  console.error('probe: slate pages');
 
-  const tabs = [
-    ...container.querySelectorAll('nav[aria-label="Slate pages"] button'),
-  ].map((button) => button.textContent?.trim());
-  assert.deepEqual(tabs, [
-    'Dashboard',
-    'Fixtures',
-    'Picks',
-    'Accumulator Ticket',
-    'Analysis Strategy Tickets',
-  ]);
+  const nav = () => container.querySelector('nav[aria-label="Slate pages"]')!;
+  const tabs = () =>
+    [...nav().querySelectorAll('button')].map((button) =>
+      button.textContent?.trim()
+    );
+  assert.deepEqual(tabs(), ['Fixtures', 'Picks', 'Ticket']);
 
-  const dashboard = container.querySelector<HTMLElement>(
-    'section[aria-label="Matchday dashboard"]'
-  );
-  assert.ok(dashboard, 'the desk opens on the dashboard');
-  assert.match(dashboard.textContent ?? '', /Alpha Rovers/);
-  assert.equal(findSlipPanel(container), null);
-
-  console.error('probe: clicking fixtures');
-  await click(requireButton(container, 'Fixtures'));
-  console.error('probe: clicked fixtures');
+  // The desk opens on Fixtures (the card board by default) and the old
+  // dashboard counts folded into the compact Matchday summary strip.
   await waitFor(
     () => container.querySelector('section[aria-label="Fixture register"]') !== null,
     'the fixture register'
   );
-  console.error('probe: register visible');
+  assert.ok(container.querySelector('section[aria-label="Matchday summary"]'));
+  assert.equal(
+    container.querySelector('section[aria-label="Matchday dashboard"]'),
+    null,
+    'the removed dashboard tab no longer renders'
+  );
   assert.match(
     container.querySelector('section[aria-label="Fixture register"]')?.textContent ?? '',
     /Alpha Rovers/
   );
+  assert.equal(findSlipPanel(container), null);
 
-  console.error('probe: clicking acca');
-  await click(requireButton(container, 'Accumulator Ticket'));
-  console.error('probe: clicked acca');
+  // Picks holds the pick list, shortlist and strategy tickets as views.
+  await click(requireButton(container, 'Picks'));
+  await waitFor(
+    () => container.querySelector('section[aria-label="Picks to review"]') !== null,
+    'the Picks page'
+  );
+  await click(requireButton(container, 'Strategy tickets'));
+  await waitFor(
+    () => container.querySelector('[data-analysis-strategy-tickets]') !== null,
+    'the strategy tickets view'
+  );
+  assert.match(
+    container.querySelector('[data-analysis-strategy-tickets]')?.textContent ?? '',
+    /Market scope: All markets/
+  );
+
+  const slateNav = container.querySelector('nav[aria-label="Slate pages"]')!;
+  const ticketTab = [...slateNav.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Ticket'
+  )!;
+  await click(ticketTab);
   await waitFor(() => findSlipPanel(container) !== null, 'the ticket page');
-  console.error('probe: slip panel', container.querySelectorAll('*').length);
-  const __tabs = [...container.querySelectorAll('nav[aria-label="Slate pages"] button')].map((b) => b.textContent?.trim());
-  console.error('probe: tabs', JSON.stringify(__tabs));
   assert.equal(
-    container.querySelector('section[aria-label="Matchday dashboard"]'),
+    container.querySelector('section[aria-label="Picks to review"]'),
     null,
     'the ticket replaces the desk pages instead of consuming their sidebar'
   );
   const ticketPage = container.querySelector<HTMLElement>(
-    'section[aria-label="Accumulator ticket page"]'
+    'section[aria-label="Ticket page"]'
   );
   assert.ok(ticketPage);
-  // Analysis Strategy Tickets is now on its own tab; it does NOT sit under
-  // Accumulator Ticket anymore.  Verify the tab nav includes the new section.
-  const strategyTabs = [
-    ...container.querySelectorAll('nav[aria-label="Slate pages"] button')
-  ].map((button) => button.textContent?.trim());
-  assert.deepEqual(strategyTabs, [
-    'Dashboard',
-    'Fixtures',
-    'Picks',
-    'Accumulator Ticket',
-    'Analysis Strategy Tickets',
-  ]);
-  // The analysis-strategy tab is not active on dashboard load; it renders when
-  // explicitly selected.  This test only verifies the tab nav includes the
-  // new section; section existence is verified in the dedicated DOM test.
-  // The desk default opens on dashboard; URL may have section from prior test
-  // state, so just verify the tab nav includes all sections.
-  assert.equal(findSlipPanel(container), null);
+  assert.deepEqual(tabs(), ['Fixtures', 'Picks', 'Ticket']);
+  assert.equal(findSlipPanel(container) !== null, true);
 });
 
 test('clicking a fixture opens its full match detail', async () => {
   const container = await renderApp();
+  await waitFor(
+    () => buttonIn(container, 'Register') !== null,
+    'the register toggle'
+  );
+  await click(requireButton(container, 'Register'));
   await waitFor(
     () => buttonIn(container, 'Alpha Rovers v Beta Town') !== null,
     'the register rows'
@@ -738,6 +782,69 @@ test('clicking a fixture opens its full match detail', async () => {
     () => document.querySelector('[role="dialog"]') === null,
     'the dialog to close'
   );
+});
+
+test('register and card board share one fixture search and filter count', async () => {
+  const container = await renderApp();
+  await waitFor(
+    () => buttonIn(container, 'Register') !== null,
+    'the register toggle'
+  );
+  await click(requireButton(container, 'Register'));
+  await waitFor(
+    () => container.querySelector('input[aria-label="Search fixtures"]') !== null,
+    'the register search'
+  );
+
+  const registerSearch = container.querySelector<HTMLInputElement>(
+    'input[aria-label="Search fixtures"]'
+  )!;
+  await typeInto(registerSearch, 'Alpha');
+  const registerText = container.textContent ?? '';
+  assert.match(registerText, /Alpha Rovers/);
+  assert.doesNotMatch(registerText, /Gamma United/);
+  assert.match(registerText, /1 shared slate filter active/);
+
+  await click(requireButton(container, 'Card board'));
+  await waitFor(
+    () =>
+      container.querySelector('input[aria-label="Search this matchday"]') !==
+      null,
+    'the board search'
+  );
+  const boardSearch = container.querySelector<HTMLInputElement>(
+    'input[aria-label="Search this matchday"]'
+  )!;
+  assert.equal(
+    boardSearch.value,
+    'Alpha',
+    'the board picks up the search typed on the register'
+  );
+  assert.match(container.textContent ?? '', /Search: Alpha/);
+  assert.match(container.textContent ?? '', /Alpha Rovers/);
+  assert.doesNotMatch(container.textContent ?? '', /Gamma United/);
+
+  await click(requireButton(container, 'Register'));
+  await waitFor(
+    () => container.querySelector('input[aria-label="Search fixtures"]') !== null,
+    'the register search again'
+  );
+  assert.equal(
+    container.querySelector<HTMLInputElement>(
+      'input[aria-label="Search fixtures"]'
+    )!.value,
+    'Alpha',
+    'the register keeps the search typed on the board'
+  );
+  await click(requireButton(container, 'Clear'));
+  await waitFor(
+    () =>
+      container.querySelector<HTMLInputElement>(
+        'input[aria-label="Search fixtures"]'
+      )?.value === '',
+    'the cleared search'
+  );
+  assert.match(container.textContent ?? '', /Gamma United/);
 });
 
 test('the card board fixture opens the same match detail', async () => {
@@ -1379,7 +1486,7 @@ test('an AI Desk add-all slip keeps its filter name through review and save', as
   });
 });
 
-test('an Accumulator Ticket slip saves its builder shape, strategy and target', async () => {
+test('a Ticket builder slip saves its builder shape, strategy and target', async () => {
   const container = await renderApp();
   await waitForSaveReady(container);
 
@@ -1471,6 +1578,43 @@ test('a legacy single-array archive is split into one key per slip on mount', as
   assert.ok(migrated, 'the slip now lives under its own key');
   assert.equal((JSON.parse(migrated) as SavedTicket).id, 'slip-legacy');
   assert.equal(archiveKeys().length, 1, 'and is stored exactly once');
+});
+
+test('slips saved before the rebrand are shown and moved to current keys', async () => {
+  const oldTicket = makeTicket({
+    id: 'slip-prebrand',
+    name: 'Pre-rebrand Slip',
+    date: '07 Mar 1999',
+    dateIso: OTHER_DATE,
+    createdAt: '1999-03-07T12:00:00.000Z',
+    legs: [
+      makeLeg('f-prebrand', 'm-prebrand', 1.6, {
+        homeTeam: 'Old FC',
+        awayTeam: 'Brand United',
+      }),
+    ],
+  });
+  const oldKey = `${PRE_REBRAND_TICKET_KEY_PREFIX}${oldTicket.id}`;
+  localStorage.setItem(oldKey, JSON.stringify(oldTicket));
+
+  const container = await renderApp();
+  await waitForSaveReady(container);
+
+  const menu = navButton(container, 'My Slips');
+  assert.ok(menu, 'expected the My Slips menu item');
+  await click(menu);
+  await waitFor(
+    () => slipCard(container, 'Pre-rebrand Slip') !== null,
+    'the pre-rebrand slip in the archive'
+  );
+  await waitFor(
+    () => localStorage.getItem(oldKey) === null,
+    'the old-brand key to be retired'
+  );
+  assert.ok(
+    localStorage.getItem(`${SAVED_TICKET_KEY_PREFIX}${oldTicket.id}`),
+    'the slip now lives under its current key'
+  );
 });
 
 test('a slip this tab has never seen survives a save and a delete', async () => {
@@ -1662,6 +1806,7 @@ test('recently settled groups one selection recorded by several strategies', asy
   };
 
   const container = await renderApp();
+  await openSettledAnalytics(container);
   await waitFor(
     () => (container.textContent ?? '').includes('×2'),
     'the grouped repeat badge'
@@ -1728,6 +1873,7 @@ test('recently settled shows featured picks, including wins, once per selection'
   };
 
   const container = await renderApp();
+  await openSettledAnalytics(container);
   await waitFor(
     () => (container.textContent ?? '').includes('×2'),
     'the featured repeat badge'

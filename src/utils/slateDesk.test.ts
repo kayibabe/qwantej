@@ -346,6 +346,58 @@ test('shared slate filters narrow scored picks by family, market chip and floor'
   );
 });
 
+test('odds filters narrow scored picks and band facets relax their own minimum', () => {
+  const fixture = makeFixture({
+    id: 'f-odds',
+    markets: [
+      scoredMarket('odds-125', 1.25, '1X2', { pModel: 0.85, pFair: 0.8 }),
+      scoredMarket('odds-160', 1.6, '1X2', { pModel: 0.7, pFair: 0.65 }),
+      scoredMarket('odds-220', 2.2, '1X2', { pModel: 0.55, pFair: 0.48 }),
+    ],
+  });
+  const rows = buildScoredPickRows([fixture]);
+  const ids = (kept: ReturnType<typeof filterScoredPicks>) =>
+    kept.map((row) => row.market.id).sort();
+
+  assert.deepEqual(
+    ids(filterScoredPicks(rows, filters({ minOddsInput: '1.50' }))),
+    ['odds-160', 'odds-220']
+  );
+  assert.deepEqual(
+    ids(filterScoredPicks(rows, filters({ maxOddsInput: '1.80' }))),
+    ['odds-125', 'odds-160']
+  );
+  assert.deepEqual(
+    ids(
+      filterScoredPicks(
+        rows,
+        filters({ minOddsInput: '1.50', maxOddsInput: '1.80' })
+      )
+    ),
+    ['odds-160']
+  );
+
+  // Each band chip is counted as if its own minimum were applied, with the
+  // current minimum relaxed so the user can move between bands.
+  const facets = scoredPickFacets(
+    rows,
+    filters({ minOddsInput: '1.50' })
+  );
+  assert.equal(facets.oddsBands.all, 3);
+  assert.equal(facets.oddsBands['120'], 3);
+  assert.equal(facets.oddsBands['130'], 2);
+  assert.equal(facets.oddsBands['160'], 2);
+  assert.equal(facets.oddsBands['170'], 1);
+  assert.equal(facets.oddsBands['200'], 1);
+
+  // A maximum is not relaxed: a band that only holds prices above it is empty.
+  const capped = scoredPickFacets(rows, filters({ maxOddsInput: '1.80' }));
+  assert.equal(capped.oddsBands.all, 2);
+  assert.equal(capped.oddsBands['120'], 2);
+  assert.equal(capped.oddsBands['160'], 1);
+  assert.equal(capped.oddsBands['170'], 0);
+});
+
 test('Goals fair bands narrow Goals picks only and feed their facets', () => {
   const fixture = makeFixture({
     id: '1003',

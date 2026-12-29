@@ -1186,7 +1186,7 @@ export default function App() {
     }
 
     navigate('slate');
-    selectSection('accumulator-ticket');
+    selectSection('ticket');
   };
 
   const handleDeleteTicket = (ticketId: string) => {
@@ -1374,18 +1374,17 @@ export default function App() {
     activeTab === 'roi-research' ||
     activeTab === 'saved';
 
-  // The desk has three working pages plus the ticket. Legacy section links
-  // (board, pick-shortlist) keep landing on the page that replaced them.
+  // The desk has three working pages: Fixtures, Picks and Ticket. Legacy
+  // section links (dashboard, board, pick-shortlist, accumulator-ticket,
+  // analysis-strategy) land on the page that replaced them.
   const slateSection: SlateDeskSection =
+    activeSection === 'picks' ||
+    activeSection === 'pick-shortlist' ||
     activeSection === 'analysis-strategy'
-      ? 'analysis-strategy'
-      : activeSection === 'accumulator-ticket'
-        ? 'accumulator-ticket'
-        : activeSection === 'picks' || activeSection === 'pick-shortlist'
-          ? 'picks'
-          : activeSection === 'fixtures' || activeSection === 'board'
-            ? 'fixtures'
-            : 'dashboard';
+      ? 'picks'
+      : activeSection === 'ticket' || activeSection === 'accumulator-ticket'
+        ? 'ticket'
+        : 'fixtures';
   const showGlobalSlateState =
     !lockedItem && !viewSlate && (isLoading || Boolean(errorMessage));
   const blockSlateDependentTab = showGlobalSlateState && !slateIndependentTab;
@@ -1400,7 +1399,7 @@ export default function App() {
       onToggleMarket={handleToggleMarket}
       onOpenTicket={() => {
         navigate('slate');
-        selectSection('accumulator-ticket');
+        selectSection('ticket');
       }}
       canTicketFixture={(fixture) =>
         viewSlate?.fixtures.some((entry) => entry.id === fixture.id) ?? false
@@ -1698,7 +1697,10 @@ export default function App() {
                 selectedLegs={selectedLegs}
                 onToggleMarket={handleToggleMarket}
                 onClearLegs={handleClearLegs}
-                onOpenAnalytics={() => navigate('analytics')}
+                onOpenAnalytics={() => {
+                  navigate('analytics');
+                  selectSection('settled');
+                }}
                 boardView={
                   <section aria-label="Matchday board" className="w-full min-w-0">
                     <FixtureBoard
@@ -1734,7 +1736,7 @@ export default function App() {
                     fixtures={viewSlate.fixtures}
                     strategy={strategy}
                     slateGuard={viewSlate.ticketGuard}
-                    onGoToSlate={() => selectSection('dashboard')}
+                    onGoToSlate={() => selectSection('fixtures')}
                     onApplyLegs={handleApplyPickGuideLegs}
                   />
                 }

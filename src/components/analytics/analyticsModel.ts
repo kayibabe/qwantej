@@ -151,6 +151,11 @@ export function normalizeAnalytics(raw: PickAnalyticsResponse): {
         marketType: row.marketType ?? inferMarketType(row.key) ?? '1X2',
       })),
       daily: Array.isArray(safe.daily) ? safe.daily : [],
+      // The settled picks digest reads the featured archive sample list; keep
+      // it intact instead of dropping it during normalisation.
+      featuredSelectionSamples: Array.isArray(safe.featuredSelectionSamples)
+        ? safe.featuredSelectionSamples
+        : [],
     },
   };
 }

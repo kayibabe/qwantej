@@ -5,6 +5,7 @@ import type {
   PickAnalyticsResponse,
 } from '../types/analytics.ts';
 import type { AccaStrategy, GroundingSource, MarketType } from '../types/fixtures.ts';
+import type { LedgerSummary } from '../types/ledger.ts';
 import { apiFetch } from '../utils/api.ts';
 import { MARKET_SELECTION_CATALOG } from '../utils/marketSelection.ts';
 import {
@@ -26,6 +27,7 @@ import { MarketAnalyticsTable } from './analytics/MarketAnalyticsTable.tsx';
 import { SlateFilterPerformanceView } from './analytics/SlateFilterPerformanceView.tsx';
 import { CumulativePnlSection } from './analytics/CumulativePnlSection.tsx';
 import { ModelPerformancePanel } from './analytics/ModelPerformancePanel.tsx';
+import { SettledPicksView } from './analytics/SettledPicksView.tsx';
 import {
   aggregateModelRecord,
   summariseFamilyRecords,
@@ -74,6 +76,8 @@ export function AnalyticsView({
 }: AnalyticsViewProps) {
   const currentSection = resolveAnalyticsSection(activeSection);
   const [data, setData] = useState<PickAnalyticsResponse | null>(null);
+  const [ledger, setLedger] = useState<LedgerSummary | null>(null);
+  const [ledgerLoading, setLedgerLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [staleResponse, setStaleResponse] = useState(false);
@@ -90,6 +94,30 @@ export function AnalyticsView({
   const [expandedMarketGroups, setExpandedMarketGroups] = useState<
     Record<string, boolean>
   >({});
+  // The settled section reads both the featured archive and the shadow ledger
+  // (as fallback). The ledger is independent of the analytics cache.
+  useEffect(() => {
+    let cancelled = false;
+    setLedgerLoading(true);
+    apiFetch<LedgerSummary>('/api/ledger/summary')
+      .then((summary) => {
+        if (cancelled) return;
+        setLedger(
+          summary && typeof summary.settledStake === 'number'
+            ? summary
+            : null
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setLedger(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLedgerLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [expandedFeaturedGroups, setExpandedFeaturedGroups] = useState<
     Record<string, boolean>
   >({});
@@ -376,6 +404,13 @@ export function AnalyticsView({
         />
       ) : currentSection === 'filters' ? (
         <SlateFilterPerformanceView refreshKey={refreshKey} />
+      ) : currentSection === 'settled' ? (
+        <SettledPicksView
+          analytics={data}
+          analyticsLoading={loading}
+          ledger={ledger}
+          ledgerLoading={ledgerLoading}
+        />
       ) : loading && !data ? (
         <LoadingState label="Loading global analytics archive…" count={6} />
       ) : !data ? (

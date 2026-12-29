@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import type { Fixture } from '../../types/fixtures.ts';
 import type { FamilyRecord, ScoredPickRow } from '../../utils/slateDesk.ts';
+import { DEFAULT_FRAMEWORK_CONFIG, type SuitabilityFlag } from '../../framework/config.ts';
 import { ticketPolicyFor } from '../../utils/marketPolicy.ts';
 import { frameworkDecisionCopy } from '../../utils/frameworkCopy.ts';
+import { isMarketSweetspotPick, sweetspotRuleFor } from '../../utils/marketSweetspots.ts';
 import { fmtClockTime, fmtFixed, fmtPercent } from '../../utils/format.ts';
 import { ODDS_FORMAT_HEADER, formatOddsValue } from '../../utils/oddsFormat.ts';
 import { InfoHint } from '../ui/DataCard.tsx';
@@ -39,6 +41,18 @@ interface ScoredPickListProps {
   blockedReason?: (row: ScoredPickRow) => string | null;
 }
 
+const FLAG_LABELS: Record<SuitabilityFlag, string> = {
+  ONE_SIDED_ATTACK: 'One-sided attack',
+  DEFENSIVE_WALL_WARNING: 'Defensive wall',
+  BALANCED_ATTACK_WEAK_DEFENCE: 'Balanced attack, weak defence',
+  FAVOURITE_WEAK_ATTACK: 'Favourite weak attack',
+  SIGNAL_CONFLICT: 'Signal conflict',
+  DRAW_RISK: 'Draw risk',
+  LOW_SCORING_WARNING: 'Low scoring',
+  FAILED_TO_SCORE_RISK: 'Failed to score risk',
+  INDEX_SUM_INVALID: 'Odds index invalid',
+};
+
 function edgeTone(edgePts: number | null): string {
   if (edgePts === null) return 'text-slate-500';
   if (edgePts > 0) return 'text-emerald-700';
@@ -46,12 +60,27 @@ function edgeTone(edgePts: number | null): string {
   return 'text-slate-600';
 }
 
+/** Compact age for a captured price, e.g. "12m ago" or "snapshot". */
+function oddsAgeLabel(pricedAt: string | null | undefined): string {
+  if (!pricedAt) return 'snapshot';
+  const captured = Date.parse(pricedAt);
+  if (!Number.isFinite(captured)) return 'snapshot';
+  const minutes = Math.max(0, Math.floor((Date.now() - captured) / 60000));
+  if (minutes < 1) return 'just captured';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
 /**
- * Responsive pick rows shared by the dashboard preview and the Picks page.
- * Each row lays its metrics out as labelled fields, so nothing needs a
- * horizontal scrollbar or hides behind a collapsed detail row. The leading
- * control is the only thing outside the content column: every line of text
- * shares one left edge.
+ * Responsive scored pick rows shared by the Picks page and strategy tickets.
+ *
+ * The primary row is the decision: selection and qualification, visible price
+ * at its bookmaker with age, model vs fair, edge and stake, plus any risk flag.
+ * Research-only metrics (confidence, calibration, family ROI and sweetspot
+ * membership) stay behind the per-row Research detail disclosure so the
+ * decision is not crowded out by model diagnostics.
  */
 export function ScoredPickList({
   rows,
@@ -70,11 +99,6 @@ export function ScoredPickList({
 
   if (rows.length === 0 && empty) return <>{empty}</>;
 
-  const statsGrid =
-    showConfidence || familyByType
-      ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-6'
-      : 'grid-cols-2 sm:grid-cols-4';
-
   return (
     <RecordList ariaLabel={ariaLabel} plain={plainList}>
       {rows.map((row) => {
@@ -88,58 +112,66 @@ export function ScoredPickList({
           blockedReason?.(row) ??
           (ticketPolicy.allowInTicket ? null : ticketPolicy.reason);
         const frameworkReasons = row.market.framework?.reasonCodes ?? [];
+        const riskFlags = row.market.framework?.flags ?? [];
+        const sweetspotRule = sweetspotRuleFor(row.marketType);
+        const sweetspotMatch = sweetspotRule
+          ? isMarketSweetspotPick(row, sweetspotRule)
+          : null;
+        const capturedTime = row.pricedAt
+          ? `${fmtClockTime(row.pricedAt)} ${kickoffZone}`
+          : 'snapshot';
+        const priceBook = row.bookmaker ? `@${row.bookmaker}` : '@snapshot';
+        const priceAge = oddsAgeLabel(row.pricedAt);
         const oddsTitle = `${
           row.bookmaker ? `${row.bookmaker} · ` : ''
-        }Captured ${
-          row.pricedAt
-            ? `${fmtClockTime(row.pricedAt)} ${kickoffZone}`
-            : 'at snapshot'
-        } · snapshot price, not live`;
+        }Captured ${capturedTime} · ${priceAge} · snapshot price, not live`;
+        const decisionCopy = frameworkDecisionCopy(
+          row.frameworkStatus,
+          frameworkReasons
+        );
+        const hasResearchDetail =
+          showConfidence ||
+          Boolean(familyByType) ||
+          row.calibratedProbability != null ||
+          row.usedProbability != null ||
+          row.edgeUsedPts != null ||
+          sweetspotRule !== null;
+
         return (
           <RecordRow key={row.key} data-pick-row>
             <div className="flex items-start gap-2.5">
               {leading && <div className="shrink-0 pt-0.5">{leading}</div>}
               <div className="min-w-0 flex-1">
                 {showFixtureHeader && (
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                  <div className="min-w-0">
-                    <FixtureMeta
-                      kickoffTime={row.kickoffTime}
-                      competition={row.fixture.competition}
-                      score={row.score}
-                      state={row.state}
-                      zone={kickoffZone}
-                    />
-                    {onOpenFixture ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenFixture(row.fixture)}
-                        title="Open match detail"
-                        className="mt-0.5 block break-words text-left text-sm font-semibold text-slate-900 underline-offset-2 hover:text-emerald-800 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                      >
-                        {fixtureLabel}
-                      </button>
-                    ) : (
-                      <p className="mt-0.5 break-words text-sm font-semibold text-slate-900">
-                        {fixtureLabel}
-                      </p>
-                    )}
-                  </div>
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                    <div className="min-w-0">
+                      <FixtureMeta
+                        kickoffTime={row.kickoffTime}
+                        competition={row.fixture.competition}
+                        score={row.score}
+                        state={row.state}
+                        zone={kickoffZone}
+                      />
+                      {onOpenFixture ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenFixture(row.fixture)}
+                          title="Open match detail"
+                          className="mt-0.5 block break-words text-left text-sm font-semibold text-slate-900 underline-offset-2 hover:text-emerald-800 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                        >
+                          {fixtureLabel}
+                        </button>
+                      ) : (
+                        <p className="mt-0.5 break-words text-sm font-semibold text-slate-900">
+                          {fixtureLabel}
+                        </p>
+                      )}
+                    </div>
 
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <SettlementLabel status={row.result} past />
-                    {onOpenFixture && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenFixture(row.fixture)}
-                        aria-label={`Open match detail for ${fixtureLabel}`}
-                        className="sm:hidden rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                      >
-                        Open match
-                      </button>
-                    )}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <SettlementLabel status={row.result} past />
+                    </div>
                   </div>
-                </div>
                 )}
 
                 <div className={showFixtureHeader ? 'mt-2 min-w-0' : 'min-w-0'}>
@@ -150,37 +182,42 @@ export function ScoredPickList({
                     >
                       {row.selectionLabel}
                       <span className="ml-1.5 text-xs font-normal text-slate-500">
-                        ({row.family}
-                        {!row.qualified && (
-                          <>
-                            {' · '}
-                            <span className="font-semibold text-amber-700">
-                              {row.frameworkStatus.replace('_', ' ').toLowerCase()}
-                            </span>
-                          </>
-                        )}
-                        )
+                        ({row.family})
                       </span>
                     </p>
                     {!showFixtureHeader && (
                       <SettlementLabel status={row.result} past />
                     )}
                   </div>
-                  {rowBlockedReason && (
-                    <p className="mt-1 text-xs leading-relaxed text-amber-700">
-                      {rowBlockedReason}
-                    </p>
-                  )}
-                  {!row.qualified && frameworkReasons.length > 0 && (
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                      {frameworkDecisionCopy(row.frameworkStatus, frameworkReasons)}
+                  <p
+                    className={`mt-1 text-xs leading-relaxed ${
+                      rowBlockedReason
+                        ? 'text-amber-700'
+                        : row.qualified
+                          ? 'text-emerald-800'
+                          : 'text-slate-500'
+                    }`}
+                  >
+                    {rowBlockedReason
+                      ? `${decisionCopy} · Cannot add: ${rowBlockedReason}`
+                      : decisionCopy}
+                  </p>
+                  {riskFlags.length > 0 && (
+                    <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] leading-relaxed text-amber-800">
+                      <span className="font-semibold">Risk flags:</span>
+                      {riskFlags.map((flag) => (
+                        <span
+                          key={flag}
+                          className="rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-medium"
+                        >
+                          {FLAG_LABELS[flag] ?? flag}
+                        </span>
+                      ))}
                     </p>
                   )}
                 </div>
 
-                <dl
-                  className={`mt-2 grid gap-x-4 gap-y-2 border-t border-slate-100 pt-2 sm:gap-x-6 ${statsGrid}`}
-                >
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-slate-100 pt-2 sm:grid-cols-3 xl:grid-cols-6">
                   <RecordField
                     label={
                       <>
@@ -191,13 +228,16 @@ export function ScoredPickList({
                     align="right"
                     inline
                   >
-                    {/* Bookmaker and capture time stay in the title: the
-                        visible row keeps one aligned value per field. */}
                     <span
-                      className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-slate-700"
+                      className="flex flex-col items-end whitespace-nowrap"
                       title={oddsTitle}
                     >
-                      {formatOddsValue(row.odds, format)}
+                      <span className="font-mono text-xs font-semibold tabular-nums text-slate-800">
+                        {formatOddsValue(row.odds, format)}
+                      </span>
+                      <span className="text-[10px] tabular-nums text-slate-500">
+                        {priceBook} · {priceAge}
+                      </span>
                     </span>
                   </RecordField>
                   <RecordField
@@ -209,7 +249,7 @@ export function ScoredPickList({
                     align="right"
                     inline
                   >
-                    <span className="whitespace-nowrap font-mono text-xs tabular-nums text-slate-600">
+                    <span className="whitespace-nowrap font-mono text-xs tabular-nums text-slate-700">
                       {fmtPercent(row.modelProbability, 0)}
                     </span>
                   </RecordField>
@@ -243,19 +283,96 @@ export function ScoredPickList({
                       {fmtFixed(row.edgePts, 1, { sign: true })}
                     </span>
                   </RecordField>
-                  {showConfidence && (
-                    <RecordField label="Confidence" align="right" inline>
-                      <ConfidenceBadge confidence={row.confidence} />
-                    </RecordField>
-                  )}
-                  {familyByType && (
-                    <RecordField label="Market ROI" align="right" inline>
-                      <RoiValue
-                        value={familyByType.get(row.marketType)?.roi ?? null}
-                      />
-                    </RecordField>
-                  )}
+                  <RecordField label="Stake" align="right" inline>
+                    <span className="whitespace-nowrap font-mono text-xs tabular-nums text-slate-700">
+                      {fmtFixed(DEFAULT_FRAMEWORK_CONFIG.standardStakeUnits, 0)}u
+                    </span>
+                  </RecordField>
+                  <RecordField label="Qualification" align="right" inline>
+                    <span
+                      className={`whitespace-nowrap text-xs font-semibold ${
+                        row.qualified ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      {row.qualified ? 'Qualified' : 'Not qualified'}
+                    </span>
+                  </RecordField>
                 </dl>
+
+                {hasResearchDetail && (
+                  <details
+                    data-research-detail
+                    className="mt-2 rounded-lg border border-slate-100 bg-slate-50/60 px-2.5 py-1.5 text-xs text-slate-600"
+                  >
+                    <summary className="cursor-pointer select-none font-semibold text-slate-500 hover:text-slate-700">
+                      Research detail
+                    </summary>
+                    <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+                      {showConfidence && (
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                            Confidence
+                          </dt>
+                          <dd className="mt-0.5">
+                            <ConfidenceBadge confidence={row.confidence} />
+                          </dd>
+                        </div>
+                      )}
+                      {familyByType && (
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                            Market ROI (settled)
+                          </dt>
+                          <dd className="mt-0.5">
+                            <RoiValue
+                              value={familyByType.get(row.marketType)?.roi ?? null}
+                            />
+                          </dd>
+                        </div>
+                      )}
+                      {row.calibratedProbability != null && (
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                            Calibrated model
+                          </dt>
+                          <dd className="mt-0.5 font-mono tabular-nums">
+                            {fmtPercent(row.calibratedProbability, 1)}
+                          </dd>
+                        </div>
+                      )}
+                      {row.usedProbability != null && (
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                            Used probability
+                          </dt>
+                          <dd className="mt-0.5 font-mono tabular-nums">
+                            {fmtPercent(row.usedProbability, 1)}
+                          </dd>
+                        </div>
+                      )}
+                      {row.edgeUsedPts != null && (
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                            Used edge
+                          </dt>
+                          <dd className="mt-0.5 font-mono tabular-nums">
+                            {fmtFixed(row.edgeUsedPts, 1, { sign: true })} pp
+                          </dd>
+                        </div>
+                      )}
+                      {sweetspotRule && (
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                            Sweetspot rule
+                          </dt>
+                          <dd className="mt-0.5">
+                            {sweetspotMatch ? 'Match' : 'Outside rule'}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </details>
+                )}
               </div>
             </div>
           </RecordRow>

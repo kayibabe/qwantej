@@ -11,13 +11,17 @@ import { ticketPolicyFor } from './marketPolicy.ts';
 import { isPreMatchFixture } from './priceQuality.ts';
 
 /**
- * Analysis-derived Goals strategy tickets.
+ * Analysis-derived strategy tickets.
  *
- * The three rules below are the surviving buckets from the settled Goals
+ * The two rules below are the surviving buckets from the settled Goals
  * review: high Market-fair percentages combined with a model edge over the
  * de-vigged price. `Market fair %` is the stored one-decimal fair probability
  * (framework `pFair * 100`, falling back to the market fair percentage) and
  * `Edge` is `pModel - pFair` in percentage points.
+ *
+ * The former "80–89.9% + edge ≥8" card was a strict subset of the primary
+ * rule and has been removed; use the per-view Min edge filter for a stricter
+ * cut rather than a duplicate card.
  *
  * These are research qualification rules, not ticket-policy overrides. A
  * qualifying selection can still be barred by the current market policy; the
@@ -26,7 +30,6 @@ import { isPreMatchFixture } from './priceQuality.ts';
 
 export type AnalysisStrategyId =
   | 'market-fair-80-89-edge-5'
-  | 'market-fair-80-89-edge-8'
   | 'market-fair-70-79-edge-8';
 
 export interface AnalysisStrategyDefinition {
@@ -48,13 +51,6 @@ export const ANALYSIS_STRATEGIES: readonly AnalysisStrategyDefinition[] = [
     title: 'Market fair 80\u201389.9% + Edge \u2265 5 pts',
     fairBandId: '80-89.9',
     minEdgePts: 5,
-  },
-  {
-    id: 'market-fair-80-89-edge-8',
-    roleLabel: 'Strict / narrow',
-    title: 'Market fair 80\u201389.9% + Edge \u2265 8 pts',
-    fairBandId: '80-89.9',
-    minEdgePts: 8,
   },
   {
     id: 'market-fair-70-79-edge-8',
@@ -162,7 +158,7 @@ function compareStrategyRows(
   return a.row.key.localeCompare(b.row.key);
 }
 
-/** Builds the three analysis strategy groups from the scored slate rows. */
+/** Builds the two analysis strategy groups from the scored slate rows. */
 export function buildAnalysisStrategyGroups(
   rows: ScoredPickRow[],
   goalsOnly: boolean = true

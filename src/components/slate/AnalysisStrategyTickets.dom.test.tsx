@@ -135,7 +135,8 @@ function normalizedText(node: HTMLElement): string {
 
 async function renderComponent(
   rows = sampleRows(),
-  selectedLegs: AccaLeg[] = []
+  selectedLegs: AccaLeg[] = [],
+  options: { goalsOnly?: boolean; onOpenTicket?: () => void } = {}
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -148,6 +149,8 @@ async function renderComponent(
         h(AnalysisStrategyTickets, {
           rows,
           selectedLegs: legs,
+          goalsOnly: options.goalsOnly,
+          onOpenTicket: options.onOpenTicket,
           onToggleMarket: (fixture, market) =>
             calls.push({ fixtureId: fixture.id, marketId: market.id }),
         })
@@ -166,16 +169,15 @@ afterEach(async () => {
   container.remove();
 });
 
-test('three analysis strategy tickets show counts, rules and visible policy blocks', async () => {
+test('two analysis strategy tickets show counts, rules and visible policy blocks', async () => {
   const { container, calls } = await renderComponent();
   const sections = container.querySelectorAll('[data-strategy-ticket]');
-  assert.equal(sections.length, 3);
+  assert.equal(sections.length, 2);
 
   const primary = strategySection(
     container,
     'market-fair-80-89-edge-5'
   );
-  const strict = strategySection(container, 'market-fair-80-89-edge-8');
   const volume = strategySection(container, 'market-fair-70-79-edge-8');
 
   const primaryText = normalizedText(primary);
@@ -190,15 +192,13 @@ test('three analysis strategy tickets show counts, rules and visible policy bloc
   assert.ok(primaryText.includes('1 research-only'));
   assert.ok(primaryText.includes('2 legs @ 2.25'));
 
-  const strictText = normalizedText(strict);
-  assert.ok(
-    strictText.includes(
-      'Market fair 80\u201389.9% + Edge \u2265 8 pts'
-    )
+  // The removed strict subset card is gone: no duplicate 80–89.9% edge ≥8
+  // section exists, and the primary section explicitly names its scope.
+  assert.equal(
+    container.querySelector('[data-strategy-ticket="market-fair-80-89-edge-8"]'),
+    null
   );
-  assert.ok(strictText.includes('1 qualifying'));
-  assert.ok(strictText.includes('1 ticket-eligible'));
-  assert.ok(strictText.includes('1 leg @ 1.50'));
+  assert.match(primaryText, /Scope: Goals only/);
 
   const volumeText = normalizedText(volume);
   assert.ok(
@@ -299,12 +299,45 @@ test('individual checks and group add follow the current ticket state', async ()
   );
 });
 
+test('strategy tickets disclose an all-markets scope and can open the ticket', async () => {
+  let opens = 0;
+  const { container } = await renderComponent(sampleRows(), [], {
+    goalsOnly: false,
+    onOpenTicket: () => {
+      opens += 1;
+    },
+  });
+
+  const root = container.querySelector<HTMLElement>(
+    '[data-analysis-strategy-tickets]'
+  );
+  assert.ok(root, 'expected the strategy tickets root');
+  assert.match(root.textContent ?? '', /Market scope: All markets/);
+
+  const section = strategySection(container, 'market-fair-80-89-edge-5');
+  const sectionText = section.textContent ?? '';
+  assert.match(sectionText, /Scope: All markets/);
+  assert.match(sectionText, /BTTS FC/, 'non-Goals families join the all-markets scope');
+  const review = [...section.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Review ticket →'
+  );
+  assert.ok(review, 'expected a Review ticket action');
+  const firstButton = section.querySelector('button');
+  assert.equal(
+    firstButton?.textContent?.replace(/\s+/g, ' ').trim(),
+    'Add 3 eligible legs to ticket',
+    'the add action stays the primary first button'
+  );
+  await act(async () => review.click());
+  assert.equal(opens, 1);
+});
+
 test('strategy tickets render honest empty states when nothing qualifies', async () => {
   const { container } = await renderComponent([]);
   const sections = [
     ...container.querySelectorAll<HTMLElement>('[data-strategy-ticket]'),
   ];
-  assert.equal(sections.length, 3);
+  assert.equal(sections.length, 2);
   for (const section of sections) {
     const text = normalizedText(section);
     assert.match(text, /0 qualifying/);

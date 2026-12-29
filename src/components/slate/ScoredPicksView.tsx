@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowRight, ChevronDown, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import type { AccaLeg, Fixture, MarketOption } from '../../types/fixtures.ts';
@@ -15,7 +15,11 @@ import {
   MARKET_FAIR_BANDS,
   type MarketFairBandId,
 } from '../../utils/marketFairBands.ts';
-import { MARKET_FILTERS, PROBABILITY_THRESHOLDS } from '../../utils/slateFilters.ts';
+import {
+  MARKET_FILTERS,
+  PROBABILITY_THRESHOLDS,
+  parseOddsInput,
+} from '../../utils/slateFilters.ts';
 import {
   ODDS_BAND_CHIPS,
   PROBABILITY_BASES,
@@ -43,7 +47,6 @@ import {
   type SortState,
 } from '../../utils/tableSort.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
-import { TabNav } from '../ui/TabNav.tsx';
 import { AdvancedFilters, FilterChipGroup } from '../ui/Filters.tsx';
 import { InfoHint } from '../ui/DataCard.tsx';
 import {
@@ -69,18 +72,11 @@ interface ScoredPicksViewProps {
   onOpenFixture?: (fixture: Fixture) => void;
   /** The audited shortlist, offered as an alternate read of the same market. */
   shortlistView?: ReactNode;
+  /** Analysis-derived strategy tickets, kept as another Picks view. */
+  strategyView?: ReactNode;
 }
 
-type PickMode = 'scored' | 'shortlist';
-
-const PICK_FAMILY_TABS = [
-  { id: 'BTTS', label: 'Both Teams to Score' },
-  { id: 'Goals', label: 'Goals' },
-  { id: 'Double Chance', label: 'Double Chance' },
-  { id: '1X2', label: 'Match Result' },
-] as const;
-
-type PickFamilyTabId = (typeof PICK_FAMILY_TABS)[number]['id'];
+type PickMode = 'scored' | 'shortlist' | 'strategy';
 
 const EDGE_FLOORS = [0, 2, 3, 5, 8] as const;
 /** Sentinel for the edge filter that keeps negative-edge sides too. */
@@ -99,11 +95,15 @@ const BASIS_TITLES: Record<ProbabilityBasis, string> = {
   both: 'Every estimate the pick carries must clear the floor.',
 };
 
+/**
+ * Sweetspot is an opt-in insight, never a hidden default: every market opens
+ * with all assessed picks visible and the banner counts available on request.
+ */
 const DEFAULT_SWEETSPOT_ONLY: Record<SweetspotMarketType, boolean> = {
-  BTTS: true,
-  Goals: true,
-  'Double Chance': true,
-  '1X2': true,
+  BTTS: false,
+  Goals: false,
+  'Double Chance': false,
+  '1X2': false,
 };
 
 const PICK_SORT_CHOICES: ReadonlyArray<RecordSortChoice> = [
@@ -131,6 +131,7 @@ export function ScoredPicksView({
   onClearLegs,
   onOpenFixture,
   shortlistView,
+  strategyView,
 }: ScoredPicksViewProps) {
   const [edgeFilter, setEdgeFilter] = useState<EdgeFilter>(0);
   const [search, setSearch] = useState('');
@@ -157,13 +158,6 @@ export function ScoredPicksView({
     onFiltersChange({ ...filters, ...patch });
     setVisibleLimit(LIST_PAGE_SIZE);
   };
-
-  useEffect(() => {
-    if (filters.marketType === 'all') {
-      updateFilters({ marketType: 'BTTS', marketSelections: [], marketFairBands: [] });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const selectFamily = (type: SlateFilterState['marketType']) => {
     // The family is the coarse level of the market dimension: switching it
@@ -240,6 +234,129 @@ export function ScoredPicksView({
   const activeSweetspotOnly = activeSweetspotRule
     ? sweetspotOnly[activeSweetspotRule.marketType]
     : false;
+  const parsedMinOdds = parseOddsInput(filters.minOddsInput);
+  const parsedMaxOdds = parseOddsInput(filters.maxOddsInput);
+  // Match the active minimum to a preset band; a board-typed custom price
+  // leaves every band pressed-off instead of falsely lighting "All".
+  const activeOddsBand =
+    parsedMinOdds <= 0
+      ? 'all'
+      : ODDS_BAND_CHIPS.find(
+          (band) =>
+            band.id !== 'all' &&
+            Number.parseInt(band.id, 10) / 100 === parsedMinOdds
+        )?.id ?? 'custom';
+
+  const resetPickFilters = () => {
+    setSearch('');
+    setEdgeFilter(0);
+    setSweetspotOnly(DEFAULT_SWEETSPOT_ONLY);
+    setVisibleLimit(LIST_PAGE_SIZE);
+    onFiltersChange({
+      ...filters,
+      marketType: 'all',
+      marketSelections: [],
+      marketFairBands: [],
+      minProbability: 0,
+      minOddsInput: '',
+      maxOddsInput: '',
+      leagueIds: [],
+      status: 'all',
+    });
+  };
+
+  const activeFilterChips: { key: string; label: string; clear: () => void }[] =
+    [];
+  if (filters.marketType !== 'all') {
+    activeFilterChips.push({
+      key: 'marketType',
+      label: `Market: ${marketFamilyLabel(filters.marketType)}`,
+      clear: () => updateFilters({ marketType: 'all' }),
+    });
+  }
+  if (filters.marketSelections.length > 0) {
+    activeFilterChips.push({
+      key: 'marketSelections',
+      label: `Outcomes: ${filters.marketSelections.length}`,
+      clear: () => updateFilters({ marketSelections: [] }),
+    });
+  }
+  if (filters.marketFairBands.length > 0) {
+    activeFilterChips.push({
+      key: 'marketFairBands',
+      label: `Goals fair: ${filters.marketFairBands.length}`,
+      clear: () => updateFilters({ marketFairBands: [] }),
+    });
+  }
+  if (filters.minProbability > 0) {
+    activeFilterChips.push({
+      key: 'minProbability',
+      label: `Win ≥${filters.minProbability}%`,
+      clear: () => updateFilters({ minProbability: 0 }),
+    });
+  }
+  if (parsedMinOdds > 0) {
+    activeFilterChips.push({
+      key: 'minOdds',
+      label: `Odds ≥${parsedMinOdds.toFixed(2)}`,
+      clear: () => updateFilters({ minOddsInput: '' }),
+    });
+  }
+  if (parsedMaxOdds > 0) {
+    activeFilterChips.push({
+      key: 'maxOdds',
+      label: `Odds ≤${parsedMaxOdds.toFixed(2)}`,
+      clear: () => updateFilters({ maxOddsInput: '' }),
+    });
+  }
+  if (filters.leagueIds.length > 0) {
+    activeFilterChips.push({
+      key: 'leagueIds',
+      label:
+        filters.leagueIds.length === 1
+          ? `League: ${filters.leagueIds[0]}`
+          : `Leagues: ${filters.leagueIds.length}`,
+      clear: () => updateFilters({ leagueIds: [] }),
+    });
+  }
+  if (filters.status !== 'all') {
+    activeFilterChips.push({
+      key: 'status',
+      label: `Status: ${filters.status}`,
+      clear: () => updateFilters({ status: 'all' }),
+    });
+  }
+  if (edgeFilter !== 0) {
+    activeFilterChips.push({
+      key: 'edgeFilter',
+      label:
+        edgeFilter === ALL_ASSESSED
+          ? 'All assessed edges'
+          : `Edge ≥ ${edgeFilter} pts`,
+      clear: () => update(() => setEdgeFilter(0)),
+    });
+  }
+  if (search.trim()) {
+    activeFilterChips.push({
+      key: 'search',
+      label: `Search: ${search.trim()}`,
+      clear: () => update(() => setSearch('')),
+    });
+  }
+  if (activeSweetspotOnly) {
+    activeFilterChips.push({
+      key: 'sweetspot',
+      label: 'Sweetspot only',
+      clear: () =>
+        activeSweetspotRule &&
+        update(() =>
+          setSweetspotOnly((previous) => ({
+            ...previous,
+            [activeSweetspotRule.marketType]: false,
+          }))
+        ),
+    });
+  }
 
   // Search and the edge floor are view-local. The shared slate filters are
   // applied on top of that same base, so facet counts and the table agree.
@@ -405,45 +522,101 @@ export function ScoredPicksView({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <OddsFormatToggle />
-            <button
-              type="button"
-              onClick={() =>
-                updateFilters({
-                  pickGrouping: grouped ? 'flat' : 'match',
-                })
-              }
-              aria-pressed={grouped}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-            >
-              {grouped ? 'Flat list' : 'Group by match'}
-            </button>
-            {shortlistView && (
+            {mode === 'scored' && (
               <button
                 type="button"
                 onClick={() =>
-                  setMode(mode === 'scored' ? 'shortlist' : 'scored')
+                  updateFilters({
+                    pickGrouping: grouped ? 'flat' : 'match',
+                  })
                 }
+                aria-pressed={grouped}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
               >
-                {mode === 'scored' ? 'Shortlist view' : 'Pick list'}
+                {grouped ? 'Flat list' : 'Group by match'}
               </button>
+            )}
+            {(shortlistView || strategyView) && (
+              <div
+                role="group"
+                aria-label="Picks view"
+                className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+              >
+                {(
+                  [
+                    { id: 'scored', label: 'Pick list', node: true },
+                    {
+                      id: 'shortlist',
+                      label: 'Shortlist view',
+                      node: Boolean(shortlistView),
+                    },
+                    {
+                      id: 'strategy',
+                      label: 'Strategy tickets',
+                      node: Boolean(strategyView),
+                    },
+                  ] as const
+                )
+                  .filter((item) => item.node)
+                  .map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={mode === item.id}
+                      onClick={() => setMode(item.id as PickMode)}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        mode === item.id
+                          ? 'bg-white text-emerald-800 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+              </div>
             )}
           </div>
         }
       />
 
-      {mode === 'shortlist' && shortlistView ? (
+      {mode === 'strategy' && strategyView ? (
+        strategyView
+      ) : mode === 'shortlist' && shortlistView ? (
         shortlistView
       ) : (
         <>
-          <div className="rounded-xl border border-slate-200 bg-white p-3">
-            <TabNav
-              items={PICK_FAMILY_TABS.map((t) => ({ id: t.id, label: t.label }))}
-              activeId={PICK_FAMILY_TABS.some((t) => t.id === filters.marketType) ? (filters.marketType as PickFamilyTabId) : 'BTTS'}
-              onSelect={(id) => selectFamily(id as PickFamilyTabId)}
-              label="Pick market tabs"
-            />
-          </div>
+          {activeFilterChips.length > 0 && (
+            <div
+              data-active-pick-filters
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900"
+            >
+              <span className="font-semibold">
+                {activeFilterChips.length}{' '}
+                {activeFilterChips.length === 1 ? 'filter' : 'filters'} active
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {activeFilterChips.map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={chip.clear}
+                    title={`Clear ${chip.label}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-0.5 font-medium text-emerald-900 hover:border-emerald-300 cursor-pointer"
+                  >
+                    {chip.label}
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={resetPickFilters}
+                className="ml-auto font-semibold underline underline-offset-2 hover:text-emerald-950 cursor-pointer"
+              >
+                Reset filters
+              </button>
+            </div>
+          )}
 
           {activeSweetspotRule && (() => {
             const rule = activeSweetspotRule;
@@ -658,14 +831,15 @@ export function ScoredPicksView({
                 options={ODDS_BAND_CHIPS.map((band) => ({
                   id: band.id,
                   label: band.label,
-                  count: 0,
+                  count: facets.oddsBands[band.id],
                 }))}
-                value={filters.minOddsInput ? String(filters.minOddsInput) : 'all'}
+                value={activeOddsBand}
                 onChange={(value: string) => {
                   if (value === 'all') {
                     updateFilters({ minOddsInput: '' });
                   } else {
-                    updateFilters({ minOddsInput: value });
+                    const threshold = Number.parseInt(value, 10) / 100;
+                    updateFilters({ minOddsInput: threshold.toFixed(2) });
                   }
                 }}
               />
@@ -930,15 +1104,6 @@ export function ScoredPicksView({
                               ? 'Hide markets'
                               : `Show ${groupRows.length}`}
                           </button>
-                          {onOpenFixture && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenFixture(fixture)}
-                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                            >
-                              Open match
-                            </button>
-                          )}
                         </div>
                       </header>
                       {expanded && (

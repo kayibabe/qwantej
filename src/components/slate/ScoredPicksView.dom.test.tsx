@@ -221,6 +221,90 @@ test('switching family drops market chips it no longer shows', async () => {
   );
 });
 
+test('active pick filters surface removable chips and reset restores defaults', async () => {
+  const { container, calls } = await renderView({
+    marketType: 'BTTS',
+    minOddsInput: '2.00',
+  });
+  const bar = container.querySelector<HTMLElement>('[data-active-pick-filters]');
+  assert.ok(bar, 'expected the active filter summary');
+  assert.match(bar.textContent ?? '', /2 filters active/);
+  assert.match(bar.textContent ?? '', /Market: Both Teams to Score/);
+  assert.match(bar.textContent ?? '', /Odds ≥2\.00/);
+
+  await act(async () => {
+    buttonByText(bar, 'Reset filters').click();
+  });
+  const next = calls.at(-1);
+  assert.ok(next, 'expected reset to write the shared filter state');
+  assert.equal(next.marketType, 'all');
+  assert.deepEqual(next.marketSelections, []);
+  assert.equal(next.minOddsInput, '');
+  assert.equal(next.minProbability, 0);
+});
+
+test('decision rows lead with the priced decision and keep research behind a disclosure', async () => {
+  const pricedAt = new Date(Date.now() - 4 * 60_000).toISOString();
+  const market = {
+    ...makeMarket('dec-ou-25', 1.72, 'Goals', 'Over 2.5 Goals'),
+    framework: {
+      flags: ['DRAW_RISK'],
+      reasonCodes: [],
+    } as unknown as MarketOption['framework'],
+  };
+  const rows = [
+    makeRow(market, {
+      family: 'Goals',
+      selectionKey: 'GOALS-O2.5',
+      selectionLabel: 'Over 2.5 Goals',
+      modelProbability: 64,
+      bookProbability: 58,
+      edgePts: 6,
+      calibratedProbability: 62.5,
+      usedProbability: 60.1,
+      edgeUsedPts: 2.1,
+      bookmaker: 'Book A',
+      pricedAt,
+    }),
+  ];
+  const { container } = await renderView({ marketType: 'Goals' }, rows);
+  const row = container.querySelector<HTMLElement>('[data-pick-row]');
+  assert.ok(row, 'expected a decision row');
+  const rowText = row.textContent ?? '';
+  assert.match(rowText, /Over 2\.5 Goals/);
+  assert.match(rowText, /@Book A/);
+  assert.match(rowText, /[0-9]+m ago/);
+  assert.match(rowText, /Risk flags:.*Draw risk/);
+
+  const decision = row.querySelector('dl');
+  assert.ok(decision, 'expected the decision metrics');
+  const decisionText = decision.textContent ?? '';
+  assert.match(decisionText, /Model win %/);
+  assert.match(decisionText, /Market fair %/);
+  assert.match(decisionText, /Edge \(pp\)/);
+  assert.match(decisionText, /1\.72/);
+  assert.match(decisionText, /64%/);
+  assert.match(decisionText, /58%/);
+  assert.match(decisionText, /\+6\.0/);
+  assert.match(decisionText, /1u/);
+  assert.match(decisionText, /Qualification/);
+  assert.doesNotMatch(
+    decisionText,
+    /Confidence|Calibrated model|Used probability|Sweetspot rule|Market ROI/
+  );
+
+  const research = row.querySelector<HTMLDetailsElement>(
+    'details[data-research-detail]'
+  );
+  assert.ok(research, 'expected research metrics behind a disclosure');
+  assert.equal(research.open, false, 'research detail starts collapsed');
+  assert.match(research.textContent ?? '', /Confidence/);
+  assert.match(research.textContent ?? '', /Market ROI/);
+  assert.match(research.textContent ?? '', /Calibrated model/);
+  assert.match(research.textContent ?? '', /Used probability/);
+  assert.match(research.textContent ?? '', /Sweetspot rule/);
+});
+
 test('a saved floor narrows the pick list on first render', async () => {
   const { container } = await renderView({ minProbability: 60 });
   const rows = container.querySelectorAll('[data-pick-row]');
@@ -349,7 +433,7 @@ test('markets of one match fold into a single expandable group', async () => {
   );
 });
 
-test('the Goals tab defaults to the Under 2.5 sweetspot and the toggle widens it', async () => {
+test('the Goals tab opens with all assessed picks and sweetspot is opt-in', async () => {
   const rows = [
     makeRow(makeMarket('g-u25', 1.8, 'Goals', 'Under 2.5 Goals'), {
       family: 'Goals',
@@ -378,7 +462,9 @@ test('the Goals tab defaults to the Under 2.5 sweetspot and the toggle widens it
   ];
   const { container } = await renderView({ marketType: 'Goals' }, rows);
 
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  // Sweetspot is an opt-in insight: every assessed Goals pick is visible on
+  // first render, with the rule counts in the banner.
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 3);
   const text = container.textContent ?? '';
   assert.match(text, /Goals sweetspot/);
   assert.match(
@@ -387,18 +473,22 @@ test('the Goals tab defaults to the Under 2.5 sweetspot and the toggle widens it
   );
   assert.match(text, /3 picks \(1 Under 2\.5\) · 1 sweetspot/);
   assert.match(text, /Under 2\.5 Goals/);
-  assert.doesNotMatch(text, /Over 2\.5 Goals/);
-  assert.doesNotMatch(text, /Under 3\.5 Goals/);
-  assert.equal(sweetspotToggle(container).checked, true);
+  assert.match(text, /Over 2\.5 Goals/);
+  assert.match(text, /Under 3\.5 Goals/);
+  assert.equal(sweetspotToggle(container).checked, false);
 
   await act(async () => {
     sweetspotToggle(container).click();
   });
-  assert.equal(sweetspotToggle(container).checked, false);
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 3);
+  assert.equal(sweetspotToggle(container).checked, true);
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  const narrowed = container.textContent ?? '';
+  assert.match(narrowed, /Under 2\.5 Goals/);
+  assert.doesNotMatch(narrowed, /Over 2\.5 Goals/);
+  assert.doesNotMatch(narrowed, /Under 3\.5 Goals/);
 });
 
-test('Double Chance and Match Result tabs apply their own derived rules', async () => {
+test('Double Chance and Match Result tabs show all picks until sweetspot is opted in', async () => {
   const rows = [
     makeRow(makeMarket('dc-x2', 1.5, 'Double Chance', 'X2 (Draw or Away)'), {
       family: 'Double Chance',
@@ -438,7 +528,7 @@ test('Double Chance and Match Result tabs apply their own derived rules', async 
     rows
   );
 
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 2);
   let text = container.textContent ?? '';
   assert.match(text, /Double Chance sweetspot/);
   assert.match(
@@ -446,19 +536,35 @@ test('Double Chance and Match Result tabs apply their own derived rules', async 
     /Double Chance X2 · model >= 75% · decimal odds 1\.30-1\.70 · used EV > 0 · not rejected/
   );
   assert.match(text, /X2 \(Draw or Away\)/);
+  assert.match(text, /12 \(Home or Away\)/);
+
+  await act(async () => {
+    sweetspotToggle(container).click();
+  });
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  text = container.textContent ?? '';
+  assert.match(text, /X2 \(Draw or Away\)/);
   assert.doesNotMatch(text, /12 \(Home or Away\)/);
 
   await act(async () => {
     familyChip(container, 'Match Result').click();
   });
   await rerender();
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 2);
   text = container.textContent ?? '';
   assert.match(text, /Match Result sweetspot \(provisional\)/);
   assert.match(
     text,
     /Match Result Away win · model >= 50% · decimal odds 1\.70-2\.20 · used EV > 0 · not rejected/
   );
+  assert.match(text, /Away Win/);
+  assert.match(text, /Home Win/);
+
+  await act(async () => {
+    sweetspotToggle(container).click();
+  });
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  text = container.textContent ?? '';
   assert.match(text, /Away Win/);
   assert.doesNotMatch(text, /Home Win/);
 });
@@ -487,7 +593,7 @@ test('the BTTS tab keeps its baseline rule and bad-zone banner', async () => {
   ];
   const { container } = await renderView({ marketType: 'BTTS' }, rows);
 
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 3);
   const text = container.textContent ?? '';
   assert.match(text, /BTTS sweetspot \(legacy\)/);
   assert.match(
@@ -499,5 +605,7 @@ test('the BTTS tab keeps its baseline rule and bad-zone banner', async () => {
   await act(async () => {
     sweetspotToggle(container).click();
   });
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 3);
+  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
+  assert.match(container.textContent ?? '', /BTTS Yes/);
+  assert.doesNotMatch(container.textContent ?? '', /BTTS No/);
 });

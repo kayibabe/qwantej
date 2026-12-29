@@ -14,13 +14,15 @@ import { ScoredPickList } from './ScoredPickList.tsx';
 interface AnalysisStrategyTicketsProps {
   /** Every scored pick on the slate; the strategy rules narrow these. */
   rows: ScoredPickRow[];
-  /** Working accumulator ticket, used for the add/remove state. */
+  /** Working ticket, used for the add/remove state. */
   selectedLegs: AccaLeg[];
   onToggleMarket: (fixture: Fixture, market: MarketOption) => void;
   onOpenFixture?: (fixture: Fixture) => void;
   /** When true (default), rules apply to Goals selections only. When false,
    *  rules apply to all market types using the same fair-band/edge thresholds. */
   goalsOnly?: boolean;
+  /** Opens the working ticket so the user can review legs they just added. */
+  onOpenTicket?: () => void;
 }
 
 interface StrategyGroupCardProps {
@@ -28,6 +30,7 @@ interface StrategyGroupCardProps {
   selectedByFixture: Map<string, AccaLeg>;
   onToggleMarket: (fixture: Fixture, market: MarketOption) => void;
   onOpenFixture?: (fixture: Fixture) => void;
+  onOpenTicket?: () => void;
 }
 
 function StrategyGroupCard({
@@ -35,6 +38,7 @@ function StrategyGroupCard({
   selectedByFixture,
   onToggleMarket,
   onOpenFixture,
+  onOpenTicket,
   goalsOnly,
 }: StrategyGroupCardProps & { goalsOnly?: boolean }) {
   const format = useOddsFormat();
@@ -107,8 +111,13 @@ function StrategyGroupCard({
     >
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3.5">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-            {strategy.roleLabel}
+          <p className="flex flex-wrap items-center gap-x-2 text-xs font-semibold uppercase tracking-wide text-emerald-800">
+            <span>{strategy.roleLabel}</span>
+            <span
+              className="rounded-full border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-slate-600"
+            >
+              Scope: {goalsOnly === false ? 'All markets' : 'Goals only'}
+            </span>
           </p>
           <h3 className="mt-0.5 text-base font-bold text-slate-900">
             {strategy.title}
@@ -157,15 +166,26 @@ function StrategyGroupCard({
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={addEligibleLegs}
-          disabled={!canAdd}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          {addLabel}
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={addEligibleLegs}
+            disabled={!canAdd}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {addLabel}
+          </button>
+          {onOpenTicket && (
+            <button
+              type="button"
+              onClick={onOpenTicket}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            >
+              Review ticket →
+            </button>
+          )}
+        </div>
       </header>
 
       {group.rows.length === 0 ? (
@@ -191,8 +211,8 @@ function StrategyGroupCard({
 }
 
 /**
- * Three analysis-derived strategy tickets, shown beneath or alongside the
- * working accumulator ticket. When `goalsOnly` is true (default) the rules
+ * Two analysis-derived strategy tickets, shown on the Picks page. When
+ * `goalsOnly` is true (default) the rules
  * apply to Goals selections only, matching the settled study. When false
  * the same fair-band and edge thresholds apply across all market types.
  * Every qualifying selection stays visible for research; only rows allowed
@@ -240,6 +260,7 @@ export function AnalysisStrategyTickets({
   selectedLegs,
   onToggleMarket,
   onOpenFixture,
+  onOpenTicket,
   goalsOnly = true,
 }: AnalysisStrategyTicketsProps) {
   const [filters, setFilters] = useState<StrategyFilters>(EMPTY_FILTERS);
@@ -285,8 +306,8 @@ export function AnalysisStrategyTickets({
             </h2>
             <p className="mt-1 max-w-4xl text-xs leading-relaxed text-slate-600">
               {goalsOnly
-                ? 'Goals selections only. Fair % is the de-vigged market probability; edge is model minus fair in percentage points.'
-                : 'Fair % is the de-vigged market probability; edge is model minus fair in percentage points.'}{' '}
+                ? 'Market scope: Goals only. Fair % is the de-vigged market probability; edge is model minus fair in percentage points.'
+                : 'Market scope: All markets — the settled-study fair-band and edge thresholds are applied to every market family. Fair % is the de-vigged market probability; edge is model minus fair in percentage points.'}{' '}
               Research-only rows stay visible but cannot be added.
             </p>
           </div>
@@ -355,6 +376,7 @@ export function AnalysisStrategyTickets({
           selectedByFixture={selectedByFixture}
           onToggleMarket={onToggleMarket}
           onOpenFixture={onOpenFixture}
+          onOpenTicket={onOpenTicket}
           goalsOnly={goalsOnly}
         />
       ))}

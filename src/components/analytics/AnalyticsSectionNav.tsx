@@ -4,6 +4,7 @@ export const ANALYTICS_SECTIONS = [
   { id: 'summary', label: 'Summary' },
   { id: 'featured', label: 'Featured' },
   { id: 'markets', label: 'Markets' },
+  { id: 'settled', label: 'Settled' },
   { id: 'filters', label: 'Slate filters' },
   { id: 'replay', label: 'Replay' },
   { id: 'sources', label: 'Sources' },

@@ -21,10 +21,16 @@ import {
   marketFairBandFor,
   type MarketFairBandId,
 } from './marketFairBands.ts';
-import { MARKET_FILTERS, PROBABILITY_THRESHOLDS } from './slateFilters.ts';
-import type {
-  ProbabilityBasis,
-  SlateFilterState,
+import {
+  MARKET_FILTERS,
+  PROBABILITY_THRESHOLDS,
+  parseOddsInput,
+} from './slateFilters.ts';
+import {
+  ODDS_BAND_CHIPS,
+  type OddsBandId,
+  type ProbabilityBasis,
+  type SlateFilterState,
 } from './slateFilterState.ts';
 
 /**
@@ -36,13 +42,13 @@ import type {
  * and family roll-up is built here once and rendered by the views.
  */
 
-/** Pages of the Matchday Slate. The ticket keeps its own page. */
-export type SlateDeskSection =
-  | 'dashboard'
-  | 'fixtures'
-  | 'picks'
-  | 'accumulator-ticket'
-  | 'analysis-strategy';
+/**
+ * Pages of the Matchday Slate. Three working pages over one frozen slate:
+ * Fixtures (register + card board), Picks (scored picks, shortlist and
+ * strategy views) and the Ticket. The dashboard summary folded into a strip
+ * above the tabs; its settled record moved to Analytics.
+ */
+export type SlateDeskSection = 'fixtures' | 'picks' | 'ticket';
 
 export interface SlateDeskTabItem {
   id: SlateDeskSection;
@@ -50,11 +56,9 @@ export interface SlateDeskTabItem {
 }
 
 export const SLATE_DESK_SECTIONS: readonly SlateDeskTabItem[] = [
-  { id: 'dashboard', label: 'Dashboard' },
   { id: 'fixtures', label: 'Fixtures' },
   { id: 'picks', label: 'Picks' },
-  { id: 'accumulator-ticket', label: 'Accumulator Ticket' },
-  { id: 'analysis-strategy', label: 'Analysis Strategy Tickets' },
+  { id: 'ticket', label: 'Ticket' },
 ];
 
 /**
@@ -307,6 +311,8 @@ export function filterScoredPicks(
   filters: SlateFilterState
 ): ScoredPickRow[] {
   const selected = new Set(filters.marketSelections);
+  const minOdds = parseOddsInput(filters.minOddsInput);
+  const maxOdds = parseOddsInput(filters.maxOddsInput);
   return rows.filter(
     (row) =>
       (filters.marketType === 'all' || row.marketType === filters.marketType) &&
@@ -318,7 +324,9 @@ export function filterScoredPicks(
         row,
         filters.minProbability,
         filters.probabilityBasis
-      )
+      ) &&
+      (minOdds <= 0 || row.odds >= minOdds) &&
+      (maxOdds <= 0 || row.odds <= maxOdds)
   );
 }
 
@@ -333,6 +341,8 @@ export interface ScoredPickFacets {
   fairBands: Record<MarketFairBandId, number>;
   /** Goals picks with the fair band filter relaxed (the "Any" band chip). */
   fairBandsTotal: number;
+  /** For each odds band chip: picks remaining if that minimum were applied. */
+  oddsBands: Record<OddsBandId, number>;
 }
 
 /**
@@ -348,10 +358,12 @@ export function scoredPickFacets(
   filters: SlateFilterState
 ): ScoredPickFacets {
   const selected = new Set(filters.marketSelections);
+  const minOdds = parseOddsInput(filters.minOddsInput);
+  const maxOdds = parseOddsInput(filters.maxOddsInput);
 
   const passes = (
     row: ScoredPickRow,
-    skip: 'probability' | 'selection' | 'fairBands'
+    skip: 'probability' | 'selection' | 'fairBands' | 'odds'
   ): boolean => {
     if (filters.marketType !== 'all' && row.marketType !== filters.marketType) {
       return false;
@@ -378,6 +390,13 @@ export function scoredPickFacets(
         filters.minProbability,
         filters.probabilityBasis
       )
+    ) {
+      return false;
+    }
+    if (
+      skip !== 'odds' &&
+      ((minOdds > 0 && row.odds < minOdds) ||
+        (maxOdds > 0 && row.odds > maxOdds))
     ) {
       return false;
     }
@@ -413,7 +432,28 @@ export function scoredPickFacets(
     if (band) fairBands[band] += 1;
   }
 
-  return { probabilities, selections, selectionsTotal, fairBands, fairBandsTotal };
+  const oddsBands = Object.fromEntries(
+    ODDS_BAND_CHIPS.map((band) => [band.id, 0])
+  ) as Record<OddsBandId, number>;
+  for (const band of ODDS_BAND_CHIPS) {
+    const threshold =
+      band.id === 'all' ? 0 : Number.parseInt(band.id, 10) / 100;
+    oddsBands[band.id] = rows.filter(
+      (row) =>
+        passes(row, 'odds') &&
+        row.odds >= threshold &&
+        (maxOdds <= 0 || row.odds <= maxOdds)
+    ).length;
+  }
+
+  return {
+    probabilities,
+    selections,
+    selectionsTotal,
+    fairBands,
+    fairBandsTotal,
+    oddsBands,
+  };
 }
 
 /** Strongest scored pick per fixture, for the register's model-pick column. */

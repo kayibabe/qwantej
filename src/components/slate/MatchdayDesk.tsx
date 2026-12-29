@@ -8,19 +8,19 @@ import type {
   MarketOption,
 } from '../../types/fixtures.ts';
 import type { PickAnalyticsResponse } from '../../types/analytics.ts';
-import type { LedgerSummary } from '../../types/ledger.ts';
 import type { SlateFilterState } from '../../utils/slateFilterState.ts';
 import { apiFetch } from '../../utils/api.ts';
 import {
   SLATE_DESK_SECTIONS,
-  aggregateModelRecord,
   bestPickByFixture,
   buildScoredPickRows,
+  countQualifiedPicks,
+  slateOverview,
   summariseFamilyRecords,
   type SlateDeskSection,
 } from '../../utils/slateDesk.ts';
+import { fmtCount } from '../../utils/format.ts';
 import { TabNav } from '../ui/TabNav.tsx';
-import { MatchdayDashboard } from './MatchdayDashboard.tsx';
 import { FixtureRegisterView } from './FixtureRegisterView.tsx';
 import { AnalysisStrategyTickets } from './AnalysisStrategyTickets.tsx';
 import { ScoredPicksView } from './ScoredPicksView.tsx';
@@ -53,6 +53,87 @@ interface MatchdayDeskProps {
   onOpenAnalytics: () => void;
 }
 
+/**
+ * The compact slate summary that replaced the old Dashboard tab. It carries
+ * the day's working counts only; the settled record and history live in
+ * Analytics.
+ */
+function SlateSummaryStrip({
+  slate,
+  scoredPicks,
+  selectedCount,
+  onOpenFixtures,
+  onOpenPicks,
+  onOpenAnalytics,
+}: {
+  slate: DailySlateResponse;
+  scoredPicks: ReturnType<typeof buildScoredPickRows>;
+  selectedCount: number;
+  onOpenFixtures: () => void;
+  onOpenPicks: () => void;
+  onOpenAnalytics: () => void;
+}) {
+  const overview = useMemo(() => slateOverview(slate.fixtures), [slate.fixtures]);
+  const positiveCount = useMemo(
+    () => scoredPicks.filter((row) => (row.edgePts ?? 0) > 0).length,
+    [scoredPicks]
+  );
+  const strongCount = useMemo(
+    () => countQualifiedPicks(scoredPicks),
+    [scoredPicks]
+  );
+
+  return (
+    <section
+      aria-label="Matchday summary"
+      className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm"
+    >
+      <button
+        type="button"
+        onClick={onOpenFixtures}
+        className="text-left cursor-pointer hover:text-emerald-800"
+      >
+        <span className="font-mono font-bold tabular-nums text-slate-900">
+          {fmtCount(overview.total)}
+        </span>{' '}
+        <span className="text-slate-600">
+          {overview.total === 1 ? 'match' : 'matches'}
+        </span>
+        <span className="ml-1 text-xs text-slate-500">
+          · {overview.leagues}{' '}
+          {overview.leagues === 1 ? 'league' : 'leagues'}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={onOpenPicks}
+        className="text-left cursor-pointer hover:text-emerald-800"
+      >
+        <span className="font-mono font-bold tabular-nums text-slate-900">
+          {fmtCount(positiveCount)}
+        </span>{' '}
+        <span className="text-slate-600">positive-edge</span>
+        <span className="ml-1 text-xs text-slate-500">
+          · {fmtCount(strongCount)} strong
+        </span>
+      </button>
+      <span className="text-slate-600">
+        <span className="font-mono font-bold tabular-nums text-slate-900">
+          {fmtCount(selectedCount)}
+        </span>{' '}
+        in ticket
+      </span>
+      <button
+        type="button"
+        onClick={onOpenAnalytics}
+        className="ml-auto text-xs font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 cursor-pointer"
+      >
+        Settled record in Analytics →
+      </button>
+    </section>
+  );
+}
+
 export function MatchdayDesk({
   slate,
   strategy,
@@ -70,18 +151,14 @@ export function MatchdayDesk({
   onOpenAnalytics,
 }: MatchdayDeskProps) {
   const [analytics, setAnalytics] = useState<PickAnalyticsResponse | null>(null);
-  const [analyticsLoading, setAnalyticsLoading] = useState(true);
-  const [ledger, setLedger] = useState<LedgerSummary | null>(null);
-  const [ledgerLoading, setLedgerLoading] = useState(true);
 
-  // Settled-pick history for the family chips and the dashboard record. The
-  // endpoint rebuilds from the archive (with its own TTL cache), so a failed
-  // call only blanks the record; it never blocks the matchday itself. Only the
-  // pages that read it fetch it: the fixture register does not.
+  // Settled-pick history for the family chips on the Picks page. The endpoint
+  // rebuilds from the archive (with its own TTL cache), so a failed call only
+  // blanks the record; it never blocks the matchday itself. Only the page that
+  // reads it fetches it: the fixture register and ticket do not.
   useEffect(() => {
-    if (activeSection !== 'dashboard' && activeSection !== 'picks') return;
+    if (activeSection !== 'picks') return;
     let cancelled = false;
-    setAnalyticsLoading(true);
     apiFetch<PickAnalyticsResponse>('/api/analytics/picks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -95,43 +172,18 @@ export function MatchdayDesk({
       })
       .catch(() => {
         if (!cancelled) setAnalytics(null);
-      })
-      .finally(() => {
-        if (!cancelled) setAnalyticsLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, [strategy, activeSection]);
 
-  useEffect(() => {
-    if (activeSection !== 'dashboard') return;
-    let cancelled = false;
-    setLedgerLoading(true);
-    apiFetch<LedgerSummary>('/api/ledger/summary')
-      .then((data) => {
-        if (cancelled) return;
-        setLedger(
-          data && typeof data.settledStake === 'number' ? data : null
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setLedger(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLedgerLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeSection]);
-
   const scoredPicks = useMemo(
     () => buildScoredPickRows(slate.fixtures),
     [slate.fixtures]
   );
-  // The dashboard and the register stay on positive edges; the Picks page has
-  // the full assessed set so it can show the other side of a line on request.
+  // The register stays on positive edges; the Picks page has the full assessed
+  // set so it can show the other side of a line on request.
   const positivePicks = useMemo(
     () => scoredPicks.filter((row) => (row.edgePts ?? 0) > 0),
     [scoredPicks]
@@ -144,10 +196,6 @@ export function MatchdayDesk({
     () => summariseFamilyRecords(analytics?.marketsByType ?? []),
     [analytics]
   );
-  const modelRecord = useMemo(
-    () => aggregateModelRecord(familyRecords),
-    [familyRecords]
-  );
 
   // One shared match-detail dialog serves every view. It is mounted by the
   // provider in App, so opening a fixture here is the same interaction as
@@ -157,22 +205,6 @@ export function MatchdayDesk({
 
   const renderSection = () => {
     switch (activeSection) {
-      case 'dashboard':
-        return (
-          <MatchdayDashboard
-            slate={slate}
-            scoredPicks={positivePicks}
-            modelRecord={modelRecord}
-            analytics={analytics}
-            analyticsLoading={analyticsLoading}
-            ledger={ledger}
-            ledgerLoading={ledgerLoading}
-            onOpenFixtures={() => onSectionChange('fixtures')}
-            onOpenPicks={() => onSectionChange('picks')}
-            onOpenAnalytics={onOpenAnalytics}
-            onOpenFixture={openFixtureDetail}
-          />
-        );
       case 'fixtures':
         return (
           <FixtureRegisterView
@@ -195,27 +227,27 @@ export function MatchdayDesk({
             onFiltersChange={onFiltersChange}
             selectedLegs={selectedLegs}
             onToggleMarket={onToggleMarket}
-            onOpenTicket={() => onSectionChange('accumulator-ticket')}
+            onOpenTicket={() => onSectionChange('ticket')}
             onClearLegs={onClearLegs}
             onOpenFixture={openFixtureDetail}
             shortlistView={shortlistView}
+            strategyView={
+              <AnalysisStrategyTickets
+                rows={scoredPicks}
+                selectedLegs={selectedLegs}
+                onToggleMarket={onToggleMarket}
+                onOpenFixture={openFixtureDetail}
+                onOpenTicket={() => onSectionChange('ticket')}
+                goalsOnly={false}
+              />
+            }
           />
         );
-      case 'accumulator-ticket':
+      case 'ticket':
         return (
-          <section aria-label="Accumulator ticket page" className="w-full space-y-6">
+          <section aria-label="Ticket page" className="w-full space-y-6">
             {ticketView}
           </section>
-        );
-      case 'analysis-strategy':
-        return (
-          <AnalysisStrategyTickets
-            rows={scoredPicks}
-            selectedLegs={selectedLegs}
-            onToggleMarket={onToggleMarket}
-            onOpenFixture={openFixtureDetail}
-            goalsOnly={false}
-          />
         );
       default:
         return null;
@@ -223,7 +255,15 @@ export function MatchdayDesk({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <SlateSummaryStrip
+        slate={slate}
+        scoredPicks={scoredPicks}
+        selectedCount={selectedLegs.length}
+        onOpenFixtures={() => onSectionChange('fixtures')}
+        onOpenPicks={() => onSectionChange('picks')}
+        onOpenAnalytics={onOpenAnalytics}
+      />
       <TabNav
         items={SLATE_DESK_SECTIONS}
         activeId={activeSection}

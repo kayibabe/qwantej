@@ -6,6 +6,8 @@ import type { Fixture, SavedTicket } from '../types/fixtures.ts';
  * when the app is looking at a different matchday, without extra API calls.
  */
 export const SNAPSHOT_STORAGE_KEY = 'qwantej_fixture_snapshots_v1';
+/** Pre-rebrand slot still present in browsers upgraded from MatchSlip. */
+export const PRE_REBRAND_SNAPSHOT_STORAGE_KEY = 'matchslip_fixture_snapshots_v1';
 const MAX_DATES = 8;
 
 export type FixtureSnapshots = Record<string, Fixture[]>;
@@ -79,7 +81,10 @@ export function withSnapshot(
 
 export function loadFixtureSnapshots(): FixtureSnapshots {
   try {
-    const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    const currentRaw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    const preRebrandRaw =
+      currentRaw === null ? localStorage.getItem(PRE_REBRAND_SNAPSHOT_STORAGE_KEY) : null;
+    const raw = currentRaw ?? preRebrandRaw;
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -87,6 +92,15 @@ export function loadFixtureSnapshots(): FixtureSnapshots {
     const snapshots: FixtureSnapshots = {};
     for (const [date, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (Array.isArray(value)) snapshots[date] = value as Fixture[];
+    }
+
+    if (preRebrandRaw !== null) {
+      try {
+        localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshots));
+        localStorage.removeItem(PRE_REBRAND_SNAPSHOT_STORAGE_KEY);
+      } catch {
+        // Quota/access errors keep the pre-rebrand slot as the fallback.
+      }
     }
     return snapshots;
   } catch {

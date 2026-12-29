@@ -55,17 +55,23 @@ export function FixtureRegisterView({
   boardView,
   onOpenFixture,
 }: FixtureRegisterViewProps) {
-  const [search, setSearch] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_SIZE);
 
   const competitions = useMemo(() => competitionCounts(fixtures), [fixtures]);
   const slateFilters = useMemo(() => toSlateFilters(filters), [filters]);
-  const activeSlateFilters = countSlateFilters(slateFilters);
+  // Search, league and match state live in the shared filter state alongside
+  // the slate chips, so the count reflects every narrowing dimension and the
+  // register and card board can never diverge on what is filtered.
+  const activeSlateFilters =
+    countSlateFilters(slateFilters) +
+    (filters.leagueIds.length > 0 ? 1 : 0) +
+    (filters.status !== 'all' ? 1 : 0) +
+    (filters.search.trim() ? 1 : 0);
 
   // The register is the board's sibling, not a separate silo: the same shared
-  // filters (league, status, markets, floors) narrow both.
+  // filters (search, league, status, markets, floors) narrow both.
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = filters.search.trim().toLowerCase();
     const now = Date.now();
     const rows = fixtures.filter((fixture) => {
       if (!matchesStatusFilter(fixture, filters.status)) return false;
@@ -98,7 +104,7 @@ export function FixtureRegisterView({
       key: filters.sortKey,
       direction: filters.sortDirection,
     });
-  }, [fixtures, filters, search, slateFilters, strategy]);
+  }, [fixtures, filters, slateFilters, strategy]);
 
   const shown = filtered.slice(0, visibleLimit);
 
@@ -143,11 +149,10 @@ export function FixtureRegisterView({
               />
               <input
                 type="search"
-                value={search}
-                onChange={(event) =>
-                  updateFilter(() => setSearch(event.target.value))
-                }
+                value={filters.search}
+                onChange={(event) => setShared({ search: event.target.value })}
                 placeholder="Search fixtures"
+                aria-label="Search fixtures"
                 className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
               />
             </label>
@@ -233,9 +238,11 @@ export function FixtureRegisterView({
             onClick={() =>
               onFiltersChange({
                 ...DEFAULT_SLATE_FILTER_STATE,
-                // Clearing filters is not a reason to reorder the list.
+                // Clearing filters is not a reason to reorder the list or
+                // bounce the user back to the card board.
                 sortKey: filters.sortKey,
                 sortDirection: filters.sortDirection,
+                fixtureView: filters.fixtureView,
               })
             }
             className="font-semibold underline underline-offset-2 hover:text-emerald-950 cursor-pointer"

@@ -85,9 +85,9 @@ function byMarketId(rows: ScoredPickRow[], id: string): ScoredPickRow {
   return row;
 }
 
-const [primary, strict, volume] = ANALYSIS_STRATEGIES;
+const [primary, volume] = ANALYSIS_STRATEGIES;
 
-test('the three analysis strategies carry the exact settled-study rules', () => {
+test('the two analysis strategies carry the exact settled-study rules without a duplicate strict card', () => {
   assert.deepEqual(
     ANALYSIS_STRATEGIES.map((strategy) => ({
       id: strategy.id,
@@ -96,7 +96,6 @@ test('the three analysis strategies carry the exact settled-study rules', () => 
     })),
     [
       { id: 'market-fair-80-89-edge-5', band: '80-89.9', edge: 5 },
-      { id: 'market-fair-80-89-edge-8', band: '80-89.9', edge: 8 },
       { id: 'market-fair-70-79-edge-8', band: '70-79.9', edge: 8 },
     ]
   );
@@ -160,10 +159,9 @@ test('qualification uses the exact fair-band and edge boundaries', () => {
   assert.equal(qualifies('f-80-8-ou-25'), true);
   assert.equal(qualifies('f-70-8-ou-25'), false);
 
-  // Strict: same band, edge >= 8.
-  assert.equal(qualifies('f-80-79-ou-25', strict), false);
-  assert.equal(qualifies('f-80-8-ou-25', strict), true);
-  assert.equal(qualifies('f-899-5-ou-25', strict), false);
+  // The former strict subset (same band, edge >= 8) is covered by the primary
+  // rule; no separate strategy card is defined for it.
+  assert.equal(ANALYSIS_STRATEGIES.length, 2);
 
   // Volume: 70..79.9 and edge >= 8.
   assert.equal(qualifies('f-80-8-ou-25', volume), false);
@@ -241,9 +239,9 @@ test('groups keep all qualifiers, block disallowed legs, and choose one per fixt
   ];
   const rows = rowsFor(fixtures);
   const groups = buildAnalysisStrategyGroups(rows);
-  assert.equal(groups.length, 3);
+  assert.equal(groups.length, 2);
 
-  const [primaryGroup, strictGroup, volumeGroup] = groups;
+  const [primaryGroup, volumeGroup] = groups;
   assert.equal(primaryGroup.strategy.id, 'market-fair-80-89-edge-5');
   assert.equal(primaryGroup.rows.length, 6);
   assert.equal(primaryGroup.eligibleCount, 4);
@@ -274,15 +272,6 @@ test('groups keep all qualifiers, block disallowed legs, and choose one per fixt
   );
   assert.equal(primaryGroup.combinedOdds, Math.round(1.4 * 1.5 * 1.5 * 100) / 100);
 
-  assert.equal(strictGroup.rows.length, 1);
-  assert.equal(strictGroup.eligibleCount, 1);
-  assert.deepEqual(
-    strictGroup.ticketLegs.map((row) => row.fixtureId),
-    ['f-same']
-  );
-  assert.equal(strictGroup.ticketLegs[0].market.id, 'f-same-ou-35');
-  assert.equal(strictGroup.combinedOdds, 1.4);
-
   assert.equal(volumeGroup.rows.length, 1);
   assert.equal(volumeGroup.rows[0].row.fixtureId, 'f-volume');
   assert.equal(volumeGroup.eligibleCount, 1);
@@ -290,7 +279,7 @@ test('groups keep all qualifiers, block disallowed legs, and choose one per fixt
   assert.equal(volumeGroup.combinedOdds, 1.6);
 });
 
-test('an empty slate produces three honest empty groups', () => {
+test('an empty slate produces two honest empty groups', () => {
   const groups = buildAnalysisStrategyGroups([]);
   for (const group of groups) {
     assert.equal(group.rows.length, 0);

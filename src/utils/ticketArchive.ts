@@ -14,6 +14,14 @@ export const SAVED_TICKET_KEY_PREFIX = 'qwantej_saved_ticket_v1:';
 /** The pre-split single-array slot: read once to migrate, then retired. */
 export const SAVED_TICKETS_LEGACY_KEY = 'qwantej_saved_tickets_v1';
 
+/**
+ * Slots written before the app was renamed from MatchSlip to QwantEj. They are
+ * folded in on read and moved to the current keys on first load, so a rebrand
+ * deploy does not make an existing browser's archive vanish.
+ */
+export const PRE_REBRAND_TICKET_KEY_PREFIX = 'matchslip_saved_ticket_v1:';
+export const PRE_REBRAND_TICKETS_LEGACY_KEY = 'matchslip_saved_tickets_v1';
+
 /** The slice of Storage this archive needs; keeps the module testable. */
 export interface TicketStorage {
   readonly length: number;
@@ -37,13 +45,16 @@ function ticketKey(id: string): string {
   return `${SAVED_TICKET_KEY_PREFIX}${id}`;
 }
 
+function isSavedTicket(value: unknown): value is SavedTicket {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return typeof (value as SavedTicket).id === 'string';
+}
+
 function parseTicket(raw: string | null): SavedTicket | null {
   if (raw === null) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const ticket = parsed as SavedTicket;
-    return typeof ticket.id === 'string' ? ticket : null;
+    return isSavedTicket(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -52,19 +63,23 @@ function parseTicket(raw: string | null): SavedTicket | null {
 function parseTicketList(raw: string): SavedTicket[] | null {
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedTicket[]) : null;
+    if (!Array.isArray(parsed)) return null;
+    return parsed.filter(isSavedTicket);
   } catch {
     return null;
   }
 }
 
-/** Ids of the per-slip keys currently on disk. */
-function perKeyIds(storage: TicketStorage): Set<string> {
+/** Ids of the per-slip keys currently on disk for a key prefix. */
+function perKeyIds(
+  storage: TicketStorage,
+  prefix: string = SAVED_TICKET_KEY_PREFIX
+): Set<string> {
   const ids = new Set<string>();
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
-    if (key?.startsWith(SAVED_TICKET_KEY_PREFIX)) {
-      ids.add(key.slice(SAVED_TICKET_KEY_PREFIX.length));
+    if (key?.startsWith(prefix)) {
+      ids.add(key.slice(prefix.length));
     }
   }
   return ids;
@@ -97,6 +112,26 @@ export function readPersistedTickets(storage: TicketStorage): SavedTicket[] | nu
       }
     }
 
+    // Slips written before the rebrand still count as part of the archive,
+    // even if the migration effect has not moved them yet. Current keys win.
+    for (const id of perKeyIds(storage, PRE_REBRAND_TICKET_KEY_PREFIX)) {
+      const ticket = parseTicket(
+        storage.getItem(`${PRE_REBRAND_TICKET_KEY_PREFIX}${id}`)
+      );
+      if (ticket && !byId.has(ticket.id)) byId.set(ticket.id, ticket);
+    }
+
+    const preRebrandRaw = storage.getItem(PRE_REBRAND_TICKETS_LEGACY_KEY);
+    if (preRebrandRaw !== null) {
+      const legacy = parseTicketList(preRebrandRaw);
+      // A corrupt stale rebrand slot must not hide the current archive.
+      if (legacy) {
+        for (const ticket of legacy) {
+          if (!byId.has(ticket.id)) byId.set(ticket.id, ticket);
+        }
+      }
+    }
+
     return sortNewestFirst([...byId.values()]);
   } catch {
     return null;
@@ -110,27 +145,76 @@ export function readPersistedTickets(storage: TicketStorage): SavedTicket[] | nu
  * removed once every slip it holds has a key of its own.
  */
 export function migrateLegacyArchive(storage: TicketStorage): void {
-  let legacyRaw: string | null;
   try {
-    legacyRaw = storage.getItem(SAVED_TICKETS_LEGACY_KEY);
-  } catch {
-    return;
-  }
-  if (legacyRaw === null) return;
-
-  const legacy = parseTicketList(legacyRaw);
-  if (!legacy) return; // Leave corrupt data in place rather than destroy it.
-
-  try {
-    const existing = perKeyIds(storage);
-    for (const ticket of legacy) {
-      if (existing.has(ticket.id)) continue;
-      storage.setItem(ticketKey(ticket.id), JSON.stringify(ticket));
+    const legacyRaw = storage.getItem(SAVED_TICKETS_LEGACY_KEY);
+    if (legacyRaw !== null) {
+      const legacy = parseTicketList(legacyRaw);
+      if (legacy) {
+        try {
+          const existing = perKeyIds(storage);
+          for (const ticket of legacy) {
+            if (existing.has(ticket.id)) continue;
+            storage.setItem(ticketKey(ticket.id), JSON.stringify(ticket));
+          }
+          storage.removeItem(SAVED_TICKETS_LEGACY_KEY);
+        } catch {
+          // A partial migration is safe: reads fold the legacy slot in until
+          // the next attempt finishes the job.
+        }
+      }
+      // Corrupt data is left in place rather than destroyed.
     }
-    storage.removeItem(SAVED_TICKETS_LEGACY_KEY);
   } catch {
-    // A partial migration is safe: reads fold the legacy slot in until the
-    // next attempt finishes the job.
+    // Storage unreadable; leave the archive untouched.
+  }
+
+  // Pre-rebrand per-slip keys: copy to the current prefix, then retire the old
+  // key only after the new copy is confirmed on disk.
+  try {
+    for (const id of perKeyIds(storage, PRE_REBRAND_TICKET_KEY_PREFIX)) {
+      const oldKey = `${PRE_REBRAND_TICKET_KEY_PREFIX}${id}`;
+      try {
+        const raw = storage.getItem(oldKey);
+        const ticket = parseTicket(raw);
+        if (!ticket || raw === null) continue;
+        const nextKey = ticketKey(ticket.id);
+        if (storage.getItem(nextKey) === null) {
+          storage.setItem(nextKey, raw);
+        }
+        if (storage.getItem(nextKey) !== null) {
+          storage.removeItem(oldKey);
+        }
+      } catch {
+        // Leave this key in place so a later load can retry the copy.
+      }
+    }
+  } catch {
+    // Storage unreadable; leave the archive untouched.
+  }
+
+  // Pre-rebrand single-array slot, the legacy mirror of the block above.
+  try {
+    const oldRaw = storage.getItem(PRE_REBRAND_TICKETS_LEGACY_KEY);
+    if (oldRaw !== null) {
+      const legacy = parseTicketList(oldRaw);
+      if (legacy) {
+        let allMoved = true;
+        for (const ticket of legacy) {
+          try {
+            const nextKey = ticketKey(ticket.id);
+            if (storage.getItem(nextKey) === null) {
+              storage.setItem(nextKey, JSON.stringify(ticket));
+            }
+            if (storage.getItem(nextKey) === null) allMoved = false;
+          } catch {
+            allMoved = false;
+          }
+        }
+        if (allMoved) storage.removeItem(PRE_REBRAND_TICKETS_LEGACY_KEY);
+      }
+    }
+  } catch {
+    // Storage unreadable; leave the archive untouched.
   }
 }
 

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PRE_REBRAND_TICKET_KEY_PREFIX,
+  PRE_REBRAND_TICKETS_LEGACY_KEY,
   SAVED_TICKET_KEY_PREFIX,
   SAVED_TICKETS_LEGACY_KEY,
   applyTicketStorageEvent,
@@ -139,6 +141,76 @@ test('a corrupt legacy slot is left alone instead of destroyed', () => {
     '{not json',
     'data a user may want to recover is never deleted'
   );
+});
+
+test('pre-rebrand slips are read even before migration runs', () => {
+  const storage = fakeStorage({
+    [`${PRE_REBRAND_TICKET_KEY_PREFIX}slip-old`]: slot(
+      'slip-old',
+      '2026-11-01T08:00:00.000Z'
+    ),
+    [PRE_REBRAND_TICKETS_LEGACY_KEY]: JSON.stringify([
+      makeTicket({ id: 'slip-array', createdAt: '2026-10-01T08:00:00.000Z' }),
+    ]),
+  });
+
+  assert.deepEqual(
+    readPersistedTickets(storage)?.map((ticket) => ticket.id),
+    ['slip-old', 'slip-array']
+  );
+});
+
+test('migration moves pre-rebrand slips to current keys and retires old slots', () => {
+  const storage = fakeStorage({
+    [`${PRE_REBRAND_TICKET_KEY_PREFIX}slip-old`]: slot(
+      'slip-old',
+      '2026-11-01T08:00:00.000Z'
+    ),
+    [`${PRE_REBRAND_TICKET_KEY_PREFIX}slip-both`]: slot(
+      'slip-both',
+      '2026-11-01T08:00:00.000Z',
+      'Old brand name'
+    ),
+    [PRE_REBRAND_TICKETS_LEGACY_KEY]: JSON.stringify([
+      makeTicket({ id: 'slip-array', createdAt: '2026-10-01T08:00:00.000Z' }),
+    ]),
+    [keyFor('slip-both')]: slot(
+      'slip-both',
+      '2026-11-01T08:00:00.000Z',
+      'Current name'
+    ),
+  });
+
+  migrateLegacyArchive(storage);
+
+  assert.equal(
+    storage.getItem(PRE_REBRAND_TICKETS_LEGACY_KEY),
+    null,
+    'the old array slot is retired'
+  );
+  assert.equal(
+    storage.getItem(`${PRE_REBRAND_TICKET_KEY_PREFIX}slip-old`),
+    null,
+    'old per-slip keys are retired once copied'
+  );
+  assert.deepEqual(
+    readPersistedTickets(storage)?.map((ticket) => ticket.id),
+    ['slip-both', 'slip-old', 'slip-array']
+  );
+  assert.equal(
+    JSON.parse(storage.getItem(keyFor('slip-both')) ?? '{}').name,
+    'Current name',
+    'an existing current key is never overwritten by the old brand copy'
+  );
+});
+
+test('migration keeps an unreadable pre-rebrand key for recovery', () => {
+  const oldKey = `${PRE_REBRAND_TICKET_KEY_PREFIX}slip-bad`;
+  const storage = fakeStorage({ [oldKey]: '{not json' });
+
+  migrateLegacyArchive(storage);
+
+  assert.equal(storage.getItem(oldKey), '{not json');
 });
 
 test('sync writes new slips and removes only slips this tab held', () => {

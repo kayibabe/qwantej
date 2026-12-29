@@ -270,7 +270,7 @@ export function AccaTicketSlip({
 
   return (
     <aside
-      aria-label="Accumulator Ticket Slip"
+      aria-label="Ticket builder"
       className="bg-white border border-slate-200 rounded-xl overflow-hidden"
     >
       {/* Ticket Header */}
@@ -278,7 +278,7 @@ export function AccaTicketSlip({
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Accumulator Ticket
+              Ticket
             </h2>
             {slipName && (
               <p
