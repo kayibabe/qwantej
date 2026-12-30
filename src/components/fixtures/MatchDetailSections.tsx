@@ -1,34 +1,31 @@
-import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type {
   GoalDistributionBin,
   MatchDetailPackage,
-  MatchDetailRow,
+  MatchIntelligenceSide,
   QualifiedPick,
   RefereeIntelligence,
 } from '../../types/matchDetail.ts';
-import {
-  makeSortHandler,
-  sortRows,
-  SORT_DESC,
-  type SortState,
-} from '../../utils/tableSort.ts';
+import type { CardsForecast } from '../../types/cards.ts';
 import { isHiddenGoalSelectionKey } from '../../utils/marketSelection.ts';
-import {
-  isDecidedSettlement,
-  tallySettlements,
-} from '../../utils/accaMath.ts';
+import { tallySettlements } from '../../utils/accaMath.ts';
+import { fmtFixed, fmtSignedPercent } from '../../utils/format.ts';
+import { formatOddsValue } from '../../utils/oddsFormat.ts';
+import { buildMarketBoardRowsFromDetail } from '../../utils/matchMarketBoard.ts';
 import { SettlementLabel } from '../SettlementLabel.tsx';
 import { RefereeDrilldown } from './RefereeDrilldown.tsx';
 import { CardsForecastLine } from './CardsForecastLine.tsx';
 import { FormGuide } from './FormGuide.tsx';
-import { SortableTh } from '../SortableTh.tsx';
 import { InfoHint } from '../ui/DataCard.tsx';
-import type { CardsForecast } from '../../types/cards.ts';
+import { useOddsFormat } from '../ui/OddsFormat.tsx';
+import { MatchMarketBoard } from './MatchMarketBoard.tsx';
 
 /**
- * Read-only sections for one packaged match. Every figure here comes from
- * `MatchDetailPackage`; this file only formats it.
+ * Decision-first, read-only sections for one packaged match.
+ *
+ * The order mirrors the bettor's questions: what is the model pick, what is
+ * the evidence behind it, which market can I act on, and where did the numbers
+ * come from. Every priced selection lives in one market board.
  */
 
 function pct(value: number | null, digits = 1): string {
@@ -39,11 +36,7 @@ function pct(value: number | null, digits = 1): string {
 
 function points(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return '—';
-  return `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
-}
-
-function price(value: number): string {
-  return value.toFixed(2);
+  return fmtFixed(value, 1, { sign: true });
 }
 
 function formatTimestamp(iso: string | null): string | null {
@@ -76,196 +69,219 @@ function Section({
   );
 }
 
-/** One probability bar, scaled to a 0-100% track. */
-function ProbabilityBar({
-  value,
-  tone,
-  label,
-}: {
-  value: number | null;
-  tone: 'model' | 'book';
-  label: string;
-}) {
-  const width =
-    value === null || !Number.isFinite(value)
-      ? 0
-      : Math.min(100, Math.max(0, value * 100));
+const TALLY_TONES = {
+  won: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  lost: 'border-red-200 bg-red-50 text-red-700',
+  voided: 'border-amber-200 bg-amber-50 text-amber-800',
+  live: 'border-sky-200 bg-sky-50 text-sky-700',
+  pending: 'border-slate-200 bg-slate-50 text-slate-600',
+} as const;
+
+/**
+ * The top-of-modal answer: which selections the framework qualified, their
+ * price and edge, and — once settled — how they finished. The tally is built
+ * from the same visible pick list so hidden goal lines cannot make the count
+ * disagree with the rows underneath.
+ */
+function DecisionSummary({ picks }: { picks: QualifiedPick[] }) {
+  const format = useOddsFormat();
+  const tally = tallySettlements(picks.map((pick) => pick.settlement));
+  const showTally = tally.decided > 0 || tally.live > 0;
+  const showSettlement = picks.some((pick) => pick.settlement !== 'Pending');
+
+  if (picks.length === 0) {
+    return (
+      <section
+        aria-label="Decision summary"
+        className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3"
+      >
+        <p className="text-sm text-slate-600">
+          No model pick qualifies for this match. The market board below still
+          shows every archived price and rating.
+        </p>
+      </section>
+    );
+  }
+
+  const chips = (
+    [
+      ['won', tally.won],
+      ['lost', tally.lost],
+      ['voided', tally.voided],
+      ['live', tally.live],
+      ['pending', tally.pending],
+    ] as const
+  ).filter(([, count]) => count > 0);
+
   return (
-    <span
-      className="block h-1.5 overflow-hidden rounded-full bg-slate-200"
-      role="img"
-      aria-label={`${label} ${pct(value)}`}
+    <section
+      aria-label="Decision summary"
+      className="space-y-2 rounded-xl border border-slate-300 bg-white px-3.5 py-3 shadow-sm"
     >
-      <span
-        className={`block h-full rounded-full ${
-          tone === 'model' ? 'bg-emerald-600' : 'bg-slate-400'
-        }`}
-        style={{ width: `${width}%` }}
-      />
-    </span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h3 className="text-sm font-semibold text-slate-900">
+          {picks.length === 1 ? 'Model pick' : 'Model picks'}
+        </h3>
+        {showTally && (
+          <div
+            role="group"
+            aria-label="Model picks scored against the match result"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {chips.map(([key, count]) => (
+              <span
+                key={key}
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${TALLY_TONES[key]}`}
+              >
+                {count} {key === 'voided' ? 'void' : key}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <ul className="space-y-2">
+        {picks.map((pick) => (
+          <li
+            key={pick.marketId}
+            className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <span className="text-sm font-semibold text-slate-900">
+                  {pick.label}
+                </span>
+                <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                  {pick.marketType}
+                </span>
+                {pick.featuredSource && (
+                  <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
+                    {pick.featuredSource}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                <span>
+                  Price{' '}
+                  <strong className="font-mono tabular-nums text-slate-900">
+                    {formatOddsValue(pick.odds, format)}
+                  </strong>
+                </span>
+                <span>
+                  Model{' '}
+                  <strong className="font-mono tabular-nums text-slate-700">
+                    {pct(pick.pModel)}
+                  </strong>
+                </span>
+                <span>
+                  Edge{' '}
+                  <strong
+                    className={`font-mono tabular-nums ${
+                      (pick.edgePts ?? 0) > 0
+                        ? 'text-emerald-700'
+                        : 'text-slate-700'
+                    }`}
+                  >
+                    {points(pick.edgePts)}
+                  </strong>
+                </span>
+                {pick.ev !== null && (
+                  <span>
+                    EV{' '}
+                    <strong
+                      className={`font-mono tabular-nums ${
+                        pick.ev > 0 ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      {fmtSignedPercent(pick.ev * 100, 1)}
+                    </strong>
+                  </span>
+                )}
+                {pick.confidence && (
+                  <span>
+                    Confidence{' '}
+                    <strong className="font-medium text-slate-700">
+                      {pick.confidence === 'Insufficient evidence'
+                        ? 'Insufficient'
+                        : pick.confidence}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            </div>
+            {showSettlement && (
+              <SettlementLabel status={pick.settlement} past />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-function EdgeCell({ value }: { value: number | null }) {
-  const tone =
-    value === null
-      ? 'text-slate-400'
-      : value > 0
-        ? 'text-emerald-700'
-        : value < 0
-          ? 'text-amber-700'
-          : 'text-slate-600';
-  return (
-    <span className={`font-mono font-semibold tabular-nums ${tone}`}>
-      {points(value)}
-    </span>
-  );
+function formIsPresent(form: string | null | undefined): boolean {
+  const value = form?.trim();
+  return Boolean(value && value !== '—' && value !== '-');
 }
 
-function ReadTable({
-  rows,
-  caption,
-  showBook = false,
-}: {
-  rows: MatchDetailRow[];
-  caption: string;
-  showBook?: boolean;
-}) {
-  const [sort, setSort] = useState<SortState>({ key: null, direction: 'asc' });
-  const onSort = makeSortHandler(setSort);
-  // Quarter and integer goal lines stay archived and settled but are not
-  // listed (see isListedGoalLine).
-  const listedRows = useMemo(
-    () => rows.filter((row) => !isHiddenGoalSelectionKey(row.selectionKey)),
-    [rows]
-  );
-  // Only a played match has anything to score; a scheduled card stays clean.
-  const showResult = listedRows.some((row) =>
-    isDecidedSettlement(row.settlement)
-  );
-  const sortedRows = useMemo(
-    () =>
-      sortRows([...listedRows], sort, {
-        label: (row) => row.label,
-        odds: (row) => row.odds,
-        model: (row) => row.pModel,
-        book: (row) => row.pFair,
-        edge: (row) => row.edgePts,
-        bookmaker: (row) => row.bookmaker,
-        result: (row) => row.settlement,
-      }),
-    [listedRows, sort]
-  );
+function TeamReadCard({ side }: { side: MatchIntelligenceSide }) {
+  const hasForm = formIsPresent(side.form);
+  const metrics = [
+    side.lambdaFor !== null && {
+      label: 'Projected for',
+      value: side.lambdaFor.toFixed(2),
+    },
+    side.opponentLambda !== null && {
+      label: 'Projected against',
+      value: side.opponentLambda.toFixed(2),
+    },
+    side.leaguePosition !== null && {
+      label: 'Position',
+      value: `#${side.leaguePosition}`,
+    },
+  ].filter(Boolean) as Array<{ label: string; value: string }>;
+  const hasAnything = hasForm || side.rating !== null || metrics.length > 0;
 
-  if (listedRows.length === 0) return null;
   return (
-    <div className="max-h-72 overflow-auto rounded-lg border border-slate-200">
-      <table className="w-full table-fixed border-collapse text-left text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <colgroup>
-          <col />
-          <col className="w-24" />
-          <col className="w-32" />
-          <col className="w-32" />
-          <col className="w-24" />
-          {showBook && <col className="w-28" />}
-          {showResult && <col className="w-24" />}
-        </colgroup>
-        <thead className="sticky top-0 z-10 bg-slate-50">
-          <tr className="border-b border-slate-200 text-slate-500">
-            <SortableTh
-              label="Selection"
-              columnKey="label"
-              sort={sort}
-              onSort={onSort}
-              className="px-3 py-2 font-medium"
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-sm font-semibold text-slate-900">
+          {side.team}
+        </p>
+        {side.rating !== null && (
+          <span className="flex shrink-0 items-center">
+            <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-sm font-bold tabular-nums text-emerald-800">
+              {side.rating}
+            </span>
+            <InfoHint
+              label="Form rating (0–100)"
+              definition="Points won in recent matches as a share of the maximum possible (win 3, draw 1, loss 0). Each team is rated independently; it is not a win probability."
             />
-            <SortableTh
-              label="Price"
-              columnKey="odds"
-              sort={sort}
-              onSort={onSort}
-              defaultDirection="desc"
-              align="right"
-              className="px-3 py-2 font-medium whitespace-nowrap"
-            />
-            <SortableTh
-              label="Our rating"
-              columnKey="model"
-              sort={sort}
-              onSort={onSort}
-              defaultDirection="desc"
-              align="right"
-              className="px-3 py-2 font-medium whitespace-nowrap"
-            />
-            <SortableTh
-              label="Market fair"
-              columnKey="book"
-              sort={sort}
-              onSort={onSort}
-              defaultDirection="desc"
-              align="right"
-              className="px-3 py-2 font-medium whitespace-nowrap"
-            />
-            <SortableTh
-              label="Edge (pts)"
-              columnKey="edge"
-              sort={sort}
-              onSort={onSort}
-              defaultDirection="desc"
-              align="right"
-              className="px-3 py-2 font-medium whitespace-nowrap"
-            />
-            {showBook && (
-              <SortableTh
-                label="Bookmaker"
-                columnKey="bookmaker"
-                sort={sort}
-                onSort={onSort}
-                className="px-3 py-2 font-medium"
-              />
-            )}
-            {showResult && (
-              <SortableTh
-                label="Result"
-                columnKey="result"
-                sort={sort}
-                onSort={onSort}
-                className="px-3 py-2 font-medium"
-              />
-            )}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-200/80">
-          {sortedRows.map((row) => (
-            <tr key={row.marketId}>
-              <td className="px-3 py-1.5 text-slate-800">{row.label}</td>
-              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                {price(row.odds)}
-              </td>
-              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                {pct(row.pModel)}
-              </td>
-              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                {pct(row.pFair)}
-              </td>
-              <td className="px-3 py-1.5 text-right">
-                <EdgeCell value={row.edgePts} />
-              </td>
-              {showBook && (
-                <td className="px-3 py-1.5 text-slate-600">
-                  {row.bookmaker ?? '—'}
-                </td>
-              )}
-              {showResult && (
-                <td className="px-3 py-1.5">
-                  <SettlementLabel status={row.settlement} past />
-                </td>
-              )}
-            </tr>
+          </span>
+        )}
+      </div>
+      {hasForm && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+          <span className="font-semibold uppercase tracking-wide">Form</span>
+          <FormGuide value={side.form} />
+        </div>
+      )}
+      {metrics.length > 0 && (
+        <dl className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2 text-xs">
+          {metrics.map((metric) => (
+            <div key={metric.label}>
+              <dt className="text-slate-500">{metric.label}</dt>
+              <dd className="font-mono font-semibold tabular-nums text-slate-800">
+                {metric.value}
+              </dd>
+            </div>
           ))}
-        </tbody>
-      </table>
+        </dl>
+      )}
+      {!hasAnything && (
+        <p className="mt-2 text-xs leading-relaxed text-slate-500">
+          No recent form or standings data was archived for this team.
+        </p>
+      )}
     </div>
   );
 }
@@ -285,16 +301,12 @@ function GoalBars({ bins }: { bins: GoalDistributionBin[] }) {
   const max = Math.max(...shown.map((bin) => bin.probability), 0.01);
   const columns = `repeat(${shown.length}, minmax(0, 1fr))`;
 
-  // Over k.5 = P(X > k) = 1 - P(X <= k). `bins` is the full pmf, so the last
-  // point keeps the tail beyond the displayed bars instead of assuming zero.
   const overAt = (k: number): number => {
     const cumulative = bins[k]?.cumulative;
     if (cumulative === undefined) return 0;
     return Math.min(1, Math.max(0, 1 - cumulative));
   };
 
-  // Over -0.5 is certain, which anchors the curves at the left edge; each
-  // later point sits on the boundary between two bars.
   const overPoints = [
     '0,0',
     ...shown.map((bin, index) => {
@@ -310,8 +322,6 @@ function GoalBars({ bins }: { bins: GoalDistributionBin[] }) {
     })
     .join(' ');
 
-  // The line closest to a coin flip is the fair line: it is where over and
-  // under would both be priced near even, so its lean is the model's read.
   const balanced = shown.reduce(
     (best, bin) =>
       Math.abs(overAt(bin.goals) - 0.5) < Math.abs(overAt(best.goals) - 0.5)
@@ -323,7 +333,6 @@ function GoalBars({ bins }: { bins: GoalDistributionBin[] }) {
   const balancedOver = overAt(balanced.goals);
   const leansOver = balancedOver >= 0.5;
   const leanProbability = leansOver ? balancedOver : 1 - balancedOver;
-  // The mode is taken over the whole pmf, not only the displayed bars.
   const likeliest = bins.reduce(
     (best, bin) => (bin.probability > best.probability ? bin : best),
     bins[0]
@@ -445,142 +454,51 @@ function GoalBars({ bins }: { bins: GoalDistributionBin[] }) {
   );
 }
 
-function IntelligenceSection({
-  detail,
-}: {
-  detail: MatchDetailPackage;
-}) {
-  const intelligence = detail.intelligence;
-  if (!intelligence) return null;
+function MatchRead({ detail }: { detail: MatchDetailPackage }) {
+  const { intelligence, goals } = detail;
+  const expectedTotal = goals?.lambdaTotal ?? intelligence?.lambdaTotal ?? null;
+
+  const goalsNote =
+    goals === null
+      ? detail.provenance.sections.goals.reason ??
+        'No goal markets or model projection are stored for this fixture.'
+      : goals.distribution.length === 0
+        ? 'No goal distribution is stored for this fixture, so there is no goal chart. Priced goal selections are in the market board.'
+        : null;
 
   return (
     <Section
-      title="Match intelligence"
+      title="Match read"
       hint={
-        intelligence.lambdaTotal !== null
-          ? `Ratings, form and goals · ${intelligence.lambdaTotal.toFixed(
-              2
-            )} expected goals in total`
-          : 'Ratings, form and goals'
+        expectedTotal !== null
+          ? `Form, ratings and goals · ${expectedTotal.toFixed(2)} expected goals`
+          : 'Form, ratings and goals'
       }
     >
-      <div className="grid gap-2 sm:grid-cols-2">
-        {[intelligence.home, intelligence.away].map((side) => (
-          <div
-            key={side.team}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <p className="min-w-0 truncate text-sm font-semibold text-slate-900">
-                {side.team}
-              </p>
-              {side.rating !== null && (
-                <span className="flex shrink-0 items-center">
-                  <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-sm font-bold tabular-nums text-emerald-800">
-                    {side.rating}
-                  </span>
-                  <InfoHint
-                    label="Form rating (0–100)"
-                    definition="Points won in recent matches as a share of the maximum possible (win 3, draw 1, loss 0). Each team is rated independently; it is not a win probability."
-                  />
-                </span>
-              )}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-              <span className="font-semibold uppercase tracking-wide">Form</span>
-              <FormGuide value={side.form} />
-            </div>
-            <dl className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2 text-xs">
-              <div>
-                <dt className="text-slate-500">Goals for</dt>
-                <dd className="font-mono font-semibold tabular-nums text-slate-800">
-                  {side.lambdaFor !== null ? side.lambdaFor.toFixed(2) : '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Goals against</dt>
-                <dd className="font-mono font-semibold tabular-nums text-slate-800">
-                  {side.opponentLambda !== null
-                    ? side.opponentLambda.toFixed(2)
-                    : '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Position</dt>
-                <dd className="font-mono font-semibold tabular-nums text-slate-800">
-                  {side.leaguePosition !== null
-                    ? `#${side.leaguePosition}`
-                    : '—'}
-                </dd>
-              </div>
-            </dl>
+      {intelligence && (
+        <div className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {[intelligence.home, intelligence.away].map((side) => (
+              <TeamReadCard key={side.team} side={side} />
+            ))}
           </div>
-        ))}
-      </div>
-      <p className="text-xs text-slate-500">
-        {detail.context.venue} · {detail.context.competition}
-        {detail.context.season !== null ? ` · ${detail.context.season}` : ''}
-      </p>
-      <p className="text-xs leading-relaxed text-slate-500">
-        {intelligence.note}
-      </p>
-    </Section>
-  );
-}
-
-function GoalsSection({ detail }: { detail: MatchDetailPackage }) {
-  const goals = detail.goals;
-  // Say why the card is missing instead of dropping it silently: a match with
-  // no stored projection and no priced goal markets simply has nothing to
-  // chart, and that reason is otherwise buried in the provenance footer.
-  if (!goals) {
-    return (
-      <Section title="Goals intelligence">
-        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500">
-          {detail.provenance.sections.goals.reason ??
-            'No goal markets or model projection are stored for this fixture.'}
-        </p>
-      </Section>
-    );
-  }
-  return (
-    <Section
-      title="Goals intelligence"
-      hint={
-        // λ without a distribution is the market-implied estimate, already
-        // shown with its own caveat under Match intelligence; repeating it
-        // here next to an empty chart would read as a model number.
-        goals.lambdaTotal !== null && goals.distribution.length > 0 ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-            <span className="font-mono tabular-nums">
-              {goals.lambdaTotal.toFixed(2)}
-            </span>
-            <span className="font-normal text-emerald-700">expected goals</span>
-            <InfoHint
-              label="Expected total goals (λ)"
-              definition="The Poisson rate behind the goal distribution: the model's expected total goals for this match, built from both teams' scoring and conceding rates."
-            />
-          </span>
-        ) : undefined
-      }
-    >
-      <p className="text-xs font-medium text-slate-500">
-        Total goals distribution
-      </p>
-      {goals.distribution.length === 0 && (
-        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500">
-          No model projection is stored for this fixture, so there is no goal
-          distribution to chart.
-          {goals.rows.length > 0
-            ? ' Its priced goal markets are listed below.'
-            : ''}
-        </p>
+          <p className="text-xs leading-relaxed text-slate-500">
+            {intelligence.note}
+          </p>
+        </div>
       )}
-      <GoalBars bins={goals.distribution} />
-      <ReadTable
-        rows={goals.rows}
-        caption={`Goal selections for ${detail.context.homeTeam} versus ${detail.context.awayTeam}`}
-      />
+      <div className="space-y-1.5 pt-1">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Total goals
+        </h4>
+        {goals && goals.distribution.length > 0 ? (
+          <GoalBars bins={goals.distribution} />
+        ) : (
+          <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500">
+            {goalsNote}
+          </p>
+        )}
+      </div>
     </Section>
   );
 }
@@ -593,340 +511,45 @@ function RefereeSection({
   cards: CardsForecast | null;
 }) {
   if (!referee && !cards) return null;
+
+  const hint = referee
+    ? `${referee.name} · ${referee.coverage === 'history' ? 'archived record' : 'name only'}`
+    : cards
+      ? `${cards.expectedCards.toFixed(1)} expected cards`
+      : undefined;
+
   return (
-    <Section
-      title="Referee & cards"
-      hint={referee ? `${referee.name} · ${referee.coverage === 'history' ? 'archived record' : 'name only'}` : undefined}
-    >
-      {referee ? (
-        <div className="space-y-2">
-          <RefereeDrilldown
-            name={referee.name}
-            matches={referee.matches}
-            cardsPerMatch={referee.cardsPerMatch}
-            expectedCards={referee.expectedCards}
-            note={referee.note}
-          />
-          <ReadTable
-            rows={referee.rows}
-            caption={`Card-market prices for ${referee.name}`}
-          />
-          <p className="text-xs leading-relaxed text-slate-500">
-            Tap the referee&apos;s name for every match he has taken this season:
-            cards shown, goals and results.
+    <details className="group border-t border-slate-200 pt-3">
+      <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 [&::-webkit-details-marker]:hidden">
+        <span className="text-sm font-semibold text-slate-900">
+          Referee &amp; cards
+        </span>
+        <span className="text-xs text-slate-500">{hint}</span>
+      </summary>
+      <div className="mt-2 space-y-2">
+        {referee ? (
+          <div className="space-y-2">
+            <RefereeDrilldown
+              name={referee.name}
+              matches={referee.matches}
+              cardsPerMatch={referee.cardsPerMatch}
+              expectedCards={referee.expectedCards}
+              note={referee.note}
+            />
+            <p className="text-xs leading-relaxed text-slate-500">
+              Open the referee&apos;s record for every archived match, or read
+              the priced card selections in the market board below.
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500">
+            The feed has not named a referee for this fixture. Card
+            probabilities below use the competition and team archive instead.
           </p>
-        </div>
-      ) : (
-        <p className="text-xs text-slate-500">
-          The feed has not named a referee for this fixture. Card probabilities
-          below use the competition and team archive instead.
-        </p>
-      )}
-      {cards && <CardsForecastLine forecast={cards} />}
-    </Section>
-  );
-}
-
-/**
- * The de-vigged book table: each selection's price beside the model and fair
- * probabilities as paired bars, ordered by edge so the biggest disagreements
- * read first. Same row shape as the other detail tables, richer presentation.
- */
-function OddsTable({
-  rows,
-  caption,
-  showBook,
-}: {
-  rows: MatchDetailRow[];
-  caption: string;
-  showBook?: boolean;
-}) {
-  const [sort, setSort] = useState<SortState>({
-    key: 'edge',
-    direction: SORT_DESC,
-  });
-  const onSort = makeSortHandler(setSort, SORT_DESC);
-  const listedRows = useMemo(
-    () => rows.filter((row) => !isHiddenGoalSelectionKey(row.selectionKey)),
-    [rows]
-  );
-  // Only a played match has anything to score; a scheduled card stays clean.
-  const showResult = listedRows.some((row) =>
-    isDecidedSettlement(row.settlement)
-  );
-  const sortedRows = useMemo(
-    () =>
-      sortRows([...listedRows], sort, {
-        label: (row) => row.label,
-        odds: (row) => row.odds,
-        model: (row) => row.pModel,
-        book: (row) => row.pFair,
-        edge: (row) => row.edgePts,
-        bookmaker: (row) => row.bookmaker,
-        result: (row) => row.settlement,
-      }),
-    [listedRows, sort]
-  );
-
-  if (listedRows.length === 0) return null;
-  return (
-    <div className="max-h-80 overflow-auto rounded-lg border border-slate-200">
-      <table className="w-full table-fixed border-collapse text-left text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <colgroup>
-          <col />
-          <col className="w-24" />
-          <col className="w-48" />
-          <col className="w-24" />
-          {showBook && <col className="w-28" />}
-        </colgroup>
-        <thead className="sticky top-0 z-10 bg-slate-50">
-          <tr className="border-b border-slate-200 text-slate-500">
-            <SortableTh
-              label="Selection"
-              columnKey="label"
-              sort={sort}
-              onSort={onSort}
-              className="px-3 py-2 font-medium"
-            />
-            <SortableTh
-              label="Price"
-              columnKey="odds"
-              sort={sort}
-              onSort={onSort}
-              defaultDirection={SORT_DESC}
-              align="right"
-              className="px-3 py-2 font-medium whitespace-nowrap"
-            />
-            <SortableTh
-              label="Model / Book"
-              columnKey="model"
-              sort={sort}
-              onSort={onSort}
-              defaultDirection={SORT_DESC}
-              className="px-3 py-2 font-medium"
-            />
-            <SortableTh
-              label="Edge (pts)"
-              columnKey="edge"
-              sort={sort}
-              onSort={onSort}
-              defaultDirection={SORT_DESC}
-              align="right"
-              className="px-3 py-2 font-medium whitespace-nowrap"
-            />
-            {showBook && (
-              <SortableTh
-                label="Bookmaker"
-                columnKey="bookmaker"
-                sort={sort}
-                onSort={onSort}
-                className="px-3 py-2 font-medium"
-              />
-            )}
-            {showResult && (
-              <SortableTh
-                label="Result"
-                columnKey="result"
-                sort={sort}
-                onSort={onSort}
-                className="px-3 py-2 font-medium"
-              />
-            )}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-200/80">
-          {sortedRows.map((row) => (
-            <tr key={row.marketId}>
-              <td className="px-3 py-1.5 text-slate-800">{row.label}</td>
-              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                {price(row.odds)}
-              </td>
-              <td className="px-3 py-1.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-16 space-y-0.5">
-                    <ProbabilityBar
-                      value={row.pModel}
-                      tone="model"
-                      label="Our rating"
-                    />
-                    <ProbabilityBar
-                      value={row.pFair}
-                      tone="book"
-                      label="Market fair"
-                    />
-                  </div>
-                  <span className="whitespace-nowrap font-mono text-xs tabular-nums text-slate-700">
-                    {pct(row.pModel)}
-                    <span className="text-slate-400">/</span>
-                    <span className="text-slate-500">{pct(row.pFair)}</span>
-                  </span>
-                </div>
-              </td>
-              <td className="px-3 py-1.5">
-                <EdgeCell value={row.edgePts} />
-              </td>
-              {showBook && (
-                <td className="px-3 py-1.5 text-slate-600">
-                  {row.bookmaker ?? '—'}
-                </td>
-              )}
-              {showResult && (
-                <td className="px-3 py-1.5">
-                  <SettlementLabel status={row.settlement} past />
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function OddsSection({ detail }: { detail: MatchDetailPackage }) {
-  const odds = detail.odds;
-  if (!odds) return null;
-  return (
-    <Section
-      title="Odds intelligence"
-      hint={
-        odds.marginPct !== null ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-700">
-            <span className="text-slate-500">Margin</span>
-            <span className="font-mono tabular-nums">
-              {odds.marginPct.toFixed(2)}%
-            </span>
-            {odds.benchmarkBook && (
-              <span className="font-normal normal-case tracking-normal text-slate-500">
-                · {odds.benchmarkBook}
-              </span>
-            )}
-          </span>
-        ) : undefined
-      }
-    >
-      <p className="text-xs font-medium text-slate-500">De-vigged book prices</p>
-      <OddsTable
-        rows={odds.rows}
-        caption={`De-vigged prices for ${detail.context.homeTeam} versus ${detail.context.awayTeam}`}
-        showBook
-      />
-      <p className="text-xs leading-relaxed text-slate-500">
-        The bookmaker margin is removed from each market so its probability can
-        be compared with the model on equal terms. A positive edge means the
-        model disagrees with the price.
-      </p>
-    </Section>
-  );
-}
-
-function PicksSection({ picks }: { picks: QualifiedPick[] }) {
-  const [sort, setSort] = useState<SortState>({ key: null, direction: 'asc' });
-  const onSort = makeSortHandler(setSort);
-  const listedPicks = useMemo(
-    () => picks.filter((pick) => !isHiddenGoalSelectionKey(pick.selectionKey)),
-    [picks]
-  );
-  const sortedPicks = useMemo(
-    () =>
-      sortRows([...listedPicks], sort, {
-        pick: (pick) => pick.label,
-        market: (pick) => pick.marketType,
-        odds: (pick) => pick.odds,
-        edge: (pick) => pick.edgePts,
-        confidence: (pick) => pick.confidence,
-        result: (pick) => pick.settlement,
-      }),
-    [listedPicks, sort]
-  );
-
-  if (listedPicks.length === 0) return null;
-  return (
-    <Section title="Qualified picks" hint="framework decisions for this fixture">
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full border-collapse text-left text-sm">
-          <caption className="sr-only">
-            Qualified picks with odds, edge, confidence and result
-          </caption>
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
-              <SortableTh
-                label="Pick"
-                columnKey="pick"
-                sort={sort}
-                onSort={onSort}
-                className="px-3 py-2 font-medium"
-              />
-              <SortableTh
-                label="Market"
-                columnKey="market"
-                sort={sort}
-                onSort={onSort}
-                className="px-3 py-2 font-medium"
-              />
-              <SortableTh
-                label="Odds"
-                columnKey="odds"
-                sort={sort}
-                onSort={onSort}
-                defaultDirection="desc"
-                className="px-3 py-2 font-medium"
-              />
-              <SortableTh
-                label="Edge"
-                columnKey="edge"
-                sort={sort}
-                onSort={onSort}
-                defaultDirection="desc"
-                className="px-3 py-2 font-medium"
-              />
-              <SortableTh
-                label="Confidence"
-                columnKey="confidence"
-                sort={sort}
-                onSort={onSort}
-                className="px-3 py-2 font-medium"
-              />
-              <SortableTh
-                label="Result"
-                columnKey="result"
-                sort={sort}
-                onSort={onSort}
-                className="px-3 py-2 font-medium"
-              />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200/80">
-            {sortedPicks.map((pick) => (
-              <tr key={pick.marketId}>
-                <td className="px-3 py-1.5">
-                  <span className="text-slate-800">{pick.label}</span>
-                  {pick.featuredSource && (
-                    <span className="ml-2 rounded border border-emerald-200 bg-emerald-50 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
-                      {pick.featuredSource}
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-1.5 text-slate-600">{pick.marketType}</td>
-                <td className="px-3 py-1.5 font-mono tabular-nums text-slate-900">
-                  {price(pick.odds)}
-                </td>
-                <td className="px-3 py-1.5">
-                  <EdgeCell value={pick.edgePts} />
-                </td>
-                <td className="px-3 py-1.5 text-slate-600">
-                  {pick.confidence ?? '—'}
-                </td>
-                <td className="px-3 py-1.5">
-                  <SettlementLabel status={pick.settlement} past />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        )}
+        {cards && <CardsForecastLine forecast={cards} />}
       </div>
-    </Section>
+    </details>
   );
 }
 
@@ -964,72 +587,39 @@ function ProvenanceFooter({ detail }: { detail: MatchDetailPackage }) {
   );
 }
 
-const TALLY_TONES = {
-  won: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  lost: 'border-red-200 bg-red-50 text-red-700',
-  voided: 'border-amber-200 bg-amber-50 text-amber-800',
-  live: 'border-sky-200 bg-sky-50 text-sky-700',
-  pending: 'border-slate-200 bg-slate-50 text-slate-600',
-} as const;
-
-/**
- * One-line scorecard for the picks the system made on this match. It only
- * renders once there is something to score (a decided, live or held pick), so
- * a scheduled fixture keeps its clean header.
- */
-function PicksTally({ picks }: { picks: QualifiedPick[] }) {
-  const tally = tallySettlements(picks.map((pick) => pick.settlement));
-  if (tally.decided === 0 && tally.live === 0) return null;
-
-  const chips = (
-    [
-      ['won', tally.won],
-      ['lost', tally.lost],
-      ['voided', tally.voided],
-      ['live', tally.live],
-      ['pending', tally.pending],
-    ] as const
-  ).filter(([, count]) => count > 0);
-
-  return (
-    <div
-      role="group"
-      aria-label="System picks scored against the match result"
-      className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2"
-    >
-      <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        System picks
-      </span>
-      {chips.map(([key, count]) => (
-        <span
-          key={key}
-          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${TALLY_TONES[key]}`}
-        >
-          {count} {key === 'voided' ? 'void' : key}
-        </span>
-      ))}
-    </div>
-  );
+export interface MatchDetailSectionsProps {
+  detail: MatchDetailPackage;
+  /**
+   * Host-supplied market board. The matchday dialog supplies the interactive
+   * board with ticket actions; saved/archived views can supply their own
+   * personal-pick board. Omitted builds a read-only board from the package.
+   */
+  marketBoard?: ReactNode;
 }
 
-export function MatchDetailSections({ detail }: { detail: MatchDetailPackage }) {
-  const { context } = detail;
+export function MatchDetailSections({
+  detail,
+  marketBoard,
+}: MatchDetailSectionsProps) {
+  const visiblePicks = detail.picks.filter(
+    (pick) => !isHiddenGoalSelectionKey(pick.selectionKey)
+  );
+  const board =
+    marketBoard ?? (
+      <MatchMarketBoard
+        rows={buildMarketBoardRowsFromDetail(detail)}
+        marginPct={detail.odds?.marginPct ?? null}
+        benchmarkBook={detail.odds?.benchmarkBook ?? null}
+        emptyMessage="No priced markets are archived for this match."
+      />
+    );
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-        {context.round && <span>{context.round}</span>}
-        {context.season !== null && <span>Season {context.season}</span>}
-        {context.referee && <span>Referee {context.referee}</span>}
-        {context.elapsed !== null && (
-          <span className="font-mono tabular-nums">{context.elapsed}&apos;</span>
-        )}
-      </div>
-      <PicksTally picks={detail.picks} />
-      <IntelligenceSection detail={detail} />
-      <GoalsSection detail={detail} />
+      <DecisionSummary picks={visiblePicks} />
+      <MatchRead detail={detail} />
       <RefereeSection referee={detail.referee} cards={detail.cards ?? null} />
-      <OddsSection detail={detail} />
-      <PicksSection picks={detail.picks} />
+      {board}
       <ProvenanceFooter detail={detail} />
     </div>
   );

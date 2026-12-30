@@ -78,6 +78,8 @@ interface AccaTicketSlipProps {
   onSaveTicket: (stake: number) => Promise<boolean>;
   /** True when this exact ticket (selections, matchday, stake) is already archived. */
   isTicketSaved: boolean;
+  /** Non-null when localStorage could not persist one or more saved tickets. */
+  storageWarning?: string | null;
   /**
    * How far the last auto-build got: `exhausted` means every qualified
    * pre-match selection is already on the ticket, `research-exhausted` means
@@ -115,6 +117,7 @@ export function AccaTicketSlip({
   onClearAll,
   onSaveTicket,
   isTicketSaved,
+  storageWarning = null,
   boostState = 'idle',
   onResearchBoost,
 }: AccaTicketSlipProps) {
@@ -231,8 +234,12 @@ export function AccaTicketSlip({
   /**
    * Save stays truthful after the click: the archive holds this exact ticket,
    * so the confirmation must not time out back into an offering Save button.
+   * When local storage is failing, keep the warning visible instead of a green
+   * "Saved" confirmation.
    */
-  const showSaved = saveState === 'saved' || isTicketSaved;
+  const showSaved = (saveState === 'saved' || isTicketSaved) && !storageWarning;
+  const showSavedNotStored =
+    (saveState === 'saved' || isTicketSaved) && !!storageWarning;
 
   const handleCopy = async () => {
     if (legs.length === 0) return;
@@ -894,9 +901,11 @@ export function AccaTicketSlip({
             title={
               startedLeg
                 ? 'This ticket contains a match that has already started.'
-                : isTicketSaved
-                  ? 'This exact ticket is already in Saved Tickets.'
-                  : 'Save this ticket to your archive'
+                : isTicketSaved && storageWarning
+                  ? 'This ticket is in this session, but browser storage could not persist it.'
+                  : isTicketSaved
+                    ? 'This exact ticket is already in Saved Tickets.'
+                    : 'Save this ticket to your archive'
             }
             aria-live="polite"
             className="inline-flex min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer"
@@ -904,7 +913,12 @@ export function AccaTicketSlip({
             {saveState === 'saving' ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                <span>Saving…</span>
+                <span>Saving...</span>
+              </>
+            ) : showSavedNotStored ? (
+              <>
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+                <span>Saved in app ? storage full</span>
               </>
             ) : showSaved ? (
               <>
@@ -914,7 +928,7 @@ export function AccaTicketSlip({
             ) : saveState === 'failed' ? (
               <>
                 <AlertTriangle className="w-3.5 h-3.5 text-red-600" aria-hidden="true" />
-                <span>Save failed — retry</span>
+                <span>Save failed - retry</span>
               </>
             ) : (
               <>
@@ -935,6 +949,16 @@ export function AccaTicketSlip({
             </button>
           )}
         </div>
+
+        {storageWarning ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+          >
+            <span className="font-semibold">Not stored on this device.</span>{' '}
+            {storageWarning}
+          </p>
+        ) : null}
       </div>
     </aside>
   );

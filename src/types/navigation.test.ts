@@ -15,7 +15,7 @@ test('the sidebar groups discovery feeds before tickets and results', () => {
   );
   assert.deepEqual(
     NAV_GROUPS[0].items.map((item) => item.label),
-    ['Matchday Slate', 'AI Desk', 'Positive Reads', 'ROI Research']
+    ['Matchday Slate', 'AI Desk', 'Qualifying Reads']
   );
   assert.deepEqual(
     NAV_GROUPS[1].items.map((item) => item.label),
@@ -26,7 +26,7 @@ test('the sidebar groups discovery feeds before tickets and results', () => {
 test('Free keeps Pro destinations visible but locked', () => {
   const groups = navigationForRole('free');
   const locked = lockedNavItems('free').map((item) => item.id);
-  assert.deepEqual(locked, ['ai', 'roi-research']);
+  assert.deepEqual(locked, ['ai']);
 
   const picks = groups.find((group) => group.id === 'picks');
   assert.ok(picks);
@@ -39,6 +39,9 @@ test('Free keeps Pro destinations visible but locked', () => {
 
   assert.equal(isTabAccessible('free', 'slate'), true);
   assert.equal(isTabAccessible('free', 'ai'), false);
+  // Legacy deep link remains Pro-gated even though it is no longer in the nav.
+  assert.equal(isTabAccessible('free', 'roi-research'), false);
+  assert.equal(isTabAccessible('pro', 'roi-research'), true);
 });
 
 test('Pro and Admin unlock every shipped destination', () => {

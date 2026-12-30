@@ -85,6 +85,10 @@ import {
   findDuplicateTicket,
   type TicketIdentity,
 } from './utils/ticketIdentity.ts';
+import {
+  mergeTicketArchives,
+  type TicketMergeResult,
+} from './utils/ticketBackup.ts';
 import { ticketDateIso, UNKNOWN_TICKET_MATCHDAY } from './utils/savedTicketGroups.ts';
 import { apiFetch } from './utils/api.ts';
 import { describeStrategy } from './utils/strategy.ts';
@@ -249,6 +253,8 @@ export default function App() {
   const pendingLoadedTicketRef = useRef<SavedTicket | null>(null);
 
   const [savedTickets, setSavedTickets] = useState<SavedTicket[]>(loadLocalTickets);
+  const savedTicketsRef = useRef(savedTickets);
+  savedTicketsRef.current = savedTickets;
   /**
    * Slips this tab has seen on disk. A key outside this set belongs to
    * another tab and is never written or removed from here — see
@@ -446,11 +452,11 @@ export default function App() {
     persistFixtureSnapshots(fixtureSnapshots, savedTicketDatesRef.current);
   }, [fixtureSnapshots]);
 
-  const { storageWarning: ticketStorageWarning } = useTicketArchiveSync(
-    savedTickets,
-    setSavedTickets,
-    knownTicketIdsRef
-  );
+  const {
+    storageWarning: ticketStorageWarning,
+    serverSync: ticketServerSync,
+    syncToServer: syncTicketArchiveToServer,
+  } = useTicketArchiveSync(savedTickets, setSavedTickets, knownTicketIdsRef);
 
   useEffect(() => {
     saveSlateFilterState(filters);
@@ -1200,11 +1206,25 @@ export default function App() {
   /** The archive-sync effect writes the changed slip back to its own key. */
   const handleUpdateTicketStake = (ticketId: string, stake: number) => {
     setSavedTickets((prev) =>
-      prev.map((ticket) =>
-        ticket.id === ticketId ? { ...ticket, stake } : ticket
-      )
+      prev.map((ticket) => {
+        if (ticket.id !== ticketId || ticket.stake === stake) return ticket;
+        return { ...ticket, stake, updatedAt: new Date().toISOString() };
+      })
     );
   };
+
+  /** Merge an imported backup into the local archive without dropping local slips. */
+  const handleImportTickets = useCallback(
+    (incoming: SavedTicket[]): TicketMergeResult => {
+      const merged = mergeTicketArchives(savedTicketsRef.current, incoming);
+      if (merged.added > 0 || merged.updated > 0) {
+        savedTicketsRef.current = merged.tickets;
+        setSavedTickets(merged.tickets);
+      }
+      return merged;
+    },
+    []
+  );
 
   /**
    * Pulls fresh status/score for the fixtures behind saved tickets, then folds
@@ -1631,6 +1651,9 @@ export default function App() {
             activeSection={activeSection}
             onSectionChange={selectSection}
             onGoToSlate={() => navigate('slate')}
+            selectedDate={selectedDate}
+            todayDate={todayDate}
+            slateRefreshKey={slateRefreshKey}
           />
         ) : activeTab === 'ai' ? (
           <AiView
@@ -1659,6 +1682,11 @@ export default function App() {
             onGoToSlate={() => navigate('slate')}
             onAddPicks={handleAddPositiveReadPicks}
             onOpenTicket={() => navigate('acca')}
+            showResearchTabs={activeTab === 'roi-research'}
+            onOpenResearch={() => {
+              navigate('analytics');
+              selectSection('research');
+            }}
           />
         ) : activeTab === 'saved' ? (
           <SavedSlipsView
@@ -1670,10 +1698,13 @@ export default function App() {
             hasCurrentTicket={selectedLegs.length > 0}
             activeSection={activeSection}
             storageWarning={ticketStorageWarning}
+            serverSync={ticketServerSync}
             onSectionChange={selectSection}
             onLoadTicket={handleLoadTicket}
             onDeleteTicket={handleDeleteTicket}
             onUpdateTicketStake={handleUpdateTicketStake}
+            onImportTickets={handleImportTickets}
+            onSyncToServer={syncTicketArchiveToServer}
             onGoToSlate={() => navigate('slate')}
             onRefreshResults={handleRefreshSavedResults}
             onLoadMatchDetails={handleLoadMatchDetails}

@@ -108,6 +108,7 @@ import {
 } from './handlers/shared.ts';
 import { createAiHandlers } from './handlers/ai.ts';
 import { createResearchHandlers } from './handlers/research.ts';
+import { createTicketArchiveHandlers } from './handlers/ticketArchive.ts';
 
 export {
   DEFAULT_MAX_LEGS,
@@ -1614,5 +1615,12 @@ export const {
   getAiAccumulator,
   getAiPerformance,
 } = aiHandlers;
+
+const ticketArchiveHandlers = createTicketArchiveHandlers();
+export const {
+  getTicketArchive,
+  putTicketArchive,
+  deleteTicketArchive,
+} = ticketArchiveHandlers;
 
 

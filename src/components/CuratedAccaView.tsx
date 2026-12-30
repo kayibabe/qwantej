@@ -50,6 +50,8 @@ interface CuratedAccaViewProps {
   onAutoComplete: () => void;
   /** True when this exact ticket (selections, matchday, stake) is already archived. */
   isTicketSaved: boolean;
+  /** Non-null when localStorage could not persist one or more saved tickets. */
+  storageWarning?: string | null;
   /** Drops a single selection from the ticket. */
   onRemoveLeg: (fixtureId: string) => void;
   /** Drops every selection, leaving an empty ticket. */
@@ -82,6 +84,7 @@ export function CuratedAccaView({
   onRemoveLeg,
   onClearAll,
   isTicketSaved,
+  storageWarning = null,
 }: CuratedAccaViewProps) {
   const [copied, setCopied] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -103,7 +106,9 @@ export function CuratedAccaView({
    * Save stays truthful after the click: the archive holds this exact ticket,
    * so the confirmation must not time out back into an offering Save button.
    */
-  const showSaved = saveState === 'saved' || isTicketSaved;
+  const showSaved = (saveState === 'saved' || isTicketSaved) && !storageWarning;
+  const showSavedNotStored =
+    (saveState === 'saved' || isTicketSaved) && !!storageWarning;
   const isWideSlip = legs.length > MAX_RECOMMENDED_LEGS;
   const guard = guardTicket(legs, {
     wideResearchSlip: isWideSlip,
@@ -286,6 +291,14 @@ export function CuratedAccaView({
           {saveError}
         </p>
       )}
+      {storageWarning ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+        >
+          <span className="font-semibold">Not stored on this device.</span> {storageWarning}
+        </p>
+      ) : null}
       <footer className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-slate-500">
           Remove a leg or clear the ticket here; add picks on the fixture board.
@@ -323,9 +336,11 @@ export function CuratedAccaView({
             title={
               startedLeg
                 ? 'This ticket contains a match that has already started.'
-                : isTicketSaved
-                  ? 'This exact ticket is already in Saved Tickets.'
-                  : 'Save this ticket to your archive'
+                : isTicketSaved && storageWarning
+                  ? 'This ticket is in this session, but browser storage could not persist it.'
+                  : isTicketSaved
+                    ? 'This exact ticket is already in Saved Tickets.'
+                    : 'Save this ticket to your archive'
             }
             aria-live="polite"
             className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
@@ -333,17 +348,22 @@ export function CuratedAccaView({
             {saveState === 'saving' ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                <span>Saving…</span>
+                <span>Saving...</span>
+              </>
+            ) : showSavedNotStored ? (
+              <>
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+                <span>Saved in app ? storage full</span>
               </>
             ) : showSaved ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                <span>Saved to Tickets</span>
+                <span>Saved</span>
               </>
             ) : saveState === 'failed' ? (
               <>
                 <AlertTriangle className="w-3.5 h-3.5 text-red-600" aria-hidden="true" />
-                <span>Save failed — retry</span>
+                <span>Save failed - retry</span>
               </>
             ) : (
               <>

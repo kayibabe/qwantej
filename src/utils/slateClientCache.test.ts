@@ -243,6 +243,42 @@ test('market-priced tiers are cached separately from legacy controls', () => {
   });
 });
 
+test('a quota-limited cache shrinks to the newest entry instead of failing', () => {
+  useStorage((storage) => {
+    const originalNow = Date.now;
+    let now = Date.UTC(2026, 10, 20, 12, 0);
+    Date.now = () => now;
+    try {
+      const responseJson = JSON.stringify(response('2026-11-20'));
+      // Room for one wrapped entry, never two.
+      const maxLength = responseJson.length + 80;
+      const originalSetItem = storage.setItem.bind(storage);
+      storage.setItem = (key: string, value: string) => {
+        if (key === SLATE_CACHE_STORAGE_KEY && value.length > maxLength) {
+          throw new Error('QuotaExceededError');
+        }
+        originalSetItem(key, value);
+      };
+
+      writeCachedSlate('2026-11-20', response('2026-11-20'));
+      now += 60_000;
+      writeCachedSlate('2026-11-21', response('2026-11-21'));
+      now += 60_000;
+      writeCachedSlate('2026-11-22', response('2026-11-22'));
+
+      assert.equal(readCachedSlate('2026-11-20'), null);
+      assert.equal(readCachedSlate('2026-11-21'), null);
+      assert.ok(readCachedSlate('2026-11-22'));
+      const stored = JSON.parse(
+        storage.getItem(SLATE_CACHE_STORAGE_KEY) ?? '{}'
+      ) as Record<string, unknown>;
+      assert.equal(Object.keys(stored).length, 1);
+    } finally {
+      Date.now = originalNow;
+    }
+  });
+});
+
 test('corrupt storage degrades to a network fetch', () => {
   useStorage((storage) => {
     storage.setItem(SLATE_CACHE_STORAGE_KEY, '{not json');

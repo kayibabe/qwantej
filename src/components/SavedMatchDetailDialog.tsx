@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { MapPin, X } from 'lucide-react';
 import type { AccaLeg, Fixture, MarketOption, SavedTicket } from '../types/fixtures.ts';
@@ -9,16 +9,14 @@ import {
 } from '../utils/accaMath.ts';
 import { pickMoreAdvancedFixture } from '../utils/fixtureSnapshots.ts';
 import {
-  SORT_DESC,
-  makeSortHandler,
-  sortRows,
-  type SortState,
-} from '../utils/tableSort.ts';
+  buildMarketBoardRowsFromDetail,
+  buildMarketBoardRowsFromMarkets,
+} from '../utils/matchMarketBoard.ts';
 import { FormGuide } from './fixtures/FormGuide.tsx';
 import { MatchDetailSections } from './fixtures/MatchDetailSections.tsx';
+import { MatchMarketBoard } from './fixtures/MatchMarketBoard.tsx';
 import { SettlementLabel } from './SettlementLabel.tsx';
 import { MarketLabelText } from './ui/MarketLabel.tsx';
-import { SortableTh } from './SortableTh.tsx';
 import { useModalBehavior } from './ui/useModalBehavior.ts';
 
 interface SavedMatchDetailDialogProps {
@@ -67,11 +65,6 @@ export function SavedMatchDetailDialog({
 }: SavedMatchDetailDialogProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [marketSort, setMarketSort] = useState<SortState>({
-    key: null,
-    direction: SORT_DESC,
-  });
-  const handleMarketSort = makeSortHandler(setMarketSort, SORT_DESC);
 
   useModalBehavior({
     onClose,
@@ -107,16 +100,29 @@ export function SavedMatchDetailDialog({
   const pricedAt = formatCatDateTime(detailSource?.pricedAt);
 
   const markets = detailSource?.markets ?? [];
-  const sortedMarkets = sortRows(markets, marketSort, {
-    label: (market) => market.label,
-    odds: (market) => market.odds,
-    fair: (market) => market.fairProbability ?? market.impliedProbability ?? null,
-    book: (market) => market.bookmaker ?? null,
-    result: (market) =>
-      statusFixture
-        ? evaluateMarketSettlement(statusFixture, market)
-        : 'Pending',
-  });
+  const detailBoardRows = detail
+    ? buildMarketBoardRowsFromDetail(detail, {
+        personalMarketIds: pickedMarketIds,
+      })
+    : [];
+  const fixtureBoardRows =
+    markets.length > 0
+      ? buildMarketBoardRowsFromMarkets(markets, {
+          settlementFixture: statusFixture ?? undefined,
+          personalMarketIds: pickedMarketIds,
+        })
+      : [];
+  const boardRows =
+    detailBoardRows.length > 0 ? detailBoardRows : fixtureBoardRows;
+  const marketBoard =
+    boardRows.length > 0 ? (
+      <MatchMarketBoard
+        rows={boardRows}
+        marginPct={detail?.odds?.marginPct ?? null}
+        benchmarkBook={detail?.odds?.benchmarkBook ?? null}
+        subtitle="Archived prices as quoted before kickoff, with your pick highlighted."
+      />
+    ) : null;
   const formHome = detailSource?.formHome;
   const formAway = detailSource?.formAway;
   const showForm = hasValue(formHome) || hasValue(formAway);
@@ -274,8 +280,6 @@ export function SavedMatchDetailDialog({
             </p>
           </section>
 
-          {detail && <MatchDetailSections detail={detail} />}
-
           {isLoading && (
             <p className="text-sm text-slate-500">
               Loading the archived matchday…
@@ -288,106 +292,13 @@ export function SavedMatchDetailDialog({
             </div>
           )}
 
-          {markets.length > 0 ? (
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Prices as quoted that day
-              </h3>
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-sm border-collapse">
-                  <caption className="sr-only">
-                    Market prices and results for {homeTeam} versus {awayTeam}
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
-                      <SortableTh
-                        label="Market"
-                        columnKey="label"
-                        sort={marketSort}
-                        onSort={handleMarketSort}
-                        className="px-3 py-2 font-medium"
-                      />
-                      <SortableTh
-                        label="Odds"
-                        columnKey="odds"
-                        sort={marketSort}
-                        onSort={handleMarketSort}
-                        align="right"
-                        className="px-3 py-2 font-medium"
-                      />
-                      <SortableTh
-                        label="Fair"
-                        columnKey="fair"
-                        sort={marketSort}
-                        onSort={handleMarketSort}
-                        align="right"
-                        className="px-3 py-2 font-medium"
-                      />
-                      <SortableTh
-                        label="Book"
-                        columnKey="book"
-                        sort={marketSort}
-                        onSort={handleMarketSort}
-                        className="px-3 py-2 font-medium"
-                      />
-                      <SortableTh
-                        label="Result"
-                        columnKey="result"
-                        sort={marketSort}
-                        onSort={handleMarketSort}
-                        className="px-3 py-2 font-medium"
-                      />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200/80">
-                    {sortedMarkets.map((market) => {
-                      const isPicked = pickedMarketIds.has(market.id);
-                      return (
-                        <tr
-                          key={market.id}
-                          className={isPicked ? 'bg-emerald-50/70' : undefined}
-                        >
-                          <td className="px-3 py-2">
-                            <MarketLabelText
-                              label={market.label}
-                              marketType={market.marketType}
-                            />
-                            {isPicked && (
-                              <span className="ml-2 rounded border border-emerald-300 bg-white px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-emerald-800">
-                                Your pick
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                            {market.odds.toFixed(2)}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono text-slate-600 tabular-nums">
-                            {typeof market.fairProbability === 'number'
-                              ? `${market.fairProbability.toFixed(1)}%`
-                              : '—'}
-                          </td>
-                          <td className="px-3 py-2 text-slate-600">
-                            {market.bookmaker || '—'}
-                          </td>
-                          <td className="px-3 py-2">
-                            {statusFixture ? (
-                              <SettlementLabel
-                                status={evaluateMarketSettlement(
-                                  statusFixture,
-                                  market
-                                )}
-                              />
-                            ) : (
-                              <SettlementLabel status="Pending" />
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+          {detail ? (
+            <MatchDetailSections
+              detail={detail}
+              marketBoard={marketBoard ?? undefined}
+            />
+          ) : marketBoard ? (
+            marketBoard
           ) : (
             !isLoading && (
               <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">

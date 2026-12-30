@@ -12,6 +12,7 @@ import { aiRouter } from './server/routes/ai.ts';
 import { analyticsRouter } from './server/routes/analytics.ts';
 import { fixturesRouter } from './server/routes/fixtures.ts';
 import { ledgerRouter } from './server/routes/ledger.ts';
+import { ticketsRouter } from './server/routes/tickets.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -100,7 +101,8 @@ async function createServer() {
   app.disable('x-powered-by');
   // One proxy hop (AI Studio / Cloud Run) so req.ip is the real client.
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '32kb' }));
+  // Saved-ticket backups can carry hundreds of slips; other routes stay tiny.
+  app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
     const result = getHealth();
@@ -121,6 +123,7 @@ async function createServer() {
   app.use('/api/analytics', analyticsRouter);
   app.use('/api/ai', aiRouter);
   app.use('/api/ledger', ledgerRouter);
+  app.use('/api/tickets', ticketsRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Unknown API endpoint.' });

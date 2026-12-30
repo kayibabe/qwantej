@@ -26,7 +26,6 @@ import type {
   RoiAccaResponse,
 } from '../../types/analytics.ts';
 import { DataStatus } from '../ui/DataStatus.tsx';
-import { TabNav } from '../ui/TabNav.tsx';
 import { InfoHint, MetricCard, MetricGrid } from '../ui/DataCard.tsx';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { DataTable, type DataTableColumn } from '../ui/DataTable.tsx';
@@ -63,10 +62,10 @@ const ROI_STATUS_LABEL: Record<string, string> = {
 };
 
 export const POSITIVE_ROI_SECTIONS = [
-  { id: 'today', label: "Today's reads" },
-  { id: 'overview', label: 'Overview' },
-  { id: 'table', label: 'Table' },
-  { id: 'combination-roi', label: 'Combination ROI' },
+  { id: 'today', label: "Today's qualifying picks" },
+  { id: 'overview', label: 'Registry overview' },
+  { id: 'table', label: 'Pick audit' },
+  { id: 'combination-roi', label: 'Study evidence' },
 ] as const;
 
 export type PositiveRoiSectionId =
@@ -87,17 +86,72 @@ interface PositiveRoiSectionNavProps {
   onSelect: (id: PositiveRoiSectionId) => void;
 }
 
+const PRIMARY_SECTION_IDS = new Set<PositiveRoiSectionId>(['today']);
+const RESEARCH_SECTIONS = POSITIVE_ROI_SECTIONS.filter(
+  (section) => !PRIMARY_SECTION_IDS.has(section.id)
+);
+const PRIMARY_SECTIONS = POSITIVE_ROI_SECTIONS.filter((section) =>
+  PRIMARY_SECTION_IDS.has(section.id)
+);
+
 export function PositiveRoiSectionNav({
   activeId,
   onSelect,
 }: PositiveRoiSectionNavProps) {
+  const researchActive = !PRIMARY_SECTION_IDS.has(activeId);
   return (
-    <TabNav
-      items={POSITIVE_ROI_SECTIONS}
-      activeId={activeId}
-      onSelect={onSelect}
-      label="Research pages"
-    />
+    <nav aria-label="Qualifying reads pages" className="border-b border-slate-200">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <div className="-mb-px flex flex-wrap gap-1">
+          {PRIMARY_SECTIONS.map((item) => {
+            const active = item.id === activeId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => onSelect(item.id)}
+                className={`inline-flex min-h-11 items-center rounded-t-lg border-b-2 px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 cursor-pointer ${
+                  active
+                    ? 'border-emerald-700 bg-emerald-50 text-emerald-800'
+                    : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-800'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="-mb-px flex flex-wrap items-center gap-1">
+          <span className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+            Research evidence
+          </span>
+          {RESEARCH_SECTIONS.map((item) => {
+            const active = item.id === activeId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => onSelect(item.id)}
+                className={`inline-flex min-h-11 items-center rounded-t-lg border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 cursor-pointer ${
+                  active
+                    ? 'border-slate-700 bg-slate-50 text-slate-900'
+                    : 'border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-700'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {!researchActive ? (
+        <p className="pb-2 pt-1 text-xs text-slate-500">
+          Use Research evidence tabs for registry audit and historical study details. They are descriptive, not betting instructions.
+        </p>
+      ) : null}
+    </nav>
   );
 }
 
@@ -109,7 +163,6 @@ interface PositiveRoiOverviewProps {
   loading: boolean;
   building: boolean;
   onRefresh: () => void;
-  onGenerate: () => void;
   onGoToSlate: () => void;
 }
 
@@ -122,16 +175,15 @@ export function PositiveRoiOverview({
   loading,
   building,
   onRefresh,
-  onGenerate,
   onGoToSlate,
 }: PositiveRoiOverviewProps) {
   return (
     <section id="overview" className="scroll-mt-16 space-y-4" aria-labelledby="roi-overview-title">
       <PageHeader
         eyebrow={`${displayDate} · Prematch, flat stake`}
-        title={<span id="roi-overview-title">ROI Research</span>}
+        title={<span id="roi-overview-title">Registry overview</span>}
         scope="research"
-        description="Promoted, cluster-checked selections only. Other cards stay visible with their withheld reason."
+        description="Audit view of which cards were promoted by the registry and why others were withheld. This is research evidence, not a betting recommendation."
         actions={
           <>
             <button
@@ -145,20 +197,10 @@ export function PositiveRoiOverview({
             </button>
             <button
               type="button"
-              onClick={onGenerate}
-              disabled={building || loading || (qualified?.eligibleCount ?? 0) === 0}
-              title="Build a 5.00+ odds research accumulator from framework-qualified promoted markets only"
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-            >
-              <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
-              {building ? 'Building…' : 'Generate 5.00+ ROI Acca'}
-            </button>
-            <button
-              type="button"
               onClick={onGoToSlate}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors cursor-pointer"
             >
-              Edit on Fixture Board
+              Open Matchday Slate
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </>
@@ -243,17 +285,17 @@ export function ResearchTicketCard({
     return (
       <section id="cards" className="scroll-mt-16" aria-label="Research accumulator">
         <EmptyState
-          title="No research accumulator generated"
-          description="Build a shadow accumulator from promoted, framework-qualified markets. It is capped at five legs and is never placed with a bookmaker."
+          title="No shadow ticket simulated"
+          description="Simulate a shadow accumulator from promoted, framework-qualified markets for research tracking only. It is capped at five legs and is never placed with a bookmaker."
           action={
             <button
               type="button"
               onClick={onGenerate}
               disabled={!canGenerate}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >
               <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Generate 5.00+ ROI Acca
+              Simulate 5.00+ shadow ticket
             </button>
           }
         />
@@ -466,32 +508,8 @@ export function QualifiedPicksTable({
       priority: 'primary',
     },
     {
-      key: 'kickoff',
-      header: sortHeader('Kickoff', 'kickoff'),
-      cell: (row) => (
-        <span className="font-mono text-xs text-slate-600 whitespace-nowrap">
-          {row.kickoffCat}
-        </span>
-      ),
-      priority: 'tertiary',
-    },
-    {
-      key: 'source',
-      header: sortHeader('Card', 'source'),
-      cell: (row) => (
-        <span
-          className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${
-            FEATURED_SOURCE_TONE[row.source]
-          }`}
-        >
-          {SOURCE_LABELS[row.source] ?? row.source}
-        </span>
-      ),
-      priority: 'secondary',
-    },
-    {
       key: 'selection',
-      header: sortHeader('Selection', 'selection'),
+      header: sortHeader('Market', 'selection'),
       cell: (row) => (
         <MarketLabelText
           label={row.selectionLabel}
@@ -503,30 +521,19 @@ export function QualifiedPicksTable({
     {
       key: 'odds',
       header: sortHeader('Odds', 'odds', 'right', SORT_DESC),
-      cell: (row) => fmtOdds(row.odds),
-      align: 'right',
-      priority: 'secondary',
-    },
-    {
-      key: 'ci',
-      header: sortHeader('ROI / CI', 'ci', 'right', SORT_DESC),
-      cell: (row) => (
-        <span className="font-mono text-xs tabular-nums text-slate-700">
-          {fmtSignedPercent(row.roi)}
-          <span className="block text-slate-600">
-            {row.roiCiLow === null || row.roiCiHigh === null
-              ? '—'
-              : `${fmtPercent(row.roiCiLow)}..${fmtPercent(row.roiCiHigh)}`}
-          </span>
-        </span>
-      ),
+      cell: (row) => <span className="font-mono tabular-nums">{fmtOdds(row.odds)}</span>,
       align: 'right',
       priority: 'primary',
     },
     {
-      key: 'settled',
-      header: sortHeader('Settled', 'settled', 'right', SORT_DESC),
-      cell: (row) => fmtCount(row.settled),
+      key: 'roi',
+      header: sortHeader('Track record', 'roi', 'right', SORT_DESC),
+      cell: (row) => (
+        <span className="font-mono text-xs tabular-nums text-slate-700">
+          <span className="font-semibold text-slate-900">{fmtSignedPercent(row.roi)}</span>
+          <span className="block text-slate-500">{fmtCount(row.settled)} settled</span>
+        </span>
+      ),
       align: 'right',
       priority: 'secondary',
     },
@@ -544,29 +551,15 @@ export function QualifiedPicksTable({
           className={`px-2 py-0.5 text-xs font-semibold rounded ${
             row.status === 'promoted'
               ? 'bg-emerald-100 text-emerald-800'
-              : 'bg-slate-100 text-slate-600'
+              : row.status === 'watch'
+                ? 'bg-amber-100 text-amber-800'
+                : 'bg-slate-100 text-slate-600'
           }`}
         >
           {ROI_STATUS_LABEL[row.status] ?? 'Untracked'}
         </span>
       ),
-      priority: 'secondary',
-    },
-    {
-      key: 'framework',
-      header: sortHeader('Framework', 'framework'),
-      cell: (row) => <FrameworkCell row={row} />,
-      priority: 'tertiary',
-    },
-    {
-      key: 'reason',
-      header: sortHeader('Reason', 'reason'),
-      cell: (row) => (
-        <span className="text-xs text-slate-600 max-w-xs block">
-          {row.reason}
-        </span>
-      ),
-      priority: 'tertiary',
+      priority: 'primary',
     },
   ];
 
@@ -590,15 +583,51 @@ export function QualifiedPicksTable({
       </div>
 
       <h2 id="qualified-table-title" className="sr-only">
-        Qualified pick research table
+        Pick audit table
       </h2>
       <DataTable
         columns={columns}
         rows={rows}
         rowKey={(row) => `${row.fixtureId}:${row.source}:${row.marketId}`}
         caption="Promotion status and research economics for every considered card"
-        minWidth="min-w-[1120px]"
+        minWidth="min-w-[760px]"
         compact
+        details={(row) => (
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
+            <div>
+              <dt className="text-slate-500">Kickoff</dt>
+              <dd className="font-mono text-slate-700">{row.kickoffCat}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Card</dt>
+              <dd className="text-slate-700">{SOURCE_LABELS[row.source] ?? row.source}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">ROI (95% CI)</dt>
+              <dd className="font-mono text-slate-700">
+                {fmtSignedPercent(row.roi)}{' '}
+                <span className="text-slate-500">
+                  ({row.roiCiLow === null || row.roiCiHigh === null ? '—' : `${fmtPercent(row.roiCiLow)}..${fmtPercent(row.roiCiHigh)}`})
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Settled</dt>
+              <dd className="font-mono text-slate-700">{fmtCount(row.settled)}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Framework</dt>
+              <dd className="text-slate-700">
+                {row.frameworkStatus ? frameworkStatusLabel(row.frameworkStatus) : 'Not assessed'}
+                {typeof row.frameworkEdge === 'number' ? ` · ${fmtPercent(row.frameworkEdge * 100)} edge` : ''}
+              </dd>
+            </div>
+            <div className="col-span-2 sm:col-span-3">
+              <dt className="text-slate-500">Reason</dt>
+              <dd className="text-slate-700">{row.reason}</dd>
+            </div>
+          </dl>
+        )}
         empty={
           <EmptyState
             title={

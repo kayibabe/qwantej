@@ -12,6 +12,7 @@ import {
   type TicketStorage,
 } from './ticketArchive.ts';
 import { makeTicket } from './testFactories.ts';
+import { SLATE_CACHE_STORAGE_KEY } from './slateClientCache.ts';
 
 function fakeStorage(initial: Record<string, string> = {}): TicketStorage {
   const map = new Map(Object.entries(initial));
@@ -85,6 +86,18 @@ test('unreadable storage reports null rather than an empty archive', () => {
     removeItem: () => {},
   } satisfies TicketStorage;
   assert.equal(readPersistedTickets(throwing), null);
+});
+
+test('a corrupt legacy array does not hide slips saved under their own keys', () => {
+  const storage = fakeStorage({
+    [SAVED_TICKETS_LEGACY_KEY]: '{not json',
+    [keyFor('slip-current')]: slot('slip-current', '2026-11-01T08:00:00.000Z'),
+  });
+
+  assert.deepEqual(
+    readPersistedTickets(storage)?.map((ticket) => ticket.id),
+    ['slip-current']
+  );
 });
 
 test('one unreadable slip does not hide the rest of the archive', () => {
@@ -250,6 +263,66 @@ test('sync does not resurrect a slip another tab deleted', () => {
     null,
     'the deletion wins until the storage event clears it from memory'
   );
+});
+
+test('retries a slip whose write failed instead of treating it as deleted', () => {
+  const ticket = makeTicket({ id: 'slip-retry', createdAt: '2026-11-01T08:00:00.000Z' });
+  const backing = fakeStorage();
+  let failWrites = true;
+  const flaky: TicketStorage = {
+    ...backing,
+    setItem: (key, value) => {
+      if (failWrites && key === keyFor('slip-retry')) {
+        throw new Error('QuotaExceededError');
+      }
+      backing.setItem(key, value);
+    },
+  };
+
+  const afterFailedWrite = syncPersistedTickets(flaky, [ticket], new Set());
+  assert.equal(
+    backing.getItem(keyFor('slip-retry')),
+    null,
+    'the failed write left nothing on disk'
+  );
+
+  // Quota frees up; the next sync must retry instead of skipping it as a
+  // "remote deletion" (which would silently lose the ticket).
+  failWrites = false;
+  syncPersistedTickets(flaky, [ticket], afterFailedWrite);
+
+  assert.ok(
+    backing.getItem(keyFor('slip-retry')),
+    'the ticket is written once storage accepts it'
+  );
+});
+
+test('a ticket write evicts the disposable slate cache when quota is full', () => {
+  const backing = fakeStorage({
+    [SLATE_CACHE_STORAGE_KEY]: JSON.stringify({ huge: 'cached slate' }),
+  });
+  const full: TicketStorage = {
+    ...backing,
+    setItem: (key, value) => {
+      if (
+        key === keyFor('slip-tight') &&
+        backing.getItem(SLATE_CACHE_STORAGE_KEY) !== null
+      ) {
+        throw new Error('QuotaExceededError');
+      }
+      backing.setItem(key, value);
+    },
+  };
+  const ticket = makeTicket({
+    id: 'slip-tight',
+    createdAt: '2026-11-01T08:00:00.000Z',
+  });
+
+  const nextKnown = syncPersistedTickets(full, [ticket], new Set());
+
+  assert.equal(backing.getItem(SLATE_CACHE_STORAGE_KEY), null);
+  assert.ok(backing.getItem(keyFor('slip-tight')), 'the ticket is persisted');
+  assert.ok(nextKnown.has('slip-tight'));
 });
 
 test('sync is a no-op when disk already matches', () => {

@@ -248,7 +248,10 @@ test('every detail table header sorts its rows', async () => {
     'every header is a sort control'
   );
 
-  assert.equal(table.querySelector('tbody tr td')?.textContent, 'Over 1.5 goals');
+  assert.equal(
+    table.querySelector('tbody tr [data-market-label]')?.textContent,
+    'Over 1.5 goals'
+  );
   const priceButton = headers
     .find((th) => th.textContent?.includes('Price'))
     ?.querySelector('button');
@@ -257,7 +260,7 @@ test('every detail table header sorts its rows', async () => {
     priceButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
   assert.equal(
-    table.querySelector('tbody tr td')?.textContent,
+    table.querySelector('tbody tr [data-market-label]')?.textContent,
     'Under 2.5 goals',
     'sorting by price puts the bigger price first'
   );
@@ -312,14 +315,16 @@ test('the odds table pairs model and book bars and reads the margin', async () =
   );
 
   const text = container.textContent ?? '';
-  assert.match(text, /Odds intelligence/);
-  assert.match(text, /Margin/);
+  assert.match(text, /Market board/);
+  assert.match(text, /Book margin/);
   assert.match(text, /11\.24%/);
-  assert.match(text, /De-vigged book prices/);
+  assert.match(text, /Model \/ Market/);
   assert.match(text, /57\.0%\/56\.0%/);
+  assert.match(text, /Medium/);
+  assert.match(text, /\+1\.0%/);
 
   const order = [...container.querySelectorAll('tbody tr')].map(
-    (tr) => tr.querySelector('td')?.textContent
+    (tr) => tr.querySelector('[data-market-label]')?.textContent
   );
   assert.deepEqual(
     order,
@@ -328,11 +333,14 @@ test('the odds table pairs model and book bars and reads the margin', async () =
   );
 
   assert.equal(
-    container.querySelectorAll('[role="img"][aria-label^="Our rating"]').length,
+    container.querySelectorAll('[role="img"][aria-label^="Model probability"]')
+      .length,
     3
   );
   assert.equal(
-    container.querySelectorAll('[role="img"][aria-label^="Market fair"]').length,
+    container.querySelectorAll(
+      '[role="img"][aria-label^="Market fair probability"]'
+    ).length,
     3
   );
 });
@@ -388,20 +396,25 @@ test('a played match scores every market row and tallies the system picks', asyn
   );
 
   const table = container.querySelector('table');
-  assert.ok(table, 'expected the goals table');
+  assert.ok(table, 'expected the market board table');
   const headers = [...table.querySelectorAll('thead th')].map(
     (th) => th.textContent?.trim()
   );
   assert.ok(headers.includes('Result'), 'played rows carry a result column');
+  assert.ok(
+    headers.includes('Model / Market'),
+    'the odds and goals tables are merged into one board'
+  );
   assert.deepEqual(
     [...table.querySelectorAll('tbody tr')].map(
       (tr) => tr.lastElementChild?.textContent
     ),
-    ['Won', 'Lost', 'Void']
+    ['Won', 'Lost', 'Void', 'Pending']
   );
 
   const text = container.textContent ?? '';
-  assert.match(text, /System picks/);
+  assert.match(text, /Model picks/);
+  assert.doesNotMatch(text, /System picks/);
   assert.match(text, /1 won/);
   assert.match(text, /1 lost/);
   assert.match(text, /1 void/);
@@ -448,13 +461,24 @@ test('a scheduled match shows no result column and no pick tally', async () => {
     (th) => th.textContent?.trim()
   );
   assert.ok(!headers.includes('Result'));
-  assert.doesNotMatch(container.textContent ?? '', /System picks/);
+  assert.equal(
+    container.querySelector(
+      '[aria-label="Model picks scored against the match result"]'
+    ),
+    null,
+    'a scheduled match has no pick tally'
+  );
+  assert.match(
+    container.textContent ?? '',
+    /No model pick qualifies for this match/
+  );
 });
 
 test('a missing goals card says why instead of vanishing', async () => {
   const container = await render(h(MatchDetailSections, { detail }));
   const text = container.textContent ?? '';
-  assert.match(text, /Goals intelligence/);
+  assert.match(text, /Match read/);
+  assert.match(text, /Total goals/);
   assert.match(
     text,
     /No full-time goal markets are priced and no model projection exists/
@@ -526,4 +550,229 @@ test('an open panel without history says so instead of inventing rows', async ()
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('the decision summary leads with model picks, EV and confidence', async () => {
+  const container = await render(
+    h(MatchDetailSections, {
+      detail: {
+        ...detail,
+        referee: null,
+        picks: [
+          {
+            marketId: 'm1',
+            selectionKey: '1X2-H',
+            label: 'Home win',
+            marketType: '1X2',
+            odds: 1.8,
+            impliedPct: 55.6,
+            pFair: 0.5,
+            pModel: 0.6,
+            pUsed: 0.6,
+            edgePts: 5,
+            ev: 0.08,
+            evStress: 0.04,
+            confidence: 'High',
+            frameworkStatus: 'QUALIFIED',
+            reasonCodes: [],
+            bookmaker: 'Book A',
+            benchmarkBook: 'Book A',
+            settlement: 'Win',
+            featuredSource: 'angle',
+          },
+          {
+            marketId: 'm2',
+            selectionKey: 'GOALS-O2.5',
+            label: 'Over 2.5 goals',
+            marketType: 'Goals',
+            odds: 2,
+            impliedPct: 50,
+            pFair: 0.46,
+            pModel: 0.48,
+            pUsed: 0.48,
+            edgePts: 2,
+            ev: -0.04,
+            evStress: -0.05,
+            confidence: 'Low',
+            frameworkStatus: 'CONDITIONAL_REVIEW',
+            reasonCodes: [],
+            bookmaker: 'Book A',
+            benchmarkBook: 'Book A',
+            settlement: 'Pending',
+            featuredSource: null,
+          },
+        ],
+      },
+    })
+  );
+
+  const summary = container.querySelector('[aria-label="Decision summary"]');
+  assert.ok(summary, 'expected a decision summary');
+  const text = summary.textContent ?? '';
+  assert.match(text, /Model picks/);
+  assert.match(text, /Home win/);
+  assert.match(text, /Price 1\.80/);
+  assert.match(text, /Model 60\.0%/);
+  assert.match(text, /Edge \+5\.0/);
+  assert.match(text, /EV \+8\.0%/);
+  assert.match(text, /Confidence High/);
+  assert.match(text, /Won/);
+  assert.match(text, /1 won/);
+  assert.match(text, /1 pending/);
+  assert.equal(summary.querySelectorAll('li').length, 2);
+
+  const sections = [...container.querySelectorAll('section')];
+  const decisionIndex = sections.indexOf(summary as HTMLElement);
+  const matchReadIndex = sections.findIndex(
+    (section) => section.querySelector('h3')?.textContent === 'Match read'
+  );
+  const boardIndex = sections.findIndex(
+    (section) => section.getAttribute('aria-label') === 'Market board'
+  );
+  assert.ok(
+    decisionIndex >= 0 && decisionIndex < matchReadIndex && matchReadIndex < boardIndex,
+    'decision comes before evidence, which comes before the market board'
+  );
+});
+
+test('hidden goal lines are left out of the model pick tally and board', async () => {
+  const visiblePick = {
+    marketId: 'm1',
+    selectionKey: 'GOALS-O1.5',
+    label: 'Over 1.5 goals',
+    marketType: 'Goals' as const,
+    odds: 1.5,
+    impliedPct: 66.7,
+    pFair: 0.6,
+    pModel: 0.65,
+    pUsed: 0.65,
+    edgePts: 5,
+    ev: 0.1,
+    evStress: 0.05,
+    confidence: 'Low' as const,
+    frameworkStatus: 'QUALIFIED' as const,
+    reasonCodes: [],
+    bookmaker: 'Book A',
+    benchmarkBook: 'Book A',
+    settlement: 'Win' as const,
+    featuredSource: null,
+  };
+  const hiddenPick = {
+    ...visiblePick,
+    marketId: 'm2',
+    selectionKey: 'GOALS-O2.25',
+    label: 'Over 2.25 goals',
+  };
+
+  const container = await render(
+    h(MatchDetailSections, {
+      detail: {
+        ...detail,
+        referee: null,
+        picks: [visiblePick, hiddenPick],
+      },
+    })
+  );
+
+  const summary = container.querySelector('[aria-label="Decision summary"]');
+  assert.ok(summary);
+  assert.match(summary.textContent ?? '', /1 won/);
+  assert.doesNotMatch(summary.textContent ?? '', /2 won/);
+  assert.doesNotMatch(summary.textContent ?? '', /Over 2\.25 goals/);
+
+  const board = container.querySelector('[aria-label="Market board"]');
+  assert.ok(board);
+  assert.equal(board.querySelectorAll('tbody tr').length, 1);
+  assert.doesNotMatch(board.textContent ?? '', /Over 2\.25 goals/);
+});
+
+test('the merged market board filters to model picks and goals', async () => {
+  const priced = (
+    marketId: string,
+    selectionKey: string,
+    label: string,
+    marketType: '1X2' | 'Goals' | 'BTTS',
+    frameworkStatus: 'QUALIFIED' | 'SCREEN_ONLY' | 'REJECTED'
+  ) => ({
+    marketId,
+    selectionKey,
+    label,
+    marketType,
+    odds: 1.8,
+    impliedPct: 55.6,
+    pFair: 0.5,
+    pModel: 0.55,
+    pUsed: 0.55,
+    edgePts: 5,
+    ev: 0.05,
+    evStress: 0.02,
+    confidence: 'Medium' as const,
+    frameworkStatus,
+    reasonCodes: [],
+    bookmaker: 'Book A',
+    benchmarkBook: 'Book A',
+    settlement: 'Pending' as const,
+  });
+  const home = priced('m1', '1X2-H', 'Home win', '1X2', 'QUALIFIED');
+  const goal = priced('m2', 'GOALS-O1.5', 'Over 1.5 goals', 'Goals', 'SCREEN_ONLY');
+  const btts = priced('m3', 'BTTS-YES', 'Both teams to score', 'BTTS', 'REJECTED');
+
+  const container = await render(
+    h(MatchDetailSections, {
+      detail: {
+        ...detail,
+        referee: null,
+        odds: { marginPct: null, benchmarkBook: null, rows: [home, btts] },
+        goals: { lambdaTotal: 2.4, distribution: [], rows: [goal] },
+        picks: [{ ...home, featuredSource: null }],
+      },
+    })
+  );
+
+  const board = container.querySelector('[aria-label="Market board"]');
+  assert.ok(board);
+  assert.equal(board.querySelectorAll('tbody tr').length, 3);
+
+  const filterButton = (prefix: string): HTMLButtonElement => {
+    const button = [...board.querySelectorAll('button')].find((candidate) =>
+      candidate.textContent?.startsWith(prefix)
+    );
+    assert.ok(button, `expected a ${prefix} filter`);
+    return button as HTMLButtonElement;
+  };
+
+  await act(async () => {
+    filterButton('Goals').click();
+  });
+  assert.deepEqual(
+    [...board.querySelectorAll('[data-market-label]')].map(
+      (node) => node.textContent
+    ),
+    ['Over 1.5 goals']
+  );
+
+  await act(async () => {
+    filterButton('Model picks').click();
+  });
+  assert.deepEqual(
+    [...board.querySelectorAll('[data-market-label]')].map(
+      (node) => node.textContent
+    ),
+    ['Home win']
+  );
+
+  await act(async () => {
+    filterButton('BTTS').click();
+  });
+  assert.deepEqual(
+    [...board.querySelectorAll('[data-market-label]')].map(
+      (node) => node.textContent
+    ),
+    ['Both teams to score']
+  );
+  assert.equal(
+    board.querySelectorAll('tbody tr').length,
+    1
+  );
+  assert.ok(btts.label);
 });

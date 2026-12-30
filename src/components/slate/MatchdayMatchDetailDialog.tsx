@@ -3,19 +3,13 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type { AccaLeg, Fixture, MarketOption } from '../../types/fixtures.ts';
 import type { MatchDetailPackage } from '../../types/matchDetail.ts';
-import {
-  evaluateMarketSettlement,
-} from '../../utils/accaMath.ts';
 import { ticketPolicyFor } from '../../utils/marketPolicy.ts';
 import { isHiddenGoalMarket } from '../../utils/marketSelection.ts';
 import { isPreMatchFixture } from '../../utils/priceQuality.ts';
-import { fmtFixed, fmtPercent } from '../../utils/format.ts';
-import { formatOddsValue } from '../../utils/oddsFormat.ts';
+import { buildMarketBoardRowsFromMarkets } from '../../utils/matchMarketBoard.ts';
 import { MatchDetailSections } from '../fixtures/MatchDetailSections.tsx';
-import { SettlementLabel } from '../SettlementLabel.tsx';
-import { useOddsFormat } from '../ui/OddsFormat.tsx';
+import { MatchMarketBoard } from '../fixtures/MatchMarketBoard.tsx';
 import { useModalBehavior } from '../ui/useModalBehavior.ts';
-import { FrameworkBadge } from './deskShared.tsx';
 
 interface MatchdayMatchDetailDialogProps {
   /** The fixture as it sits on the slate. Always available. */
@@ -43,14 +37,8 @@ function scoreLine(fixture: Fixture): string | null {
   return `${home} – ${away}`;
 }
 
-/** One labelled fact in the match-details grid. */
-function DetailItem({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+/** One labelled fact in the collapsible match-facts grid. */
+function DetailItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -64,14 +52,13 @@ function DetailItem({
 }
 
 /**
- * The full intelligence stack for one match, opened from the register or the
- * scored-picks table.
+ * The full match surface, opened from the register, picks, ticket or a
+ * research view.
  *
- * It reuses the same archived package the Saved Slips detail dialog reads
- * (model, goals, referee/cards, de-vigged odds, qualified picks) and adds the
- * one thing this desk needs: the priced markets as ticket controls. The slate
- * fixture is the fallback, so a match whose archive is missing still opens
- * with its prices and result.
+ * Decision comes first: model picks, then the match read, then one market
+ * board with explicit ticket controls (or a read-only archive board). The
+ * matchday fixture remains the ticketing source; the archived copy only fills
+ * gaps for thin research rows.
  */
 export function MatchdayMatchDetailDialog({
   fixture,
@@ -84,7 +71,6 @@ export function MatchdayMatchDetailDialog({
   onOpenTicket,
   onClose,
 }: MatchdayMatchDetailDialogProps) {
-  const format = useOddsFormat();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -94,13 +80,7 @@ export function MatchdayMatchDetailDialog({
     initialFocusRef: closeButtonRef,
   });
 
-  // The live slate fixture is the ticketing source (it carries the current
-  // framework decisions and prices). The archived copy only fills gaps: some
-  // archived markets keep a replayed framework decision the live row lost.
   const source = fixture;
-  // Research views (AI desk, positive reads, O25, ROI tables) only hold a row
-  // of team names, so the fixture they open is a thin shell. The archive is
-  // then the real display source for identity and prices.
   const marketFixture =
     (fixture.allMarkets ?? fixture.markets).length > 0
       ? fixture
@@ -111,12 +91,17 @@ export function MatchdayMatchDetailDialog({
   const awayTeam = context?.awayTeam ?? source.awayTeam;
   const competition = context?.competition ?? source.competition;
   const kickoff = context?.kickoffTime ?? source.kickoffTime;
-  const venue = context?.venue ?? source.venue ?? archiveFixture?.venue ?? '';
-  // The archive is the display source for a fixture opened from research views.
+  const matchDate = context?.matchDate ?? source.matchDate;
+  const venue = (context?.venue ?? source.venue ?? archiveFixture?.venue ?? '').trim();
   const score = scoreLine(marketFixture);
-  const refereeName = context?.referee ?? source.referee ?? 'Not named';  const round = context?.round ?? source.round ?? null;
+  const refereeName = (context?.referee ?? source.referee ?? '').trim();
+  const round = context?.round ?? source.round ?? null;
   const season = context?.season ?? source.leagueSeason ?? null;
   const elapsed = context?.elapsed ?? marketFixture.elapsed ?? null;
+
+  // A fixture can be on the current slate and still be finished or live. In
+  // that case its prices are archived numbers, never an add-to-ticket action.
+  const ticketable = Boolean(onToggleMarket) && isPreMatchFixture(source);
 
   const statusLabel =
     marketFixture.status === 'Live'
@@ -138,23 +123,30 @@ export function MatchdayMatchDetailDialog({
         : marketFixture.status === 'Void' || marketFixture.awaitingResult
           ? 'border-amber-200 bg-amber-50 text-amber-700'
           : 'border-sky-200 bg-sky-50 text-sky-700';
-  const clockNote =
+
+  const readOnlyReason =
     marketFixture.status === 'Live'
-      ? 'Score and clock refresh from the live feed every minute while this match is in play.'
+      ? 'This match is live'
       : marketFixture.status === 'Finished'
-        ? 'Final score from the frozen matchday archive. Prices stay as they were quoted before kickoff.'
+        ? 'This match has finished'
         : marketFixture.status === 'Void'
-          ? 'This match was void. Stakes are returned where a market settled on it.'
+          ? 'This match was void'
           : marketFixture.awaitingResult
-            ? 'Kickoff has passed but the feed has not published a final score yet. Picks stay pending until it does.'
-            : 'Kickoff and prices are frozen for this matchday. The score and clock appear here once the live feed reports them.';
+            ? 'This match is awaiting a result'
+            : 'This fixture is outside the current matchday';
+
+  const footerNote = ticketable
+    ? 'Frozen pre-match prices. One market per match: adding another replaces the current pick.'
+    : `${readOnlyReason}. Prices are frozen pre-kickoff quotes and cannot be added to a ticket.`;
+
   const archivedById = new Map(
     (archiveFixture?.allMarkets ?? archiveFixture?.markets ?? []).map(
       (market) => [market.id, market]
     )
   );
-  const heldMarketId =
-    selectedLegs.find((leg) => leg.fixtureId === source.id)?.marketId ?? null;
+  const heldLeg =
+    selectedLegs.find((leg) => leg.fixtureId === source.id) ?? null;
+  const heldMarketId = heldLeg?.marketId ?? null;
   const markets = (marketFixture.allMarkets ?? marketFixture.markets)
     .map((market) =>
       market.framework
@@ -171,15 +163,6 @@ export function MatchdayMatchDetailDialog({
         !isHiddenGoalMarket(market, marketFixture) ||
         market.id === heldMarketId
     );
-  const selectedByFixture = new Map(
-    selectedLegs.map((leg) => [leg.fixtureId, leg])
-  );
-  const heldLeg = selectedByFixture.get(source.id) ?? null;
-  // The ticket holds at most one market per match, so the dialog shows one
-  // selector: the row it points at is the leg already on the ticket.
-  const heldMarket = heldLeg
-    ? markets.find((market) => market.id === heldLeg.marketId) ?? null
-    : null;
 
   const blockedReason = (market: MarketOption): string | null => {
     if (!isPreMatchFixture(source)) {
@@ -190,9 +173,43 @@ export function MatchdayMatchDetailDialog({
     return null;
   };
 
-  const selectableCount = markets.filter(
-    (market) => blockedReason(market) === null
-  ).length;
+  const boardRows = buildMarketBoardRowsFromMarkets(markets, {
+    settlementFixture,
+    heldMarketId,
+    blockedReason,
+  });
+
+  const facts: Array<{ label: string; value: string }> = [
+    { label: 'Kickoff', value: `${matchDate}, ${kickoff}` },
+  ];
+  if (venue) facts.push({ label: 'Venue', value: venue });
+  if (refereeName) facts.push({ label: 'Referee', value: refereeName });
+  if (round) facts.push({ label: 'Round', value: round });
+  facts.push({ label: 'League', value: competition });
+  if (season !== null) facts.push({ label: 'Season', value: String(season) });
+
+  const factsSummary = [venue, refereeName].filter(Boolean).join(' · ');
+  const showReviewTicket = Boolean(
+    ticketable && onOpenTicket && (heldLeg || selectedLegs.length > 0)
+  );
+
+  const marketBoard = (
+    <MatchMarketBoard
+      rows={boardRows}
+      onToggleMarket={
+        ticketable && onToggleMarket
+          ? (market) => onToggleMarket(source, market)
+          : undefined
+      }
+      title={ticketable ? 'Markets on the slate' : 'Archived markets'}
+      subtitle={
+        ticketable
+          ? 'One market per match. Use Add to ticket; choosing another market replaces the current pick.'
+          : 'Read-only archive prices. No selection can be added to a ticket.'
+      }
+      emptyMessage="No priced markets were archived for this match."
+    />
+  );
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
@@ -212,7 +229,7 @@ export function MatchdayMatchDetailDialog({
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Match detail · {context?.matchDate ?? source.matchDate}
+              Match detail
             </p>
             <h2 id="matchday-match-detail-title" className="sr-only">
               {homeTeam} vs {awayTeam}
@@ -243,6 +260,10 @@ export function MatchdayMatchDetailDialog({
                 {awayTeam}
               </p>
             </div>
+            <p className="mt-2 text-center text-xs text-slate-500">
+              {competition}
+              {round ? ` · ${round}` : ''} · {matchDate}, {kickoff}
+            </p>
           </div>
           <button
             ref={closeButtonRef}
@@ -255,41 +276,36 @@ export function MatchdayMatchDetailDialog({
           </button>
         </div>
 
-        <div className="space-y-5 overflow-y-auto px-5 py-5">
-          {/* The frozen match card: identity, score, clock and provenance. */}
-          <section
-            aria-label="Match details"
-            className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3.5"
-          >
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm sm:grid-cols-3">
-              <DetailItem
-                label="Kickoff"
-                value={`${context?.matchDate ?? source.matchDate}, ${kickoff}`}
-              />
-              <DetailItem label="Venue" value={venue || 'Not published'} />
-              <DetailItem label="Referee" value={refereeName} />
-              <DetailItem label="Round" value={round ?? 'Not published'} />
-              <DetailItem label="League" value={competition} />
-              <DetailItem
-                label="Season"
-                value={season !== null ? String(season) : 'Not published'}
-              />
+        <div className="space-y-4 overflow-y-auto px-5 py-5">
+          {!ticketable && (
+            <div
+              role="status"
+              className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-medium leading-relaxed text-slate-700"
+            >
+              Read-only — {readOnlyReason.toLowerCase()}. Prices are frozen
+              pre-kickoff quotes and cannot be added to a ticket.
+            </div>
+          )}
+
+          <details className="group rounded-xl border border-slate-200 bg-slate-50/70">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl px-4 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 [&::-webkit-details-marker]:hidden">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Match facts
+              </span>
+              <span className="min-w-0 truncate text-xs text-slate-500">
+                {factsSummary || `${competition} · ${kickoff}`}
+              </span>
+            </summary>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-slate-200 px-4 py-3 text-sm sm:grid-cols-3">
+              {facts.map((fact) => (
+                <DetailItem
+                  key={fact.label}
+                  label={fact.label}
+                  value={fact.value}
+                />
+              ))}
             </dl>
-            <p className="text-xs leading-relaxed text-slate-500">{clockNote}</p>
-            {heldLeg && (
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-slate-200 pt-2.5 text-xs">
-                <span className="font-semibold uppercase tracking-wide text-slate-500">
-                  In your ticket
-                </span>
-                <span className="font-medium text-slate-800">
-                  {heldLeg.marketLabel}
-                </span>
-                <span className="font-mono tabular-nums text-slate-500">
-                  @ {formatOddsValue(heldLeg.odds, format)}
-                </span>
-              </p>
-            )}
-          </section>
+          </details>
 
           {isLoading && (
             <p
@@ -310,209 +326,22 @@ export function MatchdayMatchDetailDialog({
           )}
 
           {detail ? (
-            <MatchDetailSections detail={detail} />
+            <MatchDetailSections detail={detail} marketBoard={marketBoard} />
           ) : (
-            !isLoading && (
-              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                No packaged intelligence is archived for this match yet. Its
-                prices and result below are still authoritative.
-              </p>
-            )
+            <>
+              {!isLoading && (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                  No packaged intelligence is archived for this match yet. Its
+                  prices and result below are still authoritative.
+                </p>
+              )}
+              {marketBoard}
+            </>
           )}
-
-          {/* Ticket controls: every priced market, not only the qualified ones. */}
-          <section className="space-y-2 border-t border-slate-200 pt-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">
-                {onToggleMarket ? 'Markets on the slate' : 'Archived markets'}
-              </h3>
-              <span className="text-xs text-slate-500">
-                {onToggleMarket
-                  ? `${selectableCount} selectable of ${markets.length}`
-                  : `${markets.length} ${markets.length === 1 ? 'market' : 'markets'}`}
-              </span>
-            </div>
-            {markets.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                No priced markets were archived for this match.
-              </p>
-            ) : onToggleMarket ? (
-              <div className="space-y-2">
-                <fieldset className="min-w-0">
-                  <legend className="mb-1 text-xs font-medium text-slate-600">
-                    One market per match · choosing another replaces the current
-                    pick
-                  </legend>
-                  <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
-                    {markets.map((market) => {
-                      const framework = market.framework;
-                      const checked = heldLeg?.marketId === market.id;
-                      const reason = blockedReason(market);
-                      const disabled = reason !== null && !checked;
-                      return (
-                        <li
-                          key={market.id}
-                          className={checked ? 'bg-emerald-50/70' : ''}
-                        >
-                          <label
-                            className={`flex items-center gap-3 px-3 py-2 ${
-                              disabled
-                                ? 'cursor-not-allowed opacity-60'
-                                : 'cursor-pointer hover:bg-slate-50'
-                            }`}
-                            title={
-                              reason ??
-                              (checked
-                                ? 'Selected for this match'
-                                : 'Select this market')
-                            }
-                          >
-                            <input
-                              type="radio"
-                              name={`matchday-market-${source.id}`}
-                              checked={checked}
-                              disabled={disabled}
-                              onChange={() => onToggleMarket(source, market)}
-                              aria-label={`${homeTeam} v ${awayTeam}: ${market.label}`}
-                              className="h-4 w-4 shrink-0 border-slate-300 accent-emerald-700 disabled:opacity-40"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-slate-800">
-                                {market.label}
-                              </p>
-                              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                                <span>{market.marketType}</span>
-                                {framework && (
-                                  <FrameworkBadge
-                                    status={framework.status}
-                                    label={framework.status
-                                      .replace('_', ' ')
-                                      .toLowerCase()}
-                                  />
-                                )}
-                                {framework?.confidence && (
-                                  <span>{framework.confidence}</span>
-                                )}
-                              </p>
-                            </div>
-                            <div className="text-right">
-                              <p className="font-mono text-sm font-semibold tabular-nums text-slate-900">
-                                {formatOddsValue(market.odds, format)}
-                              </p>
-                              <p className="font-mono text-xs tabular-nums text-slate-500">
-                                {fmtPercent(
-                                  framework?.pModel !== null &&
-                                    framework?.pModel !== undefined
-                                    ? framework.pModel * 100
-                                    : market.fairProbability ??
-                                        market.impliedProbability,
-                                  0
-                                )}
-                                {framework?.edge !== null &&
-                                  framework?.edge !== undefined && (
-                                    <span className="ml-1.5 text-emerald-700">
-                                      {fmtFixed(framework.edge * 100, 1, {
-                                        sign: true,
-                                      })}
-                                    </span>
-                                  )}
-                              </p>
-                            </div>
-                            <SettlementLabel
-                              status={evaluateMarketSettlement(
-                                settlementFixture,
-                                market
-                              )}
-                              past
-                            />
-                          </label>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </fieldset>
-                {heldMarket && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleMarket(source, heldMarket)}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                  >
-                    Remove {heldMarket.label} from the ticket
-                  </button>
-                )}
-              </div>
-            ) : (
-              <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
-                {markets.map((market) => {
-                  const framework = market.framework;
-                  return (
-                    <li
-                      key={market.id}
-                      className="flex items-center gap-3 px-3 py-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-slate-800">
-                          {market.label}
-                        </p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                          <span>{market.marketType}</span>
-                          {framework && (
-                            <FrameworkBadge
-                              status={framework.status}
-                              label={framework.status
-                                .replace('_', ' ')
-                                .toLowerCase()}
-                            />
-                          )}
-                          {framework?.confidence && (
-                            <span>{framework.confidence}</span>
-                          )}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono text-sm font-semibold tabular-nums text-slate-900">
-                          {formatOddsValue(market.odds, format)}
-                        </p>
-                        <p className="font-mono text-xs tabular-nums text-slate-500">
-                          {fmtPercent(
-                            framework?.pModel !== null &&
-                              framework?.pModel !== undefined
-                              ? framework.pModel * 100
-                              : market.fairProbability ??
-                                  market.impliedProbability,
-                            0
-                          )}
-                          {framework?.edge !== null &&
-                            framework?.edge !== undefined && (
-                              <span className="ml-1.5 text-emerald-700">
-                                {fmtFixed(framework.edge * 100, 1, {
-                                  sign: true,
-                                })}
-                              </span>
-                            )}
-                        </p>
-                      </div>
-                      <SettlementLabel
-                        status={evaluateMarketSettlement(
-                          settlementFixture,
-                          market
-                        )}
-                        past
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
-          <p className="text-xs text-slate-500">
-            {onToggleMarket
-              ? 'Prices are the frozen matchday quotes. Selections join the same ticket as the Picks table.'
-              : 'Prices are the frozen matchday quotes from the archive. This fixture is outside the current matchday, so it opens read-only.'}
-          </p>
+          <p className="max-w-xl text-xs text-slate-500">{footerNote}</p>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -521,7 +350,7 @@ export function MatchdayMatchDetailDialog({
             >
               Close
             </button>
-            {heldLeg && onOpenTicket && (
+            {showReviewTicket && (
               <button
                 type="button"
                 onClick={onOpenTicket}

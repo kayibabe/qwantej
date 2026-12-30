@@ -57,9 +57,12 @@ interface PositiveRoiViewProps {
   onGoToSlate: () => void;
   onAddPicks?: (picks: PositiveReadPick[]) => number;
   onOpenTicket?: () => void;
+  /** When false, show only today's qualifying picks (actionable view). */
+  showResearchTabs?: boolean;
+  onOpenResearch?: () => void;
 }
 
-/** Combined ROI evidence workspace: today's reads plus promoted-ROI research. */
+/** Combined qualifying-reads workspace: today's picks plus research evidence. */
 export function PositiveRoiView({
   strategy,
   selectedDate,
@@ -71,11 +74,15 @@ export function PositiveRoiView({
   onGoToSlate,
   onAddPicks,
   onOpenTicket,
+  showResearchTabs = true,
+  onOpenResearch,
 }: PositiveRoiViewProps) {
-  const currentSection = resolvePositiveRoiSection(
-    activeSection,
-    activeSection === 'today' ? 'today' : 'overview'
-  );
+  const currentSection = showResearchTabs
+    ? resolvePositiveRoiSection(
+        activeSection,
+        activeSection === 'today' ? 'today' : 'overview'
+      )
+    : 'today';
   const [qualified, setQualified] = useState<QualifiedPicksResponse | null>(null);
   const [registry, setRegistry] = useState<RoiRegistryEntry[]>([]);
   const [ticket, setTicket] = useState<RoiAccaResponse | null>(null);
@@ -128,7 +135,7 @@ export function PositiveRoiView({
       if (requestId !== loadRequestRef.current) return;
       setError({
         scope: 'load',
-        message: err instanceof Error ? err.message : 'Could not load ROI research data.',
+        message: err instanceof Error ? err.message : 'Could not load qualifying-reads research data.',
       });
     } finally {
       if (requestId === loadRequestRef.current) setLoading(false);
@@ -204,11 +211,13 @@ export function PositiveRoiView({
 
   if (currentSection === 'combination-roi') {
     return (
-      <section aria-label="ROI evidence workspace" className="space-y-6">
-        <PositiveRoiSectionNav
-          activeId={currentSection}
-          onSelect={onSectionChange}
-        />
+      <section aria-label="Qualifying reads workspace" className="space-y-6">
+        {showResearchTabs ? (
+          <PositiveRoiSectionNav
+            activeId={currentSection}
+            onSelect={onSectionChange}
+          />
+        ) : null}
         <CombinationRoiView
           strategy={strategy}
           refreshKey={studyRefreshKey}
@@ -224,11 +233,13 @@ export function PositiveRoiView({
 
   if (currentSection === 'today') {
     return (
-      <section aria-label="ROI evidence workspace" className="space-y-6">
-        <PositiveRoiSectionNav
-          activeId={currentSection}
-          onSelect={onSectionChange}
-        />
+      <section aria-label="Qualifying reads workspace" className="space-y-6">
+        {showResearchTabs ? (
+          <PositiveRoiSectionNav
+            activeId={currentSection}
+            onSelect={onSectionChange}
+          />
+        ) : null}
         <PositiveReadMatches
           strategy={strategy}
           todayDate={todayDate}
@@ -237,23 +248,37 @@ export function PositiveRoiView({
           onAddPicks={onAddPicks}
           onOpenTicket={onOpenTicket}
         />
+        {!showResearchTabs && onOpenResearch ? (
+          <p className="text-xs text-slate-500">
+            Need the historical audit?{' '}
+            <button
+              type="button"
+              onClick={onOpenResearch}
+              className="font-semibold text-emerald-700 underline cursor-pointer"
+            >
+              Open research evidence in Analytics
+            </button>
+          </p>
+        ) : null}
       </section>
     );
   }
 
   return (
-    <section aria-label="ROI evidence workspace" className="space-y-6">
-      <PositiveRoiSectionNav
-        activeId={currentSection}
-        onSelect={onSectionChange}
-      />
+    <section aria-label="Qualifying reads workspace" className="space-y-6">
+      {showResearchTabs ? (
+        <PositiveRoiSectionNav
+          activeId={currentSection}
+          onSelect={onSectionChange}
+        />
+      ) : null}
 
       {error && (
         <ErrorState
           title={
             error.scope === 'generate'
-              ? 'Study accumulator could not be built'
-              : 'ROI research data could not be loaded'
+              ? 'Shadow ticket could not be simulated'
+              : 'Research data could not be loaded'
           }
           description={error.message}
           onRetry={() => void (error.scope === 'generate' ? generate() : load())}
@@ -264,7 +289,7 @@ export function PositiveRoiView({
       )}
 
       {loading && !qualified && error?.scope !== 'load' ? (
-        <LoadingState label="Loading ROI research cards…" count={4} />
+        <LoadingState label="Loading research evidence…" count={4} />
       ) : currentSection === 'overview' ? (
         <div className="space-y-4">
           <PositiveRoiOverview
@@ -275,18 +300,23 @@ export function PositiveRoiView({
             loading={loading}
             building={building}
             onRefresh={() => void load()}
-            onGenerate={() => void generate()}
             onGoToSlate={onGoToSlate}
           />
-          {ticket && (
-            <ResearchTicketCard
-              ticket={ticket}
-              canGenerate={
-                (qualified?.eligibleCount ?? 0) > 0 && !building && !loading
-              }
-              onGenerate={() => void generate()}
-            />
-          )}
+          <details className="rounded-xl border border-slate-200 bg-white">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800">
+              Research tool (simulated only)
+              <span className="ml-2 text-xs font-normal text-slate-500">Build a shadow ticket for tracking — never placed with a bookmaker</span>
+            </summary>
+            <div className="border-t border-slate-200 px-4 py-4">
+              <ResearchTicketCard
+                ticket={ticket}
+                canGenerate={
+                  (qualified?.eligibleCount ?? 0) > 0 && !building && !loading
+                }
+                onGenerate={() => void generate()}
+              />
+            </div>
+          </details>
         </div>
       ) : (
         <QualifiedPicksTable

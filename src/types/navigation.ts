@@ -86,14 +86,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       {
         id: 'positive-reads',
-        label: 'Positive Reads',
-        description: "Today's model angles with positive historical reads (same ROI workspace).",
-      },
-      {
-        id: 'roi-research',
-        label: 'ROI Research',
-        description: 'Registry, combinations and historical ROI evidence (same ROI workspace).',
-        minRole: 'pro',
+        label: 'Qualifying Reads',
+        description: "Today's qualifying picks with a positive track record. Review the evidence, then add picks to your ticket.",
       },
     ],
   },
@@ -157,7 +151,14 @@ export function findNavItem(tab: ActiveTab): NavItem | undefined {
   return undefined;
 }
 
+/** Legacy tabs kept routable for deep links but no longer shown in the nav. */
+const LEGACY_MIN_ROLE: Partial<Record<ActiveTab, UserRole>> = {
+  'roi-research': 'pro',
+};
+
 export function isTabAccessible(role: UserRole, tab: ActiveTab): boolean {
   const item = findNavItem(tab);
-  return item ? canAccess(role, item) : true;
+  if (item) return canAccess(role, item);
+  const legacyRole = LEGACY_MIN_ROLE[tab];
+  return legacyRole ? canAccess(role, { minRole: legacyRole }) : true;
 }

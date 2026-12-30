@@ -1,4 +1,5 @@
 import type { SavedTicket } from '../types/fixtures.ts';
+import { SLATE_CACHE_STORAGE_KEY } from './slateClientCache.ts';
 
 /**
  * The local slip archive, stored one key per slip.
@@ -43,6 +44,38 @@ function sortNewestFirst(tickets: SavedTicket[]): SavedTicket[] {
 
 function ticketKey(id: string): string {
   return `${SAVED_TICKET_KEY_PREFIX}${id}`;
+}
+
+/**
+ * Saved slips are the only irreplaceable data in localStorage. The slate
+ * cache can hold several full matchday payloads and is safe to rebuild on the
+ * next fetch, so a ticket write may evict it when the browser quota is full.
+ * Without this a cache-filled origin silently drops every newly saved slip.
+ */
+function evictEphemeralStorage(storage: TicketStorage): void {
+  try {
+    storage.removeItem(SLATE_CACHE_STORAGE_KEY);
+  } catch {
+    // Storage inaccessible; the write below will report the failure.
+  }
+}
+
+function writeTicketRaw(
+  storage: TicketStorage,
+  key: string,
+  raw: string
+): boolean {
+  try {
+    storage.setItem(key, raw);
+  } catch {
+    evictEphemeralStorage(storage);
+    try {
+      storage.setItem(key, raw);
+    } catch {
+      return false;
+    }
+  }
+  return storage.getItem(key) === raw;
 }
 
 function isSavedTicket(value: unknown): value is SavedTicket {
@@ -102,16 +135,6 @@ export function readPersistedTickets(storage: TicketStorage): SavedTicket[] | nu
       if (ticket) byId.set(ticket.id, ticket);
     }
 
-    // A never-migrated archive still keeps its slips in the legacy array.
-    const legacyRaw = storage.getItem(SAVED_TICKETS_LEGACY_KEY);
-    if (legacyRaw !== null) {
-      const legacy = parseTicketList(legacyRaw);
-      if (!legacy) return null;
-      for (const ticket of legacy) {
-        if (!byId.has(ticket.id)) byId.set(ticket.id, ticket);
-      }
-    }
-
     // Slips written before the rebrand still count as part of the archive,
     // even if the migration effect has not moved them yet. Current keys win.
     for (const id of perKeyIds(storage, PRE_REBRAND_TICKET_KEY_PREFIX)) {
@@ -129,6 +152,21 @@ export function readPersistedTickets(storage: TicketStorage): SavedTicket[] | nu
         for (const ticket of legacy) {
           if (!byId.has(ticket.id)) byId.set(ticket.id, ticket);
         }
+      }
+    }
+
+    // A never-migrated archive still keeps its slips in the legacy array. A
+    // corrupt legacy slot is skipped when newer slips exist, so it can never
+    // hide every ticket saved after the split.
+    const legacyRaw = storage.getItem(SAVED_TICKETS_LEGACY_KEY);
+    if (legacyRaw !== null) {
+      const legacy = parseTicketList(legacyRaw);
+      if (legacy) {
+        for (const ticket of legacy) {
+          if (!byId.has(ticket.id)) byId.set(ticket.id, ticket);
+        }
+      } else if (byId.size === 0) {
+        return null;
       }
     }
 
@@ -251,17 +289,28 @@ export function syncPersistedTickets(
   for (const [id, raw] of desired) {
     try {
       const onDisk = storage.getItem(ticketKey(id));
-      if (onDisk === raw) continue;
+      if (onDisk === raw) {
+        known.add(id);
+        continue;
+      }
       // Gone from disk while we still hold it: another tab deleted it, so do
       // not resurrect it — the removal event will catch this tab up.
       if (onDisk === null && known.has(id)) continue;
-      storage.setItem(ticketKey(id), raw);
+      // Only mark a slip as known once it is confirmed on disk. A quota or
+      // access failure must leave it retryable on the next sync; marking it
+      // known early would make the "missing on disk" guard treat it as a
+      // remote deletion and silently drop the save.
+      if (writeTicketRaw(storage, ticketKey(id), raw)) {
+        known.add(id);
+      } else {
+        known.delete(id);
+      }
     } catch {
       // Ignore quota errors; the next change retries the write.
+      known.delete(id);
     }
   }
 
-  for (const id of desired.keys()) known.add(id);
   return known;
 }
 

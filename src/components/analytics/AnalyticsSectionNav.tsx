@@ -7,6 +7,7 @@ export const ANALYTICS_SECTIONS = [
   { id: 'settled', label: 'Settled' },
   { id: 'filters', label: 'Slate filters' },
   { id: 'replay', label: 'Replay' },
+  { id: 'research', label: 'Research evidence' },
   { id: 'sources', label: 'Sources' },
 ] as const;
 

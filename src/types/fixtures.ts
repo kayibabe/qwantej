@@ -461,6 +461,8 @@ export interface SavedTicket {
   id: string;
   name: string;
   createdAt: string;
+  /** Last local edit (for example a stake change); drives backup/sync merges. */
+  updatedAt?: string;
   date: string;
   /** ISO match date, used to re-settle the slip without the live slate loaded. */
   dateIso?: string;

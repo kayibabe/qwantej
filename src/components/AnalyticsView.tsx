@@ -16,6 +16,7 @@ import {
 } from '../utils/tableSort.ts';
 import { TicketReplayPanel } from './TicketReplayPanel.tsx';
 import { SourcesView } from './SourcesView.tsx';
+import { PositiveRoiView } from './PositiveRoiView.tsx';
 import { AnalyticsHeader } from './analytics/AnalyticsHeader.tsx';
 import {
   AnalyticsSectionNav,
@@ -60,6 +61,10 @@ interface AnalyticsViewProps {
   activeSection?: string;
   onSectionChange: (id: string) => void;
   onGoToSlate: () => void;
+  /** Used by the Research evidence section. */
+  selectedDate?: string;
+  todayDate?: string;
+  slateRefreshKey?: number;
 }
 
 export function AnalyticsView({
@@ -73,6 +78,9 @@ export function AnalyticsView({
   activeSection,
   onSectionChange,
   onGoToSlate,
+  selectedDate,
+  todayDate,
+  slateRefreshKey = 0,
 }: AnalyticsViewProps) {
   const currentSection = resolveAnalyticsSection(activeSection);
   const [data, setData] = useState<PickAnalyticsResponse | null>(null);
@@ -87,6 +95,7 @@ export function AnalyticsView({
   const [lastChecked, setLastChecked] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [showEmptySelections, setShowEmptySelections] = useState(false);
+  const [researchSection, setResearchSection] = useState('overview');
   const [showEmptyFeaturedSelections, setShowEmptyFeaturedSelections] =
     useState(false);
   const [minProbability, setMinProbability] = useState(0);
@@ -523,6 +532,20 @@ export function AnalyticsView({
                 refreshKey={refreshKey}
               />
             </section>
+          )}
+
+          {currentSection === 'research' && (
+            <PositiveRoiView
+              strategy={strategy}
+              selectedDate={selectedDate ?? ''}
+              displayDate={displayDate}
+              todayDate={todayDate ?? selectedDate ?? ''}
+              refreshKey={slateRefreshKey}
+              activeSection={researchSection}
+              onSectionChange={setResearchSection}
+              onGoToSlate={onGoToSlate}
+              showResearchTabs={true}
+            />
           )}
 
         </>

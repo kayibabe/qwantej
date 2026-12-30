@@ -12,6 +12,7 @@ import type {
   MatchDetailPackage,
   MatchDetailResponse,
 } from '../../types/matchDetail.ts';
+import { isPreMatchFixture } from '../../utils/priceQuality.ts';
 import { MatchdayMatchDetailDialog } from '../slate/MatchdayMatchDetailDialog.tsx';
 
 /**
@@ -132,6 +133,7 @@ export function MatchDetailProvider({
 
   const canTicket =
     detailFixture !== null &&
+    isPreMatchFixture(detailFixture) &&
     (canTicketFixture
       ? canTicketFixture(detailFixture)
       : onToggleMarket !== undefined);

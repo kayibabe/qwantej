@@ -81,7 +81,7 @@ test('Free users see the new groups and Pro items with a lock badge', async () =
     groupButtons(container, 'Picks').map((button) =>
       button.textContent?.replace(/Pro$/, '').trim()
     ),
-    ['Matchday Slate', 'AI Desk', 'Positive Reads', 'ROI Research']
+    ['Matchday Slate', 'AI Desk', 'Qualifying Reads']
   );
   assert.deepEqual(
     groupButtons(container, 'Tickets').map((button) =>
@@ -117,7 +117,7 @@ test('clicking a locked item opens the upgrade dialog instead of navigating', as
 
 test('clicking an unlocked item navigates and closes the menu', async () => {
   const container = await renderMenu('free');
-  await click(itemButton(container, 'Picks', 'Positive Reads'));
+  await click(itemButton(container, 'Picks', 'Qualifying Reads'));
   assert.deepEqual(selected, ['positive-reads']);
   assert.equal(closes, 1);
 });

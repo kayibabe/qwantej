@@ -6,6 +6,7 @@ import {
   SAVED_TICKET_KEY_PREFIX,
   SAVED_TICKETS_LEGACY_KEY,
 } from './utils/ticketArchive.ts';
+import { mergeTicketArchives } from './utils/ticketBackup.ts';
 import { makeFixture, makeLeg, makeMarket, makeTicket } from './utils/testFactories.ts';
 import type { DailySlateResponse, Fixture, SavedTicket } from './types/fixtures.ts';
 import type { PickAnalyticsResponse } from './types/analytics.ts';
@@ -134,6 +135,8 @@ function settledLedgerTicket(
 const originalFetch = globalThis.fetch;
 let requests: { path: string; date?: string; marketTier?: string }[] = [];
 let mounted: { container: HTMLElement; root: Root } | null = null;
+/** In-memory server mirror served by the mocked `/api/tickets/archive` routes. */
+let serverArchiveTickets: SavedTicket[] = [];
 /** Ledger payload served by the mocked summary endpoint for the next render. */
 let ledgerSummary: LedgerSummary = EMPTY_LEDGER_SUMMARY;
 
@@ -632,6 +635,7 @@ beforeEach(() => {
   // Earlier tests navigate by rewriting the URL; each test starts at the root.
   window.history.replaceState({}, '', '/');
   requests = [];
+  serverArchiveTickets = [];
   ledgerSummary = EMPTY_LEDGER_SUMMARY;
   pickAnalytics = EMPTY_PICK_ANALYTICS;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -672,6 +676,45 @@ beforeEach(() => {
     }
     if (path.includes('/api/ledger/summary')) {
       return jsonResponse(ledgerSummary);
+    }
+    if (path.includes('/api/tickets/archive')) {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as {
+          tickets?: SavedTicket[];
+        };
+        const merged = mergeTicketArchives(
+          serverArchiveTickets,
+          body.tickets ?? []
+        );
+        serverArchiveTickets = merged.tickets;
+        return jsonResponse({
+          tickets: serverArchiveTickets,
+          updatedAt: '2026-12-30T09:00:00.000Z',
+          added: merged.added,
+          updated: merged.updated,
+          skipped: merged.skipped,
+        });
+      }
+      if (init?.method === 'DELETE') {
+        const id = decodeURIComponent(
+          path.split('/api/tickets/archive/')[1] ?? ''
+        );
+        const before = serverArchiveTickets.length;
+        serverArchiveTickets = serverArchiveTickets.filter(
+          (ticket) => ticket.id !== id
+        );
+        return jsonResponse({
+          tickets: serverArchiveTickets,
+          updatedAt: '2026-12-30T09:00:00.000Z',
+          deleted: before !== serverArchiveTickets.length,
+        });
+      }
+      return jsonResponse({
+        tickets: serverArchiveTickets,
+        updatedAt: serverArchiveTickets.length
+          ? '2026-12-30T09:00:00.000Z'
+          : null,
+      });
     }
     return jsonResponse({ fixtures: [] });
   }) as typeof fetch;
@@ -1708,6 +1751,49 @@ test('slips saved before the rebrand are shown and moved to current keys', async
     localStorage.getItem(`${SAVED_TICKET_KEY_PREFIX}${oldTicket.id}`),
     'the slip now lives under its current key'
   );
+});
+
+test('a server archive restores slips when browser storage is empty', async () => {
+  const restored = makeTicket({
+    id: 'slip-server',
+    name: 'Server Restored Slip',
+    date: '2026-12-29',
+    dateIso: '2026-12-29',
+    legs: [
+      makeLeg('f-restored', 'm-restored', 2, {
+        homeTeam: 'Restored FC',
+        awayTeam: 'Archive United',
+      }),
+    ],
+  });
+  serverArchiveTickets = [restored];
+
+  const container = await renderApp();
+
+  await waitFor(
+    () => localStorage.getItem(`${SAVED_TICKET_KEY_PREFIX}slip-server`) !== null,
+    'the server slip restored into localStorage'
+  );
+  assert.equal(
+    navButton(container, 'Saved Tickets')?.textContent,
+    'Saved Tickets1',
+    'the restored slip is part of the live archive'
+  );
+});
+
+test('saving a slip mirrors it to the server archive', async () => {
+  const container = await renderApp();
+  await waitForSaveReady(container);
+
+  await click(requireButton(container, 'Save Ticket'));
+  await waitForSaved(container);
+
+  await waitFor(
+    () => serverArchiveTickets.length === 1,
+    'the server archive mirror'
+  );
+  assert.match(serverArchiveTickets[0].id, /^slip-/);
+  assert.ok(serverArchiveTickets[0].legs.length > 0);
 });
 
 test('a slip this tab has never seen survives a save and a delete', async () => {

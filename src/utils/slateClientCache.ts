@@ -103,17 +103,32 @@ function writeAll(cache: SlateCache): void {
   if (!store) return;
   try {
     store.setItem(STORAGE_KEY, JSON.stringify(cache));
+    return;
   } catch {
     // Storage quota: keep only the most recent entries rather than losing the
-    // whole cache. A second failure simply leaves the previous value in place.
-    const kept = Object.entries(cache)
-      .sort((a, b) => b[1].storedAt - a[1].storedAt)
-      .slice(0, 3);
+    // whole cache, shrinking further until the write fits. The cache is
+    // disposable and must never crowd out saved tickets.
+  }
+
+  const newest = Object.entries(cache).sort(
+    (a, b) => b[1].storedAt - a[1].storedAt
+  );
+  for (let keep = Math.min(3, newest.length); keep >= 0; keep -= 1) {
     try {
-      store.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(kept)));
+      store.setItem(
+        STORAGE_KEY,
+        JSON.stringify(Object.fromEntries(newest.slice(0, keep)))
+      );
+      return;
     } catch {
-      // Storage is unavailable; network requests still work.
+      // Try a smaller cache; if none fit, clear the slot so it at least
+      // cannot keep occupying quota with a stale payload.
     }
+  }
+  try {
+    store.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage is unavailable; network requests still work.
   }
 }
 
