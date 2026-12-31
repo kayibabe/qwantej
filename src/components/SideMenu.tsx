@@ -41,6 +41,7 @@ const TAB_ICONS: Record<ActiveTab, typeof CalendarDays> = {
   acca: ClipboardList,
   'positive-reads': Target,
   'roi-research': FlaskConical,
+  'formula-research': FlaskConical,
   saved: Bookmark,
   analytics: ChartColumn,
   ai: Sparkles,

@@ -75,17 +75,6 @@ function marketChipLabels(container: HTMLElement): string[] {
   );
 }
 
-/** The view-local "Sweetspot only" checkbox in the family banner. */
-function sweetspotToggle(container: HTMLElement): HTMLInputElement {
-  const label = [...container.querySelectorAll('label')].find((item) =>
-    item.textContent?.includes('Sweetspot only')
-  );
-  assert.ok(label, 'expected a "Sweetspot only" toggle');
-  const input = label.querySelector('input[type="checkbox"]');
-  assert.ok(input, 'expected the toggle to be a checkbox');
-  return input as HTMLInputElement;
-}
-
 async function renderView(
   initial: Partial<SlateFilterState> = {},
   rowOverrides?: ScoredPickRow[]
@@ -290,7 +279,7 @@ test('decision rows lead with the priced decision and keep research behind a dis
   assert.match(decisionText, /Qualification/);
   assert.doesNotMatch(
     decisionText,
-    /Confidence|Calibrated model|Used probability|Sweetspot rule|Market ROI/
+    /Confidence|Calibrated model|Used probability|Market ROI/
   );
 
   const research = row.querySelector<HTMLDetailsElement>(
@@ -302,7 +291,6 @@ test('decision rows lead with the priced decision and keep research behind a dis
   assert.match(research.textContent ?? '', /Market ROI/);
   assert.match(research.textContent ?? '', /Calibrated model/);
   assert.match(research.textContent ?? '', /Used probability/);
-  assert.match(research.textContent ?? '', /Sweetspot rule/);
 });
 
 test('a saved floor narrows the pick list on first render', async () => {
@@ -433,7 +421,7 @@ test('markets of one match fold into a single expandable group', async () => {
   );
 });
 
-test('the Goals tab opens with all assessed picks and sweetspot is opt-in', async () => {
+test('the Goals tab shows all assessed picks', async () => {
   const rows = [
     makeRow(makeMarket('g-u25', 1.8, 'Goals', 'Under 2.5 Goals'), {
       family: 'Goals',
@@ -462,33 +450,14 @@ test('the Goals tab opens with all assessed picks and sweetspot is opt-in', asyn
   ];
   const { container } = await renderView({ marketType: 'Goals' }, rows);
 
-  // Sweetspot is an opt-in insight: every assessed Goals pick is visible on
-  // first render, with the rule counts in the banner.
   assert.equal(container.querySelectorAll('[data-pick-row]').length, 3);
   const text = container.textContent ?? '';
-  assert.match(text, /Goals sweetspot/);
-  assert.match(
-    text,
-    /Goals Under 2\.5 · model >= 65% · decimal odds 1\.70-2\.20 · used EV > 0 · not rejected/
-  );
-  assert.match(text, /3 picks \(1 Under 2\.5\) · 1 sweetspot/);
   assert.match(text, /Under 2\.5 Goals/);
   assert.match(text, /Over 2\.5 Goals/);
   assert.match(text, /Under 3\.5 Goals/);
-  assert.equal(sweetspotToggle(container).checked, false);
-
-  await act(async () => {
-    sweetspotToggle(container).click();
-  });
-  assert.equal(sweetspotToggle(container).checked, true);
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
-  const narrowed = container.textContent ?? '';
-  assert.match(narrowed, /Under 2\.5 Goals/);
-  assert.doesNotMatch(narrowed, /Over 2\.5 Goals/);
-  assert.doesNotMatch(narrowed, /Under 3\.5 Goals/);
 });
 
-test('Double Chance and Match Result tabs show all picks until sweetspot is opted in', async () => {
+test('Double Chance and Match Result tabs show all picks', async () => {
   const rows = [
     makeRow(makeMarket('dc-x2', 1.5, 'Double Chance', 'X2 (Draw or Away)'), {
       family: 'Double Chance',
@@ -530,21 +499,8 @@ test('Double Chance and Match Result tabs show all picks until sweetspot is opte
 
   assert.equal(container.querySelectorAll('[data-pick-row]').length, 2);
   let text = container.textContent ?? '';
-  assert.match(text, /Double Chance sweetspot/);
-  assert.match(
-    text,
-    /Double Chance X2 · model >= 75% · decimal odds 1\.30-1\.70 · used EV > 0 · not rejected/
-  );
   assert.match(text, /X2 \(Draw or Away\)/);
   assert.match(text, /12 \(Home or Away\)/);
-
-  await act(async () => {
-    sweetspotToggle(container).click();
-  });
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
-  text = container.textContent ?? '';
-  assert.match(text, /X2 \(Draw or Away\)/);
-  assert.doesNotMatch(text, /12 \(Home or Away\)/);
 
   await act(async () => {
     familyChip(container, 'Match Result').click();
@@ -552,24 +508,11 @@ test('Double Chance and Match Result tabs show all picks until sweetspot is opte
   await rerender();
   assert.equal(container.querySelectorAll('[data-pick-row]').length, 2);
   text = container.textContent ?? '';
-  assert.match(text, /Match Result sweetspot \(provisional\)/);
-  assert.match(
-    text,
-    /Match Result Away win · model >= 50% · decimal odds 1\.70-2\.20 · used EV > 0 · not rejected/
-  );
   assert.match(text, /Away Win/);
   assert.match(text, /Home Win/);
-
-  await act(async () => {
-    sweetspotToggle(container).click();
-  });
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
-  text = container.textContent ?? '';
-  assert.match(text, /Away Win/);
-  assert.doesNotMatch(text, /Home Win/);
 });
 
-test('the BTTS tab keeps its baseline rule and bad-zone banner', async () => {
+test('the BTTS tab shows all assessed picks', async () => {
   const rows = [
     makeRow(makeMarket('b-yes-good', 1.45, 'BTTS', 'BTTS Yes'), {
       modelProbability: 75,
@@ -595,17 +538,6 @@ test('the BTTS tab keeps its baseline rule and bad-zone banner', async () => {
 
   assert.equal(container.querySelectorAll('[data-pick-row]').length, 3);
   const text = container.textContent ?? '';
-  assert.match(text, /BTTS sweetspot \(legacy\)/);
-  assert.match(
-    text,
-    /BTTS Yes · model >= 65% · decimal odds 1\.30-1\.50 · used EV > 0 · edge over fair >= 5pp · not rejected/
-  );
-  assert.match(text, /3 picks \(2 Yes\) · 1 sweetspot · 1 bad-zone/);
-
-  await act(async () => {
-    sweetspotToggle(container).click();
-  });
-  assert.equal(container.querySelectorAll('[data-pick-row]').length, 1);
-  assert.match(container.textContent ?? '', /BTTS Yes/);
-  assert.doesNotMatch(container.textContent ?? '', /BTTS No/);
+  assert.match(text, /BTTS Yes/);
+  assert.match(text, /BTTS No/);
 });

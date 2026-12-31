@@ -33,13 +33,6 @@ import { matchesStatusFilter } from '../../utils/fixtureStatus.ts';
 import { fmtCount, fmtFixed, fmtPercent } from '../../utils/format.ts';
 import { formatOddsValue } from '../../utils/oddsFormat.ts';
 import {
-  isMarketSweetspotPick,
-  isSweetspotBadZonePick,
-  marketSweetspotRuleLabel,
-  sweetspotRuleFor,
-  type SweetspotMarketType,
-} from '../../utils/marketSweetspots.ts';
-import {
   SORT_ASC,
   SORT_DESC,
   sortRows,
@@ -95,17 +88,6 @@ const BASIS_TITLES: Record<ProbabilityBasis, string> = {
   both: 'Every estimate the pick carries must clear the floor.',
 };
 
-/**
- * Sweetspot is an opt-in insight, never a hidden default: every market opens
- * with all assessed picks visible and the banner counts available on request.
- */
-const DEFAULT_SWEETSPOT_ONLY: Record<SweetspotMarketType, boolean> = {
-  BTTS: false,
-  Goals: false,
-  'Double Chance': false,
-  '1X2': false,
-};
-
 const PICK_SORT_CHOICES: ReadonlyArray<RecordSortChoice> = [
   { key: 'default', label: 'Strongest first' },
   { key: 'kickoff', label: 'Kick-off', defaultDirection: SORT_ASC },
@@ -137,9 +119,6 @@ export function ScoredPicksView({
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState<PickMode>('scored');
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_SIZE);
-  const [sweetspotOnly, setSweetspotOnly] = useState<
-    Record<SweetspotMarketType, boolean>
-  >(DEFAULT_SWEETSPOT_ONLY);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {}
   );
@@ -230,10 +209,6 @@ export function ScoredPicksView({
     return MARKET_FAMILY_ORDER.filter((type) => present.has(type));
   }, [rows]);
 
-  const activeSweetspotRule = sweetspotRuleFor(filters.marketType);
-  const activeSweetspotOnly = activeSweetspotRule
-    ? sweetspotOnly[activeSweetspotRule.marketType]
-    : false;
   const parsedMinOdds = parseOddsInput(filters.minOddsInput);
   const parsedMaxOdds = parseOddsInput(filters.maxOddsInput);
   // Match the active minimum to a preset band; a board-typed custom price
@@ -250,7 +225,6 @@ export function ScoredPicksView({
   const resetPickFilters = () => {
     setSearch('');
     setEdgeFilter(0);
-    setSweetspotOnly(DEFAULT_SWEETSPOT_ONLY);
     setVisibleLimit(LIST_PAGE_SIZE);
     onFiltersChange({
       ...filters,
@@ -343,33 +317,11 @@ export function ScoredPicksView({
       clear: () => update(() => setSearch('')),
     });
   }
-  if (activeSweetspotOnly) {
-    activeFilterChips.push({
-      key: 'sweetspot',
-      label: 'Sweetspot only',
-      clear: () =>
-        activeSweetspotRule &&
-        update(() =>
-          setSweetspotOnly((previous) => ({
-            ...previous,
-            [activeSweetspotRule.marketType]: false,
-          }))
-        ),
-    });
-  }
-
   // Search and the edge floor are view-local. The shared slate filters are
   // applied on top of that same base, so facet counts and the table agree.
   const baseRows = useMemo(() => {
     const query = search.trim().toLowerCase();
     return rows.filter((row) => {
-      if (
-        activeSweetspotRule &&
-        activeSweetspotOnly &&
-        !isMarketSweetspotPick(row, activeSweetspotRule)
-      ) {
-        return false;
-      }
       // League and match state are part of the shared slate query, set from
       // any match list; Picks narrows by them too instead of ignoring them.
       if (!matchesStatusFilter(row.fixture, filters.status)) return false;
@@ -398,8 +350,6 @@ export function ScoredPicksView({
     filters.status,
     filters.leagueIds,
     filters.marketType,
-    activeSweetspotRule,
-    activeSweetspotOnly,
   ]);
 
   const facets = useMemo(
@@ -617,59 +567,6 @@ export function ScoredPicksView({
               </button>
             </div>
           )}
-
-          {activeSweetspotRule && (() => {
-            const rule = activeSweetspotRule;
-            const familyRows = rows.filter(
-              (r) => r.marketType === rule.marketType
-            );
-            const targetRows = familyRows.filter((r) =>
-              rule.selectionKeys.includes(r.selectionKey)
-            );
-            const sweetspotRows = familyRows.filter((r) =>
-              isMarketSweetspotPick(r, rule)
-            );
-            const badZoneRows = rule.badZone
-              ? familyRows.filter((r) => isSweetspotBadZonePick(r, rule))
-              : [];
-            return (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-                      {rule.bannerTitle}
-                      {rule.status !== 'derived' ? ` (${rule.status})` : ''}
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                      {marketSweetspotRuleLabel(rule)} ·{' '}
-                      {fmtCount(familyRows.length)} picks (
-                      {fmtCount(targetRows.length)} {rule.selectionSummary}) ·{' '}
-                      {fmtCount(sweetspotRows.length)} sweetspot
-                      {rule.badZone
-                        ? ` · ${fmtCount(badZoneRows.length)} bad-zone`
-                        : ''}
-                    </p>
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={activeSweetspotOnly}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setSweetspotOnly((previous) => ({
-                          ...previous,
-                          [rule.marketType]: checked,
-                        }));
-                        setVisibleLimit(LIST_PAGE_SIZE);
-                      }}
-                      className="accent-emerald-700"
-                    />
-                    <span className="font-semibold">Sweetspot only</span>
-                  </label>
-                </div>
-              </div>
-            );
-          })()}
 
           {/* Family chips double as the study: each one carries the settled
               hit rate and ROI the model actually earned in that family. */}

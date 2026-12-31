@@ -123,7 +123,10 @@ export function evaluateValue({
 
   const hardFail: ReasonCode[] = [];
   if (odds < cfg.minOdds) hardFail.push('ODDS_BELOW_MIN');
-  if (edgeUsed < cfg.minEdge) hardFail.push('EDGE_BELOW_MIN');
+  // Raw model edge must not be negative. Calibrated EV can over-lift a pick the
+  // model itself disagrees with; the 23rd-Dec loss-minimizing formula keeps the
+  // raw disagreement as a hard veto.
+  if (edge < 0 || edgeUsed < cfg.minEdge) hardFail.push('EDGE_BELOW_MIN');
   if (ev <= 0) hardFail.push('NON_POSITIVE_EV');
   if (evStress <= 0) hardFail.push('STRESS_EV_NON_POSITIVE');
 

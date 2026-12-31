@@ -29,7 +29,11 @@ export async function apiFetch<T>(
   let response: Response;
   try {
     const doFetch = deps.fetchFn ?? fetch;
-    response = await doFetch(apiUrl(path), init);
+    const headers = new Headers(init?.headers);
+    if (init?.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    response = await doFetch(apiUrl(path), { ...init, headers });
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'Network error.';
     throw new Error(`Could not reach the API. ${detail}`);

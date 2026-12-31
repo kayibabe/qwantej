@@ -487,9 +487,6 @@ export function chooseRecommendedMarket(markets: MarketOption[]): string {
         ? market
         : best
     );
-  // Prefer the accumulator sweet spot (1.30 - 1.95)
-  const sweetSpot = markets.filter((m) => m.odds >= 1.3 && m.odds <= 1.95);
-  if (sweetSpot.length > 0) return bestIn(sweetSpot).id;
   const reasonable = markets.filter((m) => m.odds >= 1.18 && m.odds <= 2.35);
   return reasonable.length > 0 ? bestIn(reasonable).id : markets[0].id;
 }

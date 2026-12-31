@@ -8,7 +8,8 @@ export type ActiveTab =
   | 'roi-research'
   | 'saved'
   | 'analytics'
-  | 'ai';
+  | 'ai'
+  | 'formula-research';
 
 export const ACTIVE_TABS: readonly ActiveTab[] = [
   'slate',
@@ -18,6 +19,7 @@ export const ACTIVE_TABS: readonly ActiveTab[] = [
   'saved',
   'analytics',
   'ai',
+  'formula-research',
 ];
 
 export type NavGroupId = 'picks' | 'tickets' | 'admin';
@@ -110,6 +112,21 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         id: 'analytics',
         label: 'Analytics',
         description: 'Hit rates, model performance and P&L.',
+      },
+    ],
+  },
+  {
+    id: 'admin',
+    label: 'Admin',
+    description: 'Research and operator tools.',
+    adminOnly: true,
+    items: [
+      {
+        id: 'formula-research',
+        label: 'Formula Research',
+        description:
+          'Daily matches that pass the universal model-pick formula (positive EV, positive edge, acceptable confidence).',
+        minRole: 'admin',
       },
     ],
   },

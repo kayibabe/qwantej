@@ -4,7 +4,6 @@ import type { FamilyRecord, ScoredPickRow } from '../../utils/slateDesk.ts';
 import { DEFAULT_FRAMEWORK_CONFIG, type SuitabilityFlag } from '../../framework/config.ts';
 import { ticketPolicyFor } from '../../utils/marketPolicy.ts';
 import { frameworkDecisionCopy } from '../../utils/frameworkCopy.ts';
-import { isMarketSweetspotPick, sweetspotRuleFor } from '../../utils/marketSweetspots.ts';
 import { fmtClockTime, fmtFixed, fmtPercent } from '../../utils/format.ts';
 import { ODDS_FORMAT_HEADER, formatOddsValue } from '../../utils/oddsFormat.ts';
 import { InfoHint } from '../ui/DataCard.tsx';
@@ -78,9 +77,9 @@ function oddsAgeLabel(pricedAt: string | null | undefined): string {
  *
  * The primary row is the decision: selection and qualification, visible price
  * at its bookmaker with age, model vs fair, edge and stake, plus any risk flag.
- * Research-only metrics (confidence, calibration, family ROI and sweetspot
- * membership) stay behind the per-row Research detail disclosure so the
- * decision is not crowded out by model diagnostics.
+ * Research-only metrics (confidence, calibration and family ROI) stay behind
+ * the per-row Research detail disclosure so the decision is not crowded out by
+ * model diagnostics.
  */
 export function ScoredPickList({
   rows,
@@ -113,10 +112,6 @@ export function ScoredPickList({
           (ticketPolicy.allowInTicket ? null : ticketPolicy.reason);
         const frameworkReasons = row.market.framework?.reasonCodes ?? [];
         const riskFlags = row.market.framework?.flags ?? [];
-        const sweetspotRule = sweetspotRuleFor(row.marketType);
-        const sweetspotMatch = sweetspotRule
-          ? isMarketSweetspotPick(row, sweetspotRule)
-          : null;
         const capturedTime = row.pricedAt
           ? `${fmtClockTime(row.pricedAt)} ${kickoffZone}`
           : 'snapshot';
@@ -134,8 +129,7 @@ export function ScoredPickList({
           Boolean(familyByType) ||
           row.calibratedProbability != null ||
           row.usedProbability != null ||
-          row.edgeUsedPts != null ||
-          sweetspotRule !== null;
+          row.edgeUsedPts != null;
 
         return (
           <RecordRow key={row.key} data-pick-row>
@@ -357,16 +351,6 @@ export function ScoredPickList({
                           </dt>
                           <dd className="mt-0.5 font-mono tabular-nums">
                             {fmtFixed(row.edgeUsedPts, 1, { sign: true })} pp
-                          </dd>
-                        </div>
-                      )}
-                      {sweetspotRule && (
-                        <div>
-                          <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                            Sweetspot rule
-                          </dt>
-                          <dd className="mt-0.5">
-                            {sweetspotMatch ? 'Match' : 'Outside rule'}
                           </dd>
                         </div>
                       )}

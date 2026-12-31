@@ -42,6 +42,9 @@ const PositiveReadMatches = lazy(() =>
 const AiView = lazy(() =>
   import('./components/AiView.tsx').then((m) => ({ default: m.AiView }))
 );
+const FormulaResearchView = lazy(() =>
+  import('./components/admin/FormulaResearchView.tsx').then((m) => ({ default: m.FormulaResearchView }))
+);
 import type { AiTicketLeg } from './types/ai.ts';
 import type { PositiveReadPick } from './types/analytics.ts';
 import type { MatchDetailResponse } from './types/matchDetail.ts';
@@ -1688,6 +1691,8 @@ export default function App() {
               selectSection('research');
             }}
           />
+        ) : activeTab === 'formula-research' ? (
+          <FormulaResearchView selectedDate={selectedDate} />
         ) : activeTab === 'saved' ? (
           <SavedSlipsView
             savedTickets={savedTickets}

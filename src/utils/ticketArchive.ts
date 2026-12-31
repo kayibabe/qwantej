@@ -23,6 +23,13 @@ export const SAVED_TICKETS_LEGACY_KEY = 'qwantej_saved_tickets_v1';
 export const PRE_REBRAND_TICKET_KEY_PREFIX = 'matchslip_saved_ticket_v1:';
 export const PRE_REBRAND_TICKETS_LEGACY_KEY = 'matchslip_saved_tickets_v1';
 
+/**
+ * Ticket ids deleted locally but not yet removed from the server archive.
+ * Persisted so an offline delete is not resurrected by the next startup pull.
+ */
+export const PENDING_TICKET_DELETES_KEY =
+  'qwantej_saved_ticket_pending_deletes_v1';
+
 /** The slice of Storage this archive needs; keeps the module testable. */
 export interface TicketStorage {
   readonly length: number;
@@ -126,6 +133,47 @@ function perKeyIds(
  * this tab simply cannot see. A single unreadable slip is skipped instead, so
  * one corrupt entry cannot hide the rest.
  */
+function normalizeTicketId(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const id = value.trim();
+  return id ? id : null;
+}
+
+export function readPendingTicketDeletes(storage: TicketStorage): Set<string> {
+  try {
+    const raw = storage.getItem(PENDING_TICKET_DELETES_KEY);
+    if (raw === null) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    const ids = new Set<string>();
+    for (const item of parsed) {
+      const id = normalizeTicketId(item);
+      if (id) ids.add(id);
+    }
+    return ids;
+  } catch {
+    return new Set();
+  }
+}
+
+export function writePendingTicketDeletes(
+  storage: TicketStorage,
+  ids: ReadonlySet<string>
+): void {
+  try {
+    if (ids.size === 0) {
+      storage.removeItem(PENDING_TICKET_DELETES_KEY);
+      return;
+    }
+    storage.setItem(
+      PENDING_TICKET_DELETES_KEY,
+      JSON.stringify([...ids].sort())
+    );
+  } catch {
+    // Keep the in-memory queue; the next sync attempt will retry persistence.
+  }
+}
+
 export function readPersistedTickets(storage: TicketStorage): SavedTicket[] | null {
   try {
     const byId = new Map<string, SavedTicket>();

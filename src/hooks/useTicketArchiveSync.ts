@@ -11,7 +11,9 @@ import type { SavedTicket } from '../types/fixtures.ts';
 import {
   applyTicketStorageEvent,
   migrateLegacyArchive,
+  readPendingTicketDeletes,
   syncPersistedTickets,
+  writePendingTicketDeletes,
 } from '../utils/ticketArchive.ts';
 import {
   deleteTicketFromArchive,
@@ -117,6 +119,28 @@ export function useTicketArchiveSync(
   );
   const pendingDeleteIdsRef = useRef<Set<string>>(new Set());
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const persistPendingDeletes = useCallback(() => {
+    try {
+      writePendingTicketDeletes(localStorage, pendingDeleteIdsRef.current);
+    } catch {
+      // The in-memory queue still prevents a resurrection during this session.
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const loaded = readPendingTicketDeletes(localStorage);
+      if (loaded.size > 0) {
+        pendingDeleteIdsRef.current = new Set([
+          ...pendingDeleteIdsRef.current,
+          ...loaded,
+        ]);
+      }
+    } catch {
+      // Ignore unreadable storage; local archive remains the source of truth.
+    }
+  }, []);
   const [serverReady, setServerReady] = useState(false);
   const [serverSync, setServerSync] = useState<ServerArchiveSyncState>({
     status: 'idle',
@@ -136,8 +160,9 @@ export function useTicketArchiveSync(
     for (const id of [...pendingDeleteIdsRef.current]) {
       await deleteTicketFromArchive(id);
       pendingDeleteIdsRef.current.delete(id);
+      persistPendingDeletes();
     }
-  }, []);
+  }, [persistPendingDeletes]);
 
   /** Fold server tickets into the local state; returns how many changed. */
   const mergeRemoteIntoTickets = useCallback(
@@ -247,7 +272,20 @@ export function useTicketArchiveSync(
       if (!currentIds.has(id)) removed.push(id);
     }
     lastKnownIdsRef.current = currentIds;
-    for (const id of removed) pendingDeleteIdsRef.current.add(id);
+
+    let pendingChanged = false;
+    for (const id of removed) {
+      if (!pendingDeleteIdsRef.current.has(id)) {
+        pendingDeleteIdsRef.current.add(id);
+        pendingChanged = true;
+      }
+    }
+    // A ticket that exists locally again (e.g. imported/restored) must not be
+    // deleted from the server by a stale tombstone.
+    for (const id of currentIds) {
+      if (pendingDeleteIdsRef.current.delete(id)) pendingChanged = true;
+    }
+    if (pendingChanged) persistPendingDeletes();
 
     if (!serverReady) return;
     const changedLocally = savedTickets !== lastSyncedTicketsRef.current;
@@ -306,7 +344,13 @@ export function useTicketArchiveSync(
     };
 
     syncQueueRef.current = syncQueueRef.current.catch(() => undefined).then(task);
-  }, [savedTickets, serverReady, flushPendingDeletes, mergeRemoteIntoTickets]);
+  }, [
+    savedTickets,
+    serverReady,
+    flushPendingDeletes,
+    mergeRemoteIntoTickets,
+    persistPendingDeletes,
+  ]);
 
   const syncToServer = useCallback((): Promise<void> => {
     const task = syncQueueRef.current

@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PENDING_TICKET_DELETES_KEY,
   PRE_REBRAND_TICKET_KEY_PREFIX,
   PRE_REBRAND_TICKETS_LEGACY_KEY,
   SAVED_TICKET_KEY_PREFIX,
   SAVED_TICKETS_LEGACY_KEY,
   applyTicketStorageEvent,
   migrateLegacyArchive,
+  readPendingTicketDeletes,
   readPersistedTickets,
   syncPersistedTickets,
+  writePendingTicketDeletes,
   type TicketStorage,
 } from './ticketArchive.ts';
 import { makeTicket } from './testFactories.ts';
@@ -397,4 +400,42 @@ test('unrelated or malformed storage events are ignored', () => {
     null,
     'deleting a slip this tab never held changes nothing'
   );
+});
+
+test('pending delete ids round-trip and ignore malformed values', () => {
+  const storage = fakeStorage({
+    [PENDING_TICKET_DELETES_KEY]: JSON.stringify(['slip-a', '', 42, 'slip-b', 'slip-a']),
+  });
+
+  const loaded = readPendingTicketDeletes(storage);
+  assert.deepEqual([...loaded].sort(), ['slip-a', 'slip-b']);
+
+  writePendingTicketDeletes(storage, new Set(['slip-z', 'slip-a']));
+  assert.deepEqual(
+    JSON.parse(storage.getItem(PENDING_TICKET_DELETES_KEY) as string),
+    ['slip-a', 'slip-z']
+  );
+
+  writePendingTicketDeletes(storage, new Set());
+  assert.equal(storage.getItem(PENDING_TICKET_DELETES_KEY), null);
+
+  assert.deepEqual(
+    [...readPendingTicketDeletes(fakeStorage({ [PENDING_TICKET_DELETES_KEY]: '{bad' }))],
+    []
+  );
+});
+
+test('pending delete ids survive unreadable storage writes without throwing', () => {
+  const storage = fakeStorage();
+  const broken = {
+    ...storage,
+    setItem() {
+      throw new Error('quota');
+    },
+    removeItem() {
+      throw new Error('quota');
+    },
+  };
+
+  assert.doesNotThrow(() => writePendingTicketDeletes(broken, new Set(['slip-a'])));
 });

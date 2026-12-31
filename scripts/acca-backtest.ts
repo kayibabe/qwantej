@@ -671,7 +671,7 @@ function pairGroups(
 
 /**
  * Every k-leg combination that could be built from the given legs on the same
- * matchday. This is the honest version of "find the sweet spot": no cherry
+ * matchday. This is the honest version of "find the best band": no cherry
  * picking one band after seeing the results, and no double counting.
  */
 function exhaustiveCombos(rows: LegRow[], k: number): OutcomeRow[] {
@@ -1827,7 +1827,7 @@ async function main(): Promise<void> {
   lines.push('');
 
   /* ---- 6b. Exhaustive short-leg combinations ---- */
-  lines.push('6b. THE HONEST SWEET-SPOT TEST — every short-leg combination');
+  lines.push('6b. THE HONEST COMBINATION TEST — every short-leg combination');
   lines.push('   Duplicate picks collapsed, same-fixture legs excluded, and every');
   lines.push('   within-day combination evaluated. This cannot cherry-pick a band');
   lines.push('   after seeing the result.');

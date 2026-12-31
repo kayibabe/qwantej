@@ -33,15 +33,13 @@ export function scoreMarket(
   const isRecommended = market.id === fixture.recommendedPickId ? 1.25 : 1.0;
 
   if (strategy === 'favorites') {
-    const sweetSpot = market.odds >= 1.22 && market.odds <= 1.7 ? 1.3 : 0.9;
-    return (1 / Math.max(market.odds, 1.05)) * sweetSpot * isRecommended;
+    return (1 / Math.max(market.odds, 1.05)) * isRecommended;
   }
 
   if (strategy === 'goals') {
     const isGoalsMarket =
       market.marketType === 'Goals' || market.marketType === 'BTTS' ? 1.55 : 0.8;
-    const sweetSpot = market.odds >= 1.3 && market.odds <= 2.15 ? 1.2 : 0.95;
-    return isGoalsMarket * sweetSpot * isRecommended;
+    return isGoalsMarket * isRecommended;
   }
 
   if (strategy === 'high-yield') {
@@ -70,9 +68,9 @@ function highestProbability(markets: MarketOption[]): MarketOption {
  * Picks the market this strategy would back on `fixture`, or null when the book
  * has no usable, ticket-eligible price.
  *
- * `balanced` keeps following the server's `recommendedPickId` (the price-band
- * sweet spot computed from the live book) so the card stays stable between
- * re-renders. Every other strategy is scored locally. Callers can pass a pool
+ * `balanced` keeps following the server's `recommendedPickId` (computed from
+ * the live book) so the card stays stable between re-renders. Every other
+ * strategy is scored locally. Callers can pass a pool
  * (for example the outcomes left by the market filters) to restrict the pick.
  *
  * Selections barred by `marketPolicy` are filtered before scoring, so the card
