@@ -92,6 +92,13 @@ function EquityChart({ days }: { days: PickAnalyticsDay[] }) {
           strokeDasharray="4 4"
           vectorEffect="non-scaling-stroke"
         />
+        {days.map((day, index) => {
+          const v = series === 'featured' ? day.featuredNetPnl : day.marketNetPnl;
+          const x = padX + index * step - Math.max(1, step * 0.3);
+          const y = v >= 0 ? toY(v) : toY(0);
+          const y0 = v >= 0 ? toY(0) : toY(v);
+          return <rect key={day.dateIso} x={x} y={Math.min(y,y0)} width={Math.max(2, step * 0.6)} height={Math.max(1, Math.abs(y0-y))} fill={v >= 0 ? '#10b981' : '#ef4444'} opacity="0.18" />;
+        })}
         <path
           d={area}
           fill={last >= 0 ? '#10b981' : '#ef4444'}

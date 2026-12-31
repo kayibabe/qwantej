@@ -11,6 +11,7 @@ import { fetchMe, login as apiLogin, register as apiRegister, logout as apiLogou
 import { AuthPanel } from './components/AuthPanel.tsx';
 import { BillingPanel } from './components/BillingPanel.tsx';
 import { ChangePasswordPanel } from './components/ChangePasswordPanel.tsx';
+import { PublicTrackRecord } from './components/PublicTrackRecord.tsx';
 import { AlertsPanel } from './components/AlertsPanel.tsx';
 import { SideMenu } from './components/SideMenu.tsx';
 import { DateNavigator } from './components/DateNavigator.tsx';
@@ -1360,6 +1361,7 @@ export default function App() {
   const [showPlan, setShowPlan] = useState(false);
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
   const shareToken = typeof window !== 'undefined' && window.location.pathname.startsWith('/share/') ? window.location.pathname.split('/').pop() || null : null;
+  const isPublicRecord = typeof window !== 'undefined' && window.location.pathname === '/record';
   const [sharedTicket, setSharedTicket] = useState<any | null>(null);
   const [sharedTicketError, setSharedTicketError] = useState<string | null>(null);
   useEffect(() => {
@@ -1423,6 +1425,14 @@ export default function App() {
   const showGlobalSlateState =
     !lockedItem && !viewSlate && (isLoading || Boolean(errorMessage));
   const blockSlateDependentTab = showGlobalSlateState && !slateIndependentTab;
+
+  if (isPublicRecord) {
+    return (
+      <ThemeProvider>
+        <PublicTrackRecord />
+      </ThemeProvider>
+    );
+  }
 
   if (shareToken) {
     return (
@@ -1925,6 +1935,12 @@ export default function App() {
             >
               Methodology &amp; safety
             </button>
+            <a
+              href="/record"
+              className="font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 cursor-pointer"
+            >
+              Track record
+            </a>
           </div>
         </div>
       </footer>

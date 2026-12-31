@@ -8,6 +8,7 @@ import { ticketPolicyFor } from '../../utils/marketPolicy.ts';
 import { isPreMatchFixture } from '../../utils/priceQuality.ts';
 import { fmtCount, fmtFixed, fmtOdds, fmtPercent, fmtSignedPercent } from '../../utils/format.ts';
 import { formatOddsValue } from '../../utils/oddsFormat.ts';
+import { OddsMovementMini } from '../fixtures/OddsMovementMini.tsx';
 import { useOddsFormat } from '../ui/OddsFormat.tsx';
 import { LIST_PAGE_SIZE, ShowMoreFooter } from '../ui/ShowMoreFooter.tsx';
 import { FixtureMeta } from './deskShared.tsx';
@@ -155,6 +156,7 @@ export function TopPicksView({
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_SIZE);
   const [tierFilter, setTierFilter] = useState<'all' | PickTier>('all');
   const [copied, setCopied] = useState(false);
+  const [openMove, setOpenMove] = useState<string | null>(null);
 
   const rated = useMemo(() => {
     // Customer view: positive-edge picks only, ranked by strength.
@@ -390,11 +392,23 @@ export function TopPicksView({
                   >
                     {checked ? 'In ticket' : 'Add to ticket'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenMove((v) => (v === row.key ? null : row.key))}
+                    className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {openMove === row.key ? 'Hide movement' : 'Price movement'}
+                  </button>
                   {blocked && <span className="text-xs text-slate-500">{blocked}</span>}
                   {existing && existing.marketId !== row.market.id && !blocked && (
                     <span className="text-xs text-amber-700">Will replace your current pick for this match.</span>
                   )}
                 </div>
+                {openMove === row.key && (
+                  <div className="mt-3">
+                    <OddsMovementMini fixtureId={row.fixtureId} marketId={row.market.id} currentOdds={row.odds} closingOdds={row.market.closingOdds ?? null} />
+                  </div>
+                )}
               </article>
             );
           })}
