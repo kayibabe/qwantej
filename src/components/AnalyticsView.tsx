@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AnalyticsRefreshResult,
+  MarketAnalyticsResponse,
   MarketAnalyticsRow,
   PickAnalyticsResponse,
 } from '../types/analytics.ts';
@@ -26,7 +27,13 @@ import { AnalyticsSummaryCards } from './analytics/AnalyticsSummaryCards.tsx';
 import { FeaturedPicksTable } from './analytics/FeaturedPicksTable.tsx';
 import { MarketAnalyticsTable } from './analytics/MarketAnalyticsTable.tsx';
 import { SlateFilterPerformanceView } from './analytics/SlateFilterPerformanceView.tsx';
+import { HitRateScreenView } from './analytics/HitRateScreenView.tsx';
+import { LockedRulesMonitorView } from './analytics/LockedRulesMonitorView.tsx';
+import { Acca80ScreenView } from './analytics/Acca80ScreenView.tsx';
+import { RulebookView } from './analytics/RulebookView.tsx';
 import { CumulativePnlSection } from './analytics/CumulativePnlSection.tsx';
+import { PerformanceDashboardView } from './analytics/PerformanceDashboardView.tsx';
+import { MethodologySafetyView } from './analytics/MethodologySafetyView.tsx';
 import { ModelPerformancePanel } from './analytics/ModelPerformancePanel.tsx';
 import { SettledPicksView } from './analytics/SettledPicksView.tsx';
 import {
@@ -46,6 +53,14 @@ import {
   type FeaturedGroup,
   type MarketGroup,
 } from './analytics/analyticsModel.ts';
+
+/** Parses an optional positive decimal filter value; blank or invalid is off. */
+function parsePositiveInput(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed === '') return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 interface AnalyticsViewProps {
   strategy: AccaStrategy;
@@ -99,6 +114,15 @@ export function AnalyticsView({
   const [showEmptyFeaturedSelections, setShowEmptyFeaturedSelections] =
     useState(false);
   const [minProbability, setMinProbability] = useState(0);
+  const [minOddsInput, setMinOddsInput] = useState('');
+  // Debounced floor sent to the server, and the pick-level odds-filtered slice.
+  const [minOddsFloor, setMinOddsFloor] = useState<number | null>(null);
+  const [marketFilterData, setMarketFilterData] =
+    useState<MarketAnalyticsResponse | null>(null);
+  const [marketFilterLoading, setMarketFilterLoading] = useState(false);
+  const [marketFilterError, setMarketFilterError] = useState<string | null>(
+    null
+  );
   // Groups start collapsed; only the roll-up rows are visible until expanded.
   const [expandedMarketGroups, setExpandedMarketGroups] = useState<
     Record<string, boolean>
@@ -265,6 +289,56 @@ export function AnalyticsView({
     };
   }, [strategy, refreshKey, forceRefresh]);
 
+  const parsedMinOdds = useMemo(
+    () => parsePositiveInput(minOddsInput),
+    [minOddsInput]
+  );
+
+  // Debounce the server request while the user types an odds floor.
+  useEffect(() => {
+    if (parsedMinOdds === null) {
+      setMinOddsFloor(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setMinOddsFloor(parsedMinOdds), 250);
+    return () => window.clearTimeout(timer);
+  }, [parsedMinOdds]);
+
+  useEffect(() => {
+    if (minOddsFloor === null) {
+      setMarketFilterData(null);
+      setMarketFilterError(null);
+      setMarketFilterLoading(false);
+      return;
+    }
+    if (!data) return;
+    let cancelled = false;
+    setMarketFilterLoading(true);
+    setMarketFilterError(null);
+    apiFetch<MarketAnalyticsResponse>('/api/analytics/markets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ strategy, minOdds: minOddsFloor }),
+    })
+      .then((result) => {
+        if (!cancelled) setMarketFilterData(result);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setMarketFilterError(
+            err instanceof Error ? err.message : 'Could not filter by odds.'
+          );
+          setMarketFilterData(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setMarketFilterLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [strategy, minOddsFloor, data]);
+
   const featuredSummary = useMemo(
     () => (data ? summarize(data.featured) : null),
     [data]
@@ -272,6 +346,15 @@ export function AnalyticsView({
   const marketSummary = useMemo(
     () => (data ? summarize(data.marketsByType) : null),
     [data]
+  );
+  const filteredMarketData = minOddsFloor !== null ? marketFilterData : null;
+  const marketRowsForTable =
+    filteredMarketData?.marketsBySelection ?? data?.marketsBySelection ?? [];
+  const marketTypesForTable =
+    filteredMarketData?.marketsByType ?? data?.marketsByType ?? [];
+  const displayedMarketSummary = useMemo(
+    () => (data ? summarize(marketTypesForTable) : null),
+    [data, marketTypesForTable]
   );
   const familyRecords = useMemo(
     () => summariseFamilyRecords(data?.marketsByType ?? []),
@@ -284,7 +367,7 @@ export function AnalyticsView({
   const marketGroups = useMemo<MarketGroup[]>(() => {
     if (!data) return [];
     const byType = new Map<MarketType, MarketAnalyticsRow[]>();
-    for (const row of data.marketsBySelection) {
+    for (const row of marketRowsForTable) {
       const list = byType.get(row.marketType) ?? [];
       list.push(row);
       byType.set(row.marketType, list);
@@ -292,9 +375,13 @@ export function AnalyticsView({
     const passesProbability = (row: MarketAnalyticsRow) =>
       minProbability === 0 ||
       (row.avgProbability !== null && row.avgProbability >= minProbability);
+    // Synthetic "no picks yet" catalogue rows carry no odds sample, so an
+    // active odds floor hides them instead of listing placeholder lines.
+    const passesOddsFloor = (row: MarketAnalyticsRow) =>
+      minOddsFloor === null || row.settled > 0;
 
     const groups: MarketGroup[] = [];
-    for (const typeRow of sortRows(data.marketsByType, sort, SELECTION_ACCESSORS)) {
+    for (const typeRow of sortRows(marketTypesForTable, sort, SELECTION_ACCESSORS)) {
       const priced = byType.get(typeRow.marketType) ?? [];
       let selections = priced;
       if (showEmptySelections) {
@@ -306,7 +393,7 @@ export function AnalyticsView({
         );
       }
       const matching = sortRows(selections, sort, SELECTION_ACCESSORS).filter(
-        passesProbability
+        (row) => passesProbability(row) && passesOddsFloor(row)
       );
       // A market type stays visible when at least one of its selections clears
       // the floor, even when the type's own average does not.
@@ -314,7 +401,15 @@ export function AnalyticsView({
       groups.push({ typeRow, selections: matching });
     }
     return groups;
-  }, [data, sort, showEmptySelections, minProbability]);
+  }, [
+    data,
+    marketRowsForTable,
+    marketTypesForTable,
+    sort,
+    showEmptySelections,
+    minProbability,
+    minOddsFloor,
+  ]);
 
   const featuredGroups = useMemo<FeaturedGroup[]>(() => {
     if (!data) return [];
@@ -361,7 +456,7 @@ export function AnalyticsView({
   }, [data, featuredSort, showEmptyFeaturedSelections]);
 
   const selectionInsight = useMemo(() => {
-    const qualified = (data?.marketsBySelection ?? []).filter(
+    const qualified = marketRowsForTable.filter(
       (row) => row.settled >= 20 && row.roi !== null
     );
     if (qualified.length === 0) return null;
@@ -370,7 +465,7 @@ export function AnalyticsView({
       best: byRoi[0],
       worst: byRoi[byRoi.length - 1],
     };
-  }, [data]);
+  }, [marketRowsForTable]);
 
   const matchingSelectionCount = marketGroups.reduce(
     (total, group) => total + group.selections.length,
@@ -411,8 +506,30 @@ export function AnalyticsView({
           cachedAt={cachedAt}
           onGoToSlate={onGoToSlate}
         />
+      ) : currentSection === 'methodology' ? (
+        <MethodologySafetyView />
       ) : currentSection === 'filters' ? (
         <SlateFilterPerformanceView refreshKey={refreshKey} />
+      ) : currentSection === 'hit-rate' ? (
+        <HitRateScreenView
+          selectedDate={selectedDate ?? todayDate ?? ''}
+          todayDate={todayDate ?? selectedDate ?? ''}
+          refreshKey={refreshKey}
+        />
+      ) : currentSection === 'locked-rules' ? (
+        <LockedRulesMonitorView refreshKey={refreshKey} />
+      ) : currentSection === 'acca-80' ? (
+        <Acca80ScreenView
+          selectedDate={selectedDate ?? todayDate ?? ''}
+          todayDate={todayDate ?? selectedDate ?? ''}
+          refreshKey={refreshKey}
+        />
+      ) : currentSection === 'rulebook' ? (
+        <RulebookView
+          selectedDate={selectedDate ?? todayDate ?? ''}
+          todayDate={todayDate ?? selectedDate ?? ''}
+          refreshKey={refreshKey}
+        />
       ) : currentSection === 'settled' ? (
         <SettledPicksView
           analytics={data}
@@ -452,6 +569,14 @@ export function AnalyticsView({
         />
       ) : (
         <>
+          {currentSection === 'performance' && (
+            <PerformanceDashboardView
+              data={data}
+              ledger={ledger}
+              strategyName={strategyName}
+            />
+          )}
+
           {currentSection === 'summary' && (
             <>
               <AnalyticsSummaryCards
@@ -498,8 +623,10 @@ export function AnalyticsView({
           {currentSection === 'markets' && (
             <MarketAnalyticsTable
               groups={marketGroups}
-              summary={marketSummary!}
-              totalPicks={data.marketPicks}
+              summary={displayedMarketSummary!}
+              totalPicks={
+                filteredMarketData?.marketPicks ?? data.marketPicks
+              }
               insight={selectionInsight}
               sort={sort}
               onSort={handleMarketSort}
@@ -519,6 +646,14 @@ export function AnalyticsView({
               onShowEmptyChange={setShowEmptySelections}
               minProbability={minProbability}
               onMinProbabilityChange={setMinProbability}
+              minOddsInput={minOddsInput}
+              minOdds={parsedMinOdds}
+              onMinOddsInputChange={setMinOddsInput}
+              oddsFilterLoading={
+                minOddsFloor !== null &&
+                (marketFilterLoading || parsedMinOdds !== minOddsFloor)
+              }
+              oddsFilterError={marketFilterError}
               matchingSelectionCount={matchingSelectionCount}
             />
           )}

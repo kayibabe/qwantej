@@ -7,6 +7,11 @@ import {
   type ActiveTab,
 } from './types/navigation.ts';
 import { LOCAL_PROFILE } from './lib/localIdentity.ts';
+import { fetchMe, login as apiLogin, register as apiRegister, logout as apiLogout, toProfile, type AuthUser } from './utils/authApi.ts';
+import { AuthPanel } from './components/AuthPanel.tsx';
+import { BillingPanel } from './components/BillingPanel.tsx';
+import { ChangePasswordPanel } from './components/ChangePasswordPanel.tsx';
+import { AlertsPanel } from './components/AlertsPanel.tsx';
 import { SideMenu } from './components/SideMenu.tsx';
 import { DateNavigator } from './components/DateNavigator.tsx';
 import { DatePickerControl } from './components/DatePickerControl.tsx';
@@ -768,43 +773,6 @@ export default function App() {
     setBoostState(built.poolExhausted ? 'exhausted' : 'idle');
   };
 
-  const handleChangeStrategy = (nextStrategy: AccaStrategy) => {
-    setStrategy(nextStrategy);
-    setMarketTier(null);
-    applyBuilderProvenance(nextStrategy, minOdds, null);
-    if (viewSlate && viewSlate.fixtures.length > 0) {
-      const locked = selectedLegs.filter((l) => l.locked);
-      applyBuild(
-        buildAccaToTargetOdds(
-          viewSlate.fixtures,
-          locked,
-          minOdds,
-          nextStrategy,
-          OPEN_ENDED_LEGS
-        )
-      );
-    } else {
-      setBoostState('idle');
-      fetchSlateForDate(selectedDate, nextStrategy, minOdds, maxLegs, false);
-    }
-  };
-
-  const handleChangeMinOdds = (nextMinOdds: number) => {
-    setMinOdds(nextMinOdds);
-    setMarketTier(null);
-    applyBuilderProvenance(strategy, nextMinOdds, null);
-    if (viewSlate && viewSlate.fixtures.length > 0) {
-      applyBuild(
-        buildAccaToTargetOdds(
-          viewSlate.fixtures,
-          selectedLegs,
-          nextMinOdds,
-          strategy,
-          OPEN_ENDED_LEGS
-        )
-      );
-    }
-  };
 
   const handleApplyShape = (shape: TicketShape) => {
     const nextMarketTier = shape.marketTier ?? null;
@@ -1385,9 +1353,43 @@ export default function App() {
   // the whole layout.
   const contentInset = 'page-inset-app';
 
+  // Auth (real accounts). Falls back to local profile only when server auth is unavailable.
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState(false);
+  const [showPlan, setShowPlan] = useState(false);
+  const [billingNotice, setBillingNotice] = useState<string | null>(null);
+  const shareToken = typeof window !== 'undefined' && window.location.pathname.startsWith('/share/') ? window.location.pathname.split('/').pop() || null : null;
+  const [sharedTicket, setSharedTicket] = useState<any | null>(null);
+  const [sharedTicketError, setSharedTicketError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!shareToken) return;
+    apiFetch<{ticket:any}>(`/api/tickets/public/${encodeURIComponent(shareToken)}`)
+      .then(d => setSharedTicket(d.ticket))
+      .catch(e => setSharedTicketError(e instanceof Error ? e.message : 'Ticket not found'));
+  }, [shareToken]);
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get('billing');
+    if (p === 'success') { setBillingNotice('Payment received. Your plan will update shortly.'); setShowPlan(true); }
+    if (p === 'cancel') { setBillingNotice('Checkout canceled. No changes were made.'); setShowPlan(true); }
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetchMe().then((r) => { if (!cancelled) { setAuthUser(r.user); setAuthEnabled(r.authEnabled); setAuthReady(true); } }).catch(() => { if (!cancelled) setAuthReady(true); });
+    return () => { cancelled = true; };
+  }, []);
+  const handleLogin = async (email: string, password: string) => { const u = await apiLogin(email, password); setAuthUser(u); return u; };
+  const handleRegister = async (email: string, name: string, password: string) => { const u = await apiRegister(email, name, password); setAuthUser(u); return u; };
+  const handleLogout = async () => { await apiLogout(); setAuthUser(null); };
+
+  // When a user signs in, merge local tickets with their server archive.
+  useEffect(() => {
+    if (authUser) { void syncTicketArchiveToServer(); }
+  }, [authUser?.id, syncTicketArchiveToServer]);
+
   // Role-aware navigation: Free users see Pro destinations as locked, and a
   // direct URL to one gets the same gate instead of the view.
-  const role = LOCAL_PROFILE.role;
+  const role = authUser?.role ?? (authEnabled ? 'free' : LOCAL_PROFILE.role);
   const lockedItem = isTabAccessible(role, activeTab)
     ? undefined
     : findNavItem(activeTab);
@@ -1415,6 +1417,51 @@ export default function App() {
   const showGlobalSlateState =
     !lockedItem && !viewSlate && (isLoading || Boolean(errorMessage));
   const blockSlateDependentTab = showGlobalSlateState && !slateIndependentTab;
+
+  if (shareToken) {
+    return (
+      <ThemeProvider>
+        <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
+          <div className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">QwantEj</p>
+                <h1 className="mt-2 text-2xl font-bold text-slate-900">Shared ticket recap</h1>
+                <p className="mt-1 text-sm text-slate-600">Read-only recap. Verify live odds before betting.</p>
+              </div>
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">Snapshot</span>
+            </div>
+            {sharedTicketError && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{sharedTicketError}</div>}
+            {!sharedTicket && !sharedTicketError && <p className="mt-4 text-sm text-slate-500">Loading ticket…</p>}
+            {sharedTicket && (
+              <div className="mt-4 space-y-4">
+                <div className="grid gap-2 sm:grid-cols-3 text-sm">
+                  <div className="rounded-lg bg-slate-50 px-3 py-2"><p className="text-slate-500">Ticket</p><p className="font-semibold text-slate-900">{sharedTicket.name || 'Ticket'}</p></div>
+                  <div className="rounded-lg bg-slate-50 px-3 py-2"><p className="text-slate-500">Total odds</p><p className="font-semibold text-slate-900">{Number(sharedTicket.totalOdds || 0).toFixed(2)}</p></div>
+                  <div className="rounded-lg bg-slate-50 px-3 py-2"><p className="text-slate-500">Stake</p><p className="font-semibold text-slate-900">{Number(sharedTicket.stake || 0).toFixed(2)}</p></div>
+                </div>
+                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {(sharedTicket.legs || []).map((leg:any, i:number) => (
+                    <li key={i} className="px-3 py-3 text-sm flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium text-slate-900">{leg.homeTeam} vs {leg.awayTeam}</p>
+                        <p className="text-slate-600">{leg.marketLabel}{leg.matchDate ? ` · ${leg.matchDate}` : ''}{leg.kickoffTime ? ` ${leg.kickoffTime}` : ''}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-mono font-semibold text-slate-900">{Number(leg.odds || 0).toFixed(2)}</p>
+                        {typeof leg.fairProbability === 'number' && <p className="text-xs text-slate-500">fair {leg.fairProbability.toFixed(1)}%</p>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-slate-500">18+ only. Bet responsibly. Prices are snapshots and may have changed.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </ThemeProvider>
+    );
+  }
 
   return (
     <ThemeProvider>
@@ -1498,28 +1545,47 @@ export default function App() {
       </div>
 
       <main id="main-content" className={`flex-1 w-full flex flex-col ${contentInset} py-6 sm:py-8 max-sm:pb-24`}>
+        {authReady && authEnabled && authUser && (
+          <div className="mb-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600">
+              <span>Signed in as <span className="font-semibold text-slate-900">{authUser.email}</span> ({authUser.role})</span>
+              <button type="button" onClick={() => setShowPlan((v)=>!v)} className="font-semibold text-emerald-800 underline cursor-pointer">{showPlan ? 'Hide plan' : 'Plan & billing'}</button>
+              <button type="button" onClick={() => void handleLogout()} className="font-semibold text-slate-700 underline cursor-pointer">Sign out</button>
+            </div>
+            {billingNotice && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{billingNotice}</p>}
+            {showPlan && <div className="space-y-3"><div className="grid gap-3 lg:grid-cols-2"><BillingPanel /><ChangePasswordPanel /></div><AlertsPanel /></div>}
+          </div>
+        )}
+        {authReady && authEnabled && !authUser ? (
+          <AuthPanel onLogin={handleLogin} onRegister={handleRegister} />
+        ) : (
         <Suspense fallback={<LoadingState label="Loading view…" count={5} />}>
           {lockedItem && (
             <section
               aria-label="Pro feature"
-              className="mx-auto max-w-lg rounded-xl border border-amber-200 bg-amber-50 p-6 text-center"
+              className="mx-auto max-w-2xl space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-6"
             >
-              <span className="inline-block rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
-                Pro feature
-              </span>
-              <h1 className="mt-3 text-xl font-semibold text-slate-900">
-                {lockedItem.label} is part of Pro
-              </h1>
-              <p className="mt-2 text-sm text-slate-600">
-                {lockedItem.description}
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate('slate')}
-                className="mt-5 inline-flex items-center rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-              >
-                Back to Matchday Slate
-              </button>
+              <div className="text-center">
+                <span className="inline-block rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
+                  Pro feature
+                </span>
+                <h1 className="mt-3 text-xl font-semibold text-slate-900">
+                  {lockedItem.label} is part of Pro
+                </h1>
+                <p className="mt-2 text-sm text-slate-600">
+                  {lockedItem.description}
+                </p>
+              </div>
+              <BillingPanel />
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => navigate('slate')}
+                  className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                >
+                  Back to Matchday Slate
+                </button>
+              </div>
             </section>
           )}
           {/* One global surface before tab dispatch: no matchday slate means
@@ -1792,8 +1858,6 @@ export default function App() {
                     framework={viewSlate.framework}
                     stake={stake}
                     onChangeStake={setStake}
-                    onChangeStrategy={handleChangeStrategy}
-                    onChangeMinOdds={handleChangeMinOdds}
                     onApplyShape={handleApplyShape}
                     onRemoveLeg={handleRemoveLeg}
                     onToggleLock={handleToggleLock}
@@ -1840,15 +1904,22 @@ export default function App() {
             </>
           )}
         </Suspense>
+        )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white mt-12 max-sm:pb-20">
-        <div className={`${contentInset} py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-slate-500`}>
+            <footer className="border-t border-slate-200 bg-white mt-12 max-sm:pb-20">
+        <div className={`${contentInset} py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-slate-500`}>
           <span>QwantEj · Built on evidence, not hunches.</span>
-          <span>
-            18+ only · Bet responsibly · Verify odds and kickoff times with your
-            sportsbook.
-          </span>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+            <span>18+ only · Bet responsibly · Verify odds and kickoff times with your sportsbook.</span>
+            <button
+              type="button"
+              onClick={() => { navigate('analytics'); selectSection('methodology'); }}
+              className="font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-900 cursor-pointer"
+            >
+              Methodology &amp; safety
+            </button>
+          </div>
         </div>
       </footer>
     </div>

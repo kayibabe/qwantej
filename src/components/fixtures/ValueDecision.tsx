@@ -24,6 +24,7 @@ import { valueGateSummary } from '../../utils/valueVerdict.ts';
 import { MarketLabelChip } from '../ui/MarketLabel.tsx';
 import { SettlementLabel } from '../SettlementLabel.tsx';
 import type { FixtureCardModel } from './fixtureShared.ts';
+import { OddsMovementMini } from './OddsMovementMini.tsx';
 
 interface ValueDecisionProps {
   model: FixtureCardModel;
@@ -501,6 +502,16 @@ export function ValueDecision({ model, compact, action }: ValueDecisionProps) {
           </div>
 
           {ticketImpact && <TicketImpactLine impact={ticketImpact} />}
+          {market && model.fixture?.id && (
+            <div className="mt-2">
+              <OddsMovementMini
+                fixtureId={model.fixture.id}
+                marketId={market.id}
+                currentOdds={market.odds}
+                closingOdds={numbers.closingOdds}
+              />
+            </div>
+          )}
 
           {valueVerdict.state === 'no-value' && valueVerdict.reason && (
             <div

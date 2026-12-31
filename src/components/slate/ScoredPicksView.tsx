@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowRight, ChevronDown, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import type { AccaLeg, Fixture, MarketOption } from '../../types/fixtures.ts';
@@ -50,6 +50,7 @@ import { OddsFormatToggle, useOddsFormat } from '../ui/OddsFormat.tsx';
 import { LIST_PAGE_SIZE, ShowMoreFooter } from '../ui/ShowMoreFooter.tsx';
 import { ScoredPickList } from './ScoredPickList.tsx';
 import { FixtureMeta } from './deskShared.tsx';
+import { TopPicksView } from './TopPicksView.tsx';
 
 interface ScoredPicksViewProps {
   rows: ScoredPickRow[];
@@ -69,7 +70,7 @@ interface ScoredPicksViewProps {
   strategyView?: ReactNode;
 }
 
-type PickMode = 'scored' | 'shortlist' | 'strategy';
+type PickMode = 'top' | 'scored' | 'shortlist' | 'strategy';
 
 const EDGE_FLOORS = [0, 2, 3, 5, 8] as const;
 /** Sentinel for the edge filter that keeps negative-edge sides too. */
@@ -117,7 +118,7 @@ export function ScoredPicksView({
 }: ScoredPicksViewProps) {
   const [edgeFilter, setEdgeFilter] = useState<EdgeFilter>(0);
   const [search, setSearch] = useState('');
-  const [mode, setMode] = useState<PickMode>('scored');
+  const [mode, setMode] = useState<PickMode>('top');
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_SIZE);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {}
@@ -279,7 +280,7 @@ export function ScoredPicksView({
   if (parsedMaxOdds > 0) {
     activeFilterChips.push({
       key: 'maxOdds',
-      label: `Odds ≤${parsedMaxOdds.toFixed(2)}`,
+      label: `Odds â‰¤${parsedMaxOdds.toFixed(2)}`,
       clear: () => updateFilters({ maxOddsInput: '' }),
     });
   }
@@ -458,13 +459,13 @@ export function ScoredPicksView({
     <section aria-label="Picks to review" className="space-y-4">
       <PageHeader
         eyebrow="Picks"
-        title="Picks to review"
-        description="Every assessed pick with model win % against market fair %. Strong picks clear the model's edge and probability floors. Tick legs to build an acca."
+        title={mode === 'top' ? "Today's top picks" : 'Picks to review'}
+        description={mode === 'top' ? 'The best value picks for this matchday, ranked by edge and confidence. Clear ratings, plain-language reasons, and one tap to add to your ticket.' : "Every assessed pick with model win % against market fair %. Strong picks clear the model's edge and probability floors. Tick legs to build an acca."}
         meta={
           <span className="font-mono tabular-nums">
             {fmtCount(positiveCount)} positive-edge · {fmtCount(qualified)}{' '}
             strong · {fmtCount(selectedLegs.length)} in ticket
-            {edgeFilter === ALL_ASSESSED
+            {mode !== 'top' && edgeFilter === ALL_ASSESSED
               ? ` · all ${fmtCount(rows.length)} assessed shown`
               : ''}
           </span>
@@ -486,50 +487,58 @@ export function ScoredPicksView({
                 {grouped ? 'Flat list' : 'Group by match'}
               </button>
             )}
-            {(shortlistView || strategyView) && (
-              <div
-                role="group"
-                aria-label="Picks view"
-                className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-              >
-                {(
-                  [
-                    { id: 'scored', label: 'Pick list', node: true },
-                    {
-                      id: 'shortlist',
-                      label: 'Shortlist view',
-                      node: Boolean(shortlistView),
-                    },
-                    {
-                      id: 'strategy',
-                      label: 'Strategy tickets',
-                      node: Boolean(strategyView),
-                    },
-                  ] as const
-                )
-                  .filter((item) => item.node)
-                  .map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={mode === item.id}
-                      onClick={() => setMode(item.id as PickMode)}
-                      className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        mode === item.id
-                          ? 'bg-white text-emerald-800 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-              </div>
-            )}
+            <div
+              role="group"
+              aria-label="Picks view"
+              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+            >
+              {(
+                [
+                  { id: 'top', label: 'Top picks', node: true },
+                  { id: 'scored', label: 'Pick list', node: true },
+                  {
+                    id: 'shortlist',
+                    label: 'Shortlist view',
+                    node: Boolean(shortlistView),
+                  },
+                  {
+                    id: 'strategy',
+                    label: 'Strategy tickets',
+                    node: Boolean(strategyView),
+                  },
+                ] as const
+              )
+                .filter((item) => item.node)
+                .map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={mode === item.id}
+                    onClick={() => setMode(item.id as PickMode)}
+                    className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      mode === item.id
+                        ? 'bg-white text-emerald-800 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+            </div>
           </div>
         }
       />
 
-      {mode === 'strategy' && strategyView ? (
+      {mode === 'top' ? (
+        <TopPicksView
+          rows={rows}
+          selectedLegs={selectedLegs}
+          onToggleMarket={onToggleMarket}
+          onOpenFixture={onOpenFixture}
+          onOpenTicket={onOpenTicket}
+          onClearLegs={onClearLegs}
+        />
+      ) : mode === 'strategy' && strategyView ? (
         strategyView
       ) : mode === 'shortlist' && shortlistView ? (
         shortlistView
@@ -1090,3 +1099,6 @@ export function ScoredPicksView({
     </section>
   );
 }
+
+
+

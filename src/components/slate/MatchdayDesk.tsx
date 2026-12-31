@@ -26,6 +26,7 @@ import { AnalysisStrategyTickets } from './AnalysisStrategyTickets.tsx';
 import { ScoredPicksView } from './ScoredPicksView.tsx';
 import { useMatchDetail } from '../fixtures/MatchDetailProvider.tsx';
 import type { SlateHeaderProps } from '../fixtures/SlateHeader.tsx';
+import { RulebookPicksPanel } from './RulebookPicksPanel.tsx';
 
 interface MatchdayDeskProps {
   slate: DailySlateResponse;
@@ -134,6 +135,8 @@ function SlateSummaryStrip({
   );
 }
 
+type PicksTab = 'review' | 'rulebook';
+
 export function MatchdayDesk({
   slate,
   strategy,
@@ -151,6 +154,7 @@ export function MatchdayDesk({
   onOpenAnalytics,
 }: MatchdayDeskProps) {
   const [analytics, setAnalytics] = useState<PickAnalyticsResponse | null>(null);
+  const [picksTab, setPicksTab] = useState<PicksTab>('review');
 
   // Settled-pick history for the family chips on the Picks page. The endpoint
   // rebuilds from the archive (with its own TTL cache), so a failed call only
@@ -220,28 +224,55 @@ export function MatchdayDesk({
         );
       case 'picks':
         return (
-          <ScoredPicksView
-            rows={scoredPicks}
-            familyRecords={familyRecords}
-            filters={filters}
-            onFiltersChange={onFiltersChange}
-            selectedLegs={selectedLegs}
-            onToggleMarket={onToggleMarket}
-            onOpenTicket={() => onSectionChange('ticket')}
-            onClearLegs={onClearLegs}
-            onOpenFixture={openFixtureDetail}
-            shortlistView={shortlistView}
-            strategyView={
-              <AnalysisStrategyTickets
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Picks sections">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={picksTab === 'review'}
+                onClick={() => setPicksTab('review')}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer transition-colors ${picksTab === 'review' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
+              >
+                Picks to review
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={picksTab === 'rulebook'}
+                onClick={() => setPicksTab('rulebook')}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer transition-colors ${picksTab === 'rulebook' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
+              >
+                Rulebook picks
+              </button>
+            </div>
+
+            {picksTab === 'rulebook' ? (
+              <RulebookPicksPanel dateIso={slate.date} fixtures={slate.fixtures} />
+            ) : (
+              <ScoredPicksView
                 rows={scoredPicks}
+                familyRecords={familyRecords}
+                filters={filters}
+                onFiltersChange={onFiltersChange}
                 selectedLegs={selectedLegs}
                 onToggleMarket={onToggleMarket}
-                onOpenFixture={openFixtureDetail}
                 onOpenTicket={() => onSectionChange('ticket')}
-                goalsOnly={false}
+                onClearLegs={onClearLegs}
+                onOpenFixture={openFixtureDetail}
+                shortlistView={shortlistView}
+                strategyView={
+                  <AnalysisStrategyTickets
+                    rows={scoredPicks}
+                    selectedLegs={selectedLegs}
+                    onToggleMarket={onToggleMarket}
+                    onOpenFixture={openFixtureDetail}
+                    onOpenTicket={() => onSectionChange('ticket')}
+                    goalsOnly={false}
+                  />
+                }
               />
-            }
-          />
+            )}
+          </div>
         );
       case 'ticket':
         return (

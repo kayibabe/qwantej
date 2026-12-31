@@ -42,6 +42,11 @@ interface MarketAnalyticsTableProps {
   onShowEmptyChange: (value: boolean) => void;
   minProbability: number;
   onMinProbabilityChange: (value: number) => void;
+  minOddsInput: string;
+  minOdds: number | null;
+  onMinOddsInputChange: (value: string) => void;
+  oddsFilterLoading: boolean;
+  oddsFilterError: string | null;
   matchingSelectionCount: number;
 }
 
@@ -80,6 +85,11 @@ export function MarketAnalyticsTable({
   onShowEmptyChange,
   minProbability,
   onMinProbabilityChange,
+  minOddsInput,
+  minOdds,
+  onMinOddsInputChange,
+  oddsFilterLoading,
+  oddsFilterError,
   matchingSelectionCount,
 }: MarketAnalyticsTableProps) {
   const totalRow: MarketTableRow = {
@@ -120,7 +130,15 @@ export function MarketAnalyticsTable({
     }
   }
 
-  const noProbabilityMatches = groups.length === 0 && minProbability > 0;
+  const activeFilterCount = [
+    minProbability > 0,
+    minOdds !== null,
+  ].filter(Boolean).length;
+  const noFilteredMatches = groups.length === 0 && activeFilterCount > 0;
+  const activeFilterLabels = [
+    minProbability > 0 ? `win probability of at least ${minProbability}%` : null,
+    minOdds !== null ? `picked odds of at least ${fmtOdds(minOdds)}` : null,
+  ].filter((label): label is string => label !== null);
 
   const labelFor = (row: FlatRow): ReactNode => {
     if (row.kind === 'total') {
@@ -327,25 +345,72 @@ export function MarketAnalyticsTable({
             </button>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="text-xs font-semibold text-slate-500">
-            Market win probability
-          </span>
-          <div
-            role="group"
-            aria-label="Filter markets by win probability"
-            className="inline-flex flex-wrap gap-1"
-          >
-            {MARKET_PROBABILITY_FILTERS.map((threshold) => (
-              <FilterChip
-                key={threshold}
-                label={threshold === 0 ? 'Any' : `≥${threshold}%`}
-                active={minProbability === threshold}
-                onClick={() => onMinProbabilityChange(threshold)}
-              />
-            ))}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-xs font-semibold text-slate-500">
+              Market win probability
+            </span>
+            <div
+              role="group"
+              aria-label="Filter markets by win probability"
+              className="inline-flex flex-wrap gap-1"
+            >
+              {MARKET_PROBABILITY_FILTERS.map((threshold) => (
+                <FilterChip
+                  key={threshold}
+                  label={threshold === 0 ? 'Any' : `≥${threshold}%`}
+                  active={minProbability === threshold}
+                  onClick={() => onMinProbabilityChange(threshold)}
+                />
+              ))}
+            </div>
           </div>
-          {minProbability > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="markets-min-odds"
+              className="text-xs font-semibold text-slate-500 cursor-pointer"
+            >
+              Odds
+            </label>
+            <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-200 bg-white focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/20">
+              <span
+                className="pl-2 text-sm text-slate-500"
+                aria-hidden="true"
+              >
+                ≥
+              </span>
+              <input
+                id="markets-min-odds"
+                type="number"
+                inputMode="decimal"
+                min="1"
+                step="0.05"
+                value={minOddsInput}
+                onChange={(event) =>
+                  onMinOddsInputChange(event.target.value)
+                }
+                placeholder="2.00"
+                aria-label="Minimum odds"
+                className="h-8 w-20 border-0 bg-transparent px-1.5 pr-2 text-sm font-mono tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              />
+            </div>
+            {minOddsInput !== '' && (
+              <button
+                type="button"
+                onClick={() => onMinOddsInputChange('')}
+                className="rounded px-1.5 py-1 text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                Any odds
+              </button>
+            )}
+            {oddsFilterLoading && (
+              <span className="text-xs text-slate-500">Updating…</span>
+            )}
+            {oddsFilterError && (
+              <span className="text-xs text-red-600">{oddsFilterError}</span>
+            )}
+          </div>
+          {activeFilterCount > 0 && (
             <span className="text-xs text-slate-600">
               {fmtCount(matchingSelectionCount)} matching selection
               {matchingSelectionCount === 1 ? '' : 's'}
@@ -354,17 +419,26 @@ export function MarketAnalyticsTable({
         </div>
       </div>
 
-      {noProbabilityMatches ? (
+      {noFilteredMatches ? (
         <EmptyState
-          title="No selections clear this probability floor"
-          description={`No market selection has a win probability of at least ${minProbability}%. Choose a lower floor to see more lines.`}
+          title={
+            activeFilterCount > 1
+              ? 'No selections clear these floors'
+              : minOdds !== null
+                ? 'No selections clear this odds floor'
+                : 'No selections clear this probability floor'
+          }
+          description={`No market selection has ${activeFilterLabels.join(' and ')}. Choose lower floors to see more lines.`}
           action={
             <button
               type="button"
-              onClick={() => onMinProbabilityChange(0)}
+              onClick={() => {
+                onMinProbabilityChange(0);
+                onMinOddsInputChange('');
+              }}
               className="text-sm font-semibold text-emerald-700 underline cursor-pointer"
             >
-              Show all probabilities
+              Clear filters
             </button>
           }
         />
@@ -445,9 +519,11 @@ export function MarketAnalyticsTable({
 
       <p className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
         Roll-up rows repeat their selections&apos; totals. Voids return the stake
-        and stay out of hit rate and ROI. Groups are collapsed by default —
-        click a heading to drill down. Click a column heading to sort. These are
-        single selections, not accumulators.
+        and stay out of hit rate and ROI. The Odds floor keeps only settled
+        picks taken at or above that price, then recalculates every row from
+        those picks. Groups are collapsed by default — click a heading to drill
+        down. Click a column heading to sort. These are single selections, not
+        accumulators.
       </p>
     </section>
   );

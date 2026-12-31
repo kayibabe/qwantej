@@ -8,6 +8,7 @@ export const SLATE_FILTER_PRESET_IDS = [
   'default',
   'safe',
   'value',
+  'value-now',
   'short',
   'probability',
 ] as const;
@@ -45,6 +46,12 @@ export const SLATE_FILTER_PRESETS: readonly SlateFilterPreset[] = [
     label: 'Model edge',
     description: 'At least +5 points of model edge over the book.',
     filters: { ...DEFAULT_SLATE_FILTER_STATE, minModelEdge: 5 },
+  },
+  {
+    id: 'value-now',
+    label: 'Best value now',
+    description: 'Positive model edge (+3 pts+) with a 50%+ fair chance.',
+    filters: { ...DEFAULT_SLATE_FILTER_STATE, minModelEdge: 3, minProbability: 50 },
   },
   {
     id: 'short',

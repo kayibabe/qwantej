@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getOddsMovement } from '../lib/oddsSnapshots.ts';
 import type { Request, Response } from 'express';
 import {
   analyzeFixture,
@@ -65,4 +66,20 @@ fixturesRouter.post('/analyze', async (req: Request, res: Response) => {
 fixturesRouter.post('/pick-records', async (req: Request, res: Response) => {
   const result = await getPickRecords(req.body);
   res.status(result.status).json(result.body);
+});
+
+fixturesRouter.get('/odds-movement', async (req: Request, res: Response) => {
+  const fixtureId = String(req.query.fixtureId || '');
+  const marketId = String(req.query.marketId || '');
+  if (!fixtureId || !marketId) {
+    res.status(400).json({ error: 'fixtureId and marketId are required.' });
+    return;
+  }
+  try {
+    const points = getOddsMovement(fixtureId, marketId, 30);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ fixtureId, marketId, points });
+  } catch (e) {
+    res.status(500).json({ error: e instanceof Error ? e.message : 'Failed to load odds movement.' });
+  }
 });

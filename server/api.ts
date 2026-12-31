@@ -38,6 +38,8 @@ import { getProbabilityCalibration } from './lib/probabilityCalibration.ts';
 import { applyFrameworkSlateControls } from './lib/frameworkSlate.ts';
 import { hydrateFromDecisionLog } from './lib/decisionReplay.ts';
 import { readDecisionFile } from './lib/frameworkDecisionLog.ts';
+import { recordOddsSnapshots, getOddsMovement } from './lib/oddsSnapshots.ts';
+import { evaluateAlertsForAllUsers } from './lib/alertsEngine.ts';
 import { buildMatchDetailPackage } from './lib/matchDetail.ts';
 import {
   cardsForecastForFixture,
@@ -1029,6 +1031,7 @@ export async function getTodayFixtures(
     // Archived slates drop derived framework output. Replaying the durable
     // decision log keeps the model probability, edge and EV on finished cards.
     fixtures = await hydrateFromDecisionLog(fixtures, requestedDate, decisionTime);
+    try { recordOddsSnapshots(fixtures); evaluateAlertsForAllUsers(fixtures); } catch (e) { console.warn('[odds-snapshots/alerts] failed', e); }
     const frameworkCaps = {
       stakedMarkets: fixtures.reduce(
         (count, fixture) =>
@@ -1597,7 +1600,12 @@ const researchHandlers = createResearchHandlers(getSlate);
 export const {
   getPickRecords,
   getPickAnalytics,
+  getMarketAnalytics,
   getSlateFilterPerformance,
+  getHitRateScreen,
+  getLockedRulesMonitorResult,
+  getAcca80Screen,
+  getRulebookScreen,
   getCombinationRoi,
   getGradeFilter,
   getPositiveReadMatches,

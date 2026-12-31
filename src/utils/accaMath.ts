@@ -566,7 +566,11 @@ export function formatTicketForCopy(
             return '';
           })()
         : '';
-      return `${idx + 1}. ${leg.homeTeam} vs ${leg.awayTeam} (${dateStr}${leg.kickoffTime}) — ${leg.marketLabel} @ ${leg.odds.toFixed(2)}${statusSuffix}`;
+      const market = fixture ? (fixture.allMarkets ?? fixture.markets).find((mm) => mm.id === leg.marketId) : undefined;
+      const close = market?.closingOdds;
+      const clv = typeof close === 'number' && close > 1 ? Math.round((leg.odds / close - 1) * 1000) / 10 : null;
+      const clvSuffix = clv === null ? '' : ` | CLV ${clv > 0 ? '+' : ''}${clv.toFixed(1)}% (${clv > 0 ? 'beat close' : clv < 0 ? 'lost to close' : 'matched'})`;
+      return `${idx + 1}. ${leg.homeTeam} vs ${leg.awayTeam} (${dateStr}${leg.kickoffTime}) — ${leg.marketLabel} @ ${leg.odds.toFixed(2)}${statusSuffix}${clvSuffix}`;
     }),
   ];
 

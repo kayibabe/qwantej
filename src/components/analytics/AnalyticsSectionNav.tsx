@@ -2,12 +2,18 @@ import { TabNav } from '../ui/TabNav.tsx';
 
 export const ANALYTICS_SECTIONS = [
   { id: 'summary', label: 'Summary' },
+  { id: 'performance', label: 'My Performance' },
   { id: 'featured', label: 'Featured' },
   { id: 'markets', label: 'Markets' },
+  { id: 'hit-rate', label: 'Hit-rate screen' },
+  { id: 'locked-rules', label: 'Locked rules' },
+  { id: 'acca-80', label: '80% acca' },
+  { id: 'rulebook', label: 'Rulebook' },
   { id: 'settled', label: 'Settled' },
   { id: 'filters', label: 'Slate filters' },
   { id: 'replay', label: 'Replay' },
   { id: 'research', label: 'Research evidence' },
+  { id: 'methodology', label: 'Methodology & safety' },
   { id: 'sources', label: 'Sources' },
 ] as const;
 

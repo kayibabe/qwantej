@@ -67,6 +67,21 @@ export interface PickAnalyticsDay {
   cumulativeMarkets: number;
 }
 
+/**
+ * Odds-filtered slice of the individual-markets analytics. The server rebuilds
+ * these rows from each archived pick whose own price clears `minOdds`, so the
+ * hit rate, P&L and ROI describe only settled picks taken at or above that
+ * price. `minOdds: null` is the unfiltered archive.
+ */
+export interface MarketAnalyticsResponse {
+  strategy: AccaStrategy;
+  generatedAt: string;
+  minOdds: number | null;
+  marketPicks: number;
+  marketsByType: MarketAnalyticsRow[];
+  marketsBySelection: MarketAnalyticsRow[];
+}
+
 export interface PickAnalyticsResponse {
   strategy: AccaStrategy;
   generatedAt: string;
@@ -683,5 +698,286 @@ export interface GradeFilterResponse {
   pickSummary: GradeFilterPickSummary;
   tickets: GradeFilterTicket[];
   ticketSummary: GradeFilterTicketSummary;
+  caveats: string[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Daily hit-rate screen                                               */
+/* ------------------------------------------------------------------ */
+
+/** Thresholds that decide which selection keys qualify historically. */
+export interface HitRateScreenCriteria {
+  /** Inclusive minimum historical hit rate, percent. */
+  minHitRate: number;
+  /** Inclusive minimum settled picks; 1001 means strictly more than 1,000. */
+  minPicks: number;
+  /** Inclusive minimum decimal odds applied to both history and today. */
+  minOdds: number;
+}
+
+export interface HitRateScreenMarket {
+  key: string;
+  label: string;
+  marketType: MarketType;
+  picks: number;
+  wins: number;
+  losses: number;
+  hitRate: number | null;
+  avgOdds: number | null;
+  stake: number;
+  returns: number;
+  pnl: number;
+  roi: number | null;
+  /** Fixtures on the reviewed matchday that offer this selection at the odds floor. */
+  matchCount: number;
+}
+
+export interface HitRateScreenPick {
+  fixtureId: string;
+  marketId: string;
+  marketLabel: string;
+  selectionKey: string;
+  selectionLabel: string;
+  marketType: MarketType;
+  odds: number;
+  impliedProbability: number;
+  fairProbability: number | null;
+  historicalHitRate: number | null;
+  historicalPicks: number;
+  historicalAvgOdds: number | null;
+  /** Settlement for the reviewed matchday fixture (Pending/Live when not finished). */
+  status: SettlementStatus;
+  /** Short factual explanation of how the market settled. */
+  resultDetail: string;
+  /** Return for 1 unit stake when settled; null while pending/live. */
+  payoutPerUnit: number | null;
+}
+
+export interface HitRateScreenMatch {
+  fixtureId: string;
+  homeTeam: string;
+  awayTeam: string;
+  competition: string;
+  country: string;
+  matchDate: string;
+  kickoffTime: string;
+  kickoffTimestamp: number | null;
+  status: Fixture['status'];
+  score: string | null;
+  picks: HitRateScreenPick[];
+}
+
+export interface HitRateScreenResponse {
+  dateIso: string;
+  source: 'archive' | 'live';
+  generatedAt: string;
+  criteria: HitRateScreenCriteria;
+  study: {
+    firstDateIso: string | null;
+    lastDateIso: string | null;
+    sampleDates: number;
+    samplePicks: number;
+  };
+  /** Matchday kept out of the historical study for out-of-sample labelling. */
+  excludedDateIso: string | null;
+  fixturesScanned: number;
+  fixturesWithMatches: number;
+  matchedPickCount: number;
+  qualifiedMarkets: HitRateScreenMarket[];
+  matches: HitRateScreenMatch[];
+  caveats: string[];
+}
+
+/* ------------------------------------------------------------------ */
+/* 80% hit-rate accumulator rule screen                               */
+/* ------------------------------------------------------------------ */
+
+export interface Acca80RuleStat {
+  key: string;
+  label: string;
+  marketType: MarketType;
+  minOdds: number;
+  maxOdds: number;
+  minHitRate: number;
+  minPicks: number;
+  note: string;
+  picks: number;
+  wins: number;
+  losses: number;
+  hitRate: number | null;
+  avgOdds: number | null;
+  roi: number | null;
+  qualified: boolean;
+  matchesToday: number;
+}
+
+export interface Acca80Pick {
+  fixtureId: string;
+  marketId: string;
+  marketLabel: string;
+  selectionKey: string;
+  selectionLabel: string;
+  marketType: MarketType;
+  odds: number;
+  historicalHitRate: number | null;
+  historicalPicks: number;
+  historicalAvgOdds: number | null;
+  historicalRoi: number | null;
+  ruleMinOdds: number;
+  ruleMaxOdds: number;
+  status: SettlementStatus;
+  resultDetail: string;
+  payoutPerUnit: number | null;
+}
+
+export interface Acca80Match {
+  fixtureId: string;
+  homeTeam: string;
+  awayTeam: string;
+  competition: string;
+  country: string;
+  matchDate: string;
+  kickoffTime: string;
+  kickoffTimestamp: number | null;
+  status: Fixture['status'];
+  score: string | null;
+  picks: Acca80Pick[];
+}
+
+export interface Acca80ScreenResponse {
+  dateIso: string;
+  source: 'archive' | 'live';
+  generatedAt: string;
+  study: { firstDateIso: string | null; lastDateIso: string | null; sampleDates: number; samplePicks: number };
+  excludedDateIso: string | null;
+  fixturesScanned: number;
+  fixturesWithMatches: number;
+  matchedPickCount: number;
+  rules: Acca80RuleStat[];
+  matches: Acca80Match[];
+  caveats: string[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Qualified Acca Rulebook (merged: 80% windows + locked guards +     */
+/* hit-rate qualification + locked-rules monitor)                     */
+/* ------------------------------------------------------------------ */
+
+export interface RulebookContextGuards {
+  minTotalXg?: number;
+  maxTotalXg?: number;
+  minSideXg?: number;
+  maxXgGap?: number;
+  /** When set, only these league IDs are allowed (top-5 style). */
+  allowedLeagueIds?: number[];
+  excludeFriendly?: boolean;
+  excludeSmallVolatile?: boolean;
+  /** Extra top-5 tightening: max total xG when league is in allowedLeagueIds. */
+  top5MaxTotalXg?: number;
+  /** Extra top-5 tightening: max total xG when odds below this threshold. */
+  top5MaxTotalXgWhenOddsBelow?: { odds: number; maxTotalXg: number };
+}
+
+export interface RulebookRule {
+  id: string;
+  key: string;
+  label: string;
+  marketType: MarketType;
+  minOdds: number;
+  maxOdds: number;
+  minHitRate: number;
+  minPicks: number;
+  note: string;
+  version: string;
+  guards?: RulebookContextGuards;
+}
+
+export interface RulebookRuleStat extends RulebookRule {
+  picks: number;
+  wins: number;
+  losses: number;
+  hitRate: number | null;
+  avgOdds: number | null;
+  roi: number | null;
+  pnl: number;
+  breakEvenHitRate: number | null;
+  qualified: boolean;
+  matchesToday: number;
+}
+
+export interface RulebookPick {
+  fixtureId: string;
+  marketId: string;
+  marketLabel: string;
+  selectionKey: string;
+  selectionLabel: string;
+  marketType: MarketType;
+  odds: number;
+  ruleId: string;
+  ruleVersion: string;
+  historicalHitRate: number | null;
+  historicalPicks: number;
+  historicalAvgOdds: number | null;
+  historicalRoi: number | null;
+  breakEvenHitRate: number | null;
+  ruleMinOdds: number;
+  ruleMaxOdds: number;
+  status: SettlementStatus;
+  resultDetail: string;
+  payoutPerUnit: number | null;
+  context?: {
+    xgHome: number | null;
+    xgAway: number | null;
+    totalXg: number | null;
+    minXg: number | null;
+    xgGap: number | null;
+  };
+}
+
+export interface RulebookMatch {
+  fixtureId: string;
+  homeTeam: string;
+  awayTeam: string;
+  competition: string;
+  country: string;
+  matchDate: string;
+  kickoffTime: string;
+  kickoffTimestamp: number | null;
+  status: Fixture['status'];
+  score: string | null;
+  picks: RulebookPick[];
+}
+
+export interface RulebookMonitorDay {
+  dateIso: string;
+  picks: number;
+  settled: number;
+  wins: number;
+  losses: number;
+  hitRate: number | null;
+  avgOdds: number | null;
+  roi: number | null;
+  pnl: number;
+  pending: number;
+}
+
+export interface RulebookScreenResponse {
+  dateIso: string;
+  source: 'archive' | 'live';
+  generatedAt: string;
+  rulebookVersion: string;
+  study: { firstDateIso: string | null; lastDateIso: string | null; sampleDates: number; samplePicks: number };
+  excludedDateIso: string | null;
+  fixturesScanned: number;
+  fixturesWithMatches: number;
+  matchedPickCount: number;
+  rules: RulebookRuleStat[];
+  matches: RulebookMatch[];
+  monitor: {
+    fromDate: string | null;
+    toDate: string | null;
+    days: RulebookMonitorDay[];
+    totals: RulebookMonitorDay;
+  };
   caveats: string[];
 }

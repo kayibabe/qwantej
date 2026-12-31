@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { apiFetch } from '../utils/api.ts';
 import { Check, Copy, FolderOpen, Trash2, X } from 'lucide-react';
 import type {
   AccaLeg,
@@ -16,6 +17,7 @@ import {
   fmtMwk,
   fmtOdds,
   fmtPercent,
+  fmtSignedPercent,
 } from '../utils/format.ts';
 import { groupLegsByFixture } from '../utils/savedTicketGroups.ts';
 import { settlementTone } from '../utils/uiTone.ts';
@@ -60,6 +62,26 @@ function legCounts(settlement: TicketSettlementSummary) {
   ].filter((entry) => entry.count > 0);
 }
 
+function clvForLeg(leg: AccaLeg, fixture: Fixture | undefined): { pct: number; close: number } | null {
+  if (!fixture) return null;
+  const market = (fixture.allMarkets ?? fixture.markets).find((m) => m.id === leg.marketId);
+  const close = market?.closingOdds;
+  if (typeof close !== 'number' || !(close > 1) || !(leg.odds > 1)) return null;
+  return { pct: Math.round((leg.odds / close - 1) * 1000) / 10, close };
+}
+
+function clvTone(pct: number): string {
+  if (pct > 0) return 'text-emerald-700';
+  if (pct < 0) return 'text-red-600';
+  return 'text-slate-500';
+}
+
+function clvLabel(pct: number): string {
+  if (pct > 0) return 'Beat close';
+  if (pct < 0) return 'Lost to close';
+  return 'Matched close';
+}
+
 export function SavedTicketCard({
   ticket,
   pool,
@@ -76,6 +98,7 @@ export function SavedTicketCard({
   const [confirmLoad, setConfirmLoad] = useState(false);
   const [editingStake, setEditingStake] = useState(false);
   const [stakeDraft, setStakeDraft] = useState('');
+  const [shareCopied, setShareCopied] = useState(false);
 
   const commitStake = () => {
     const parsed = Number(stakeDraft);
@@ -93,6 +116,14 @@ export function SavedTicketCard({
     ticket.stake,
     ticket.totalOdds
   );
+  const clvValues = ticket.legs
+    .map((leg) => clvForLeg(leg, fixtureMap.get(leg.fixtureId)))
+    .filter((v): v is { pct: number; close: number } => v !== null);
+  const avgClv =
+    clvValues.length > 0
+      ? Math.round((clvValues.reduce((sum, v) => sum + v.pct, 0) / clvValues.length) * 10) / 10
+      : null;
+  const clvBeat = clvValues.filter((v) => v.pct > 0).length;
 
   return (
     <article
@@ -156,6 +187,20 @@ export function SavedTicketCard({
 
           <button
             type="button"
+            onClick={async () => {
+              try {
+                const data = await apiFetch<{url:string}>(`/api/tickets/share/${encodeURIComponent(ticket.id)}`, { method: 'POST' });
+                await navigator.clipboard.writeText(window.location.origin + data.url);
+                setShareCopied(true); setTimeout(() => setShareCopied(false), 2000);
+              } catch {}
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+          >
+            <span>{shareCopied ? 'Link copied' : 'Share link'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setConfirmLoad(false);
               setConfirmDelete(true);
@@ -215,7 +260,7 @@ export function SavedTicketCard({
       {/* Figures and result counts stay in one neutral band. */}
       <div
         aria-label="Ticket figures"
-        className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-mono tabular-nums sm:grid-cols-4"
+        className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-mono tabular-nums sm:grid-cols-3 lg:grid-cols-5"
       >
         <div>
           <span className="text-slate-500">Total odds: </span>
@@ -303,6 +348,16 @@ export function SavedTicketCard({
             </span>
           ))}
         </div>
+        <div>
+          <span className="text-slate-500">CLV: </span>
+          {avgClv === null ? (
+            <span className="font-semibold text-slate-400">No close yet</span>
+          ) : (
+            <span className={`font-semibold ${clvTone(avgClv)}`} title={`${clvBeat}/${clvValues.length} legs beat the closing price`}>
+              {fmtSignedPercent(avgClv, 1)} <span className="font-normal text-slate-500">({clvLabel(avgClv)})</span>
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Selections and their results are grouped by match, one card per match. */}
@@ -362,17 +417,23 @@ export function SavedTicketCard({
                             marketType: leg.marketType,
                           })
                         : 'Pending';
+                      const clv = clvForLeg(leg, matched);
 
                       return (
                         <span
                           key={leg.marketId}
                           className="flex items-center justify-between gap-2"
                         >
-                          <span className="truncate" title={leg.marketLabel}>
+                          <span className="min-w-0 truncate" title={leg.marketLabel}>
                             <MarketLabelText
                               label={leg.marketLabel}
                               marketType={leg.marketType}
                             />
+                            {clv && (
+                              <span className={`block text-[11px] font-medium ${clvTone(clv.pct)}`}>
+                                CLV {fmtSignedPercent(clv.pct, 1)} <span className="font-normal text-slate-500">({clvLabel(clv.pct)})</span>
+                              </span>
+                            )}
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
                             <SettlementLabel status={legStatus} />
@@ -386,6 +447,11 @@ export function SavedTicketCard({
                                   title="Margin-adjusted win probability"
                                 >
                                   {fmtPercent(leg.fairProbability)}
+                                </span>
+                              )}
+                              {clv && (
+                                <span className="block font-mono text-[11px] text-slate-500 tabular-nums" title={`Closing price: ${fmtOdds(clv.close)}`}>
+                                  close {fmtOdds(clv.close)}
                                 </span>
                               )}
                             </span>

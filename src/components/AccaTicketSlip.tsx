@@ -36,10 +36,6 @@ import {
 } from '../utils/leaguePosition.ts';
 import { noQualifiedPicksCopy } from '../utils/frameworkAvailability.ts';
 import { isPreMatchFixture } from '../utils/priceQuality.ts';
-import {
-  TICKET_STRATEGY_OPTIONS,
-  TICKET_TARGET_ODDS_OPTIONS,
-} from '../utils/ticketControls.ts';
 import { guardTicket, MAX_RECOMMENDED_LEGS } from '../utils/ticketGuard.ts';
 import { MATCH_METRIC_TONE } from '../utils/uiTone.ts';
 import {
@@ -65,8 +61,6 @@ interface AccaTicketSlipProps {
   framework?: FrameworkSlateSummary;
   stake: number;
   onChangeStake: (stake: number) => void;
-  onChangeStrategy: (strategy: AccaStrategy) => void;
-  onChangeMinOdds: (minOdds: number) => void;
   onApplyShape: (shape: TicketShape) => void;
   onRemoveLeg: (fixtureId: string) => void;
   onToggleLock: (fixtureId: string) => void;
@@ -92,8 +86,7 @@ interface AccaTicketSlipProps {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
-const STRATEGIES = TICKET_STRATEGY_OPTIONS;
-const TARGET_ODDS_OPTIONS = TICKET_TARGET_ODDS_OPTIONS;
+const MARKET_SHAPES = TICKET_SHAPES.filter((shape) => shape.marketTier != null);
 
 export function AccaTicketSlip({
   legs,
@@ -106,8 +99,6 @@ export function AccaTicketSlip({
   framework,
   stake,
   onChangeStake,
-  onChangeStrategy,
-  onChangeMinOdds,
   onApplyShape,
   onRemoveLeg,
   onToggleLock,
@@ -321,7 +312,6 @@ export function AccaTicketSlip({
           </div>
         </div>
 
-        {/* Ticket shape: picks strategy and target together */}
         <div className="space-y-1">
           <span
             id="ticket-shape-label"
@@ -334,7 +324,7 @@ export function AccaTicketSlip({
             aria-labelledby="ticket-shape-label"
             className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-0.5"
           >
-            {TICKET_SHAPES.map((shape) => {
+            {MARKET_SHAPES.map((shape) => {
               const active = activeShape?.id === shape.id;
               return (
                 <button
@@ -354,64 +344,6 @@ export function AccaTicketSlip({
                 </button>
               );
             })}
-            {!activeShape && (
-              <span
-                role="tab"
-                aria-selected="true"
-                tabIndex={-1}
-                title="The current strategy and target match no preset"
-                className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-slate-900 shadow-xs"
-              >
-                Custom
-              </span>
-            )}
-          </div>
-          <p className="text-xs leading-snug text-slate-600">
-            {activeShape?.description ??
-              'Custom shape. The target decides how many legs are needed; the guard still grades the result.'}
-          </p>
-        </div>
-
-        {/* Strategy & Minimum Odds Threshold */}
-        <div className="space-y-2">
-          <div className="space-y-1">
-            <span className="text-sm font-medium text-slate-600">Strategy</span>
-            <div className="flex flex-wrap items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
-              {STRATEGIES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => onChangeStrategy(s.id)}
-                  className={`px-2 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                    strategy === s.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium text-slate-600">Min Odds</span>
-            <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
-              {TARGET_ODDS_OPTIONS.map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => onChangeMinOdds(val)}
-                  className={`px-2.5 py-1 text-xs font-mono font-medium rounded-md transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
-                    minOdds === val
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {val.toFixed(2)}+
-                </button>
-              ))}
-            </div>
           </div>
         </div>
       </div>

@@ -77,7 +77,8 @@ function marketChipLabels(container: HTMLElement): string[] {
 
 async function renderView(
   initial: Partial<SlateFilterState> = {},
-  rowOverrides?: ScoredPickRow[]
+  rowOverrides?: ScoredPickRow[],
+  options: { mode?: 'top' | 'scored' } = {}
 ): Promise<{
   container: HTMLElement;
   calls: SlateFilterState[];
@@ -123,6 +124,12 @@ async function renderView(
   await act(async () => {
     root.render(h(ScoredPicksView, props()));
   });
+  // These tests exercise the scored pick-list controls; switch to that mode.
+  if (options.mode !== 'top') {
+    await act(async () => {
+      buttonByText(container, 'Pick list').click();
+    });
+  }
 
   // The app is the state owner: fold the last emitted state back in the way
   // App does before the next click.

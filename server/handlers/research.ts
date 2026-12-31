@@ -2,6 +2,8 @@ import type {
   AnalyticsRefreshResult,
   CombinationRoiResponse,
   GradeFilterResponse,
+  HitRateScreenResponse,
+  MarketAnalyticsResponse,
   PickAnalyticsResponse,
   PositiveReadMatchesResponse,
   QualifiedPicksResponse,
@@ -26,8 +28,19 @@ import {
 } from '../lib/positiveReadMatches.ts';
 import { refreshAnalyticsArchives } from '../lib/analyticsRefresh.ts';
 import { computePickRecords } from '../lib/pickRecord.ts';
-import { computePickAnalytics } from '../lib/pickAnalytics.ts';
+import {
+  computeMarketAnalytics,
+  computePickAnalytics,
+} from '../lib/pickAnalytics.ts';
 import { computeSlateFilterPerformance } from '../lib/slateFilterPerformance.ts';
+import {
+  buildHitRateScreenResponse,
+  DEFAULT_HIT_RATE_CRITERIA,
+  loadHitRateSamples,
+} from '../lib/hitRateScreen.ts';
+import { getLockedRulesMonitor, getLockedRulesForSlateDate } from '../lib/lockedRulesMonitor.ts';
+import { buildAcca80ScreenResponse } from '../lib/acca80Screen.ts';
+import { buildRulebookScreenResponse } from '../lib/rulebook.ts';
 import { computeTicketAnalytics } from '../lib/ticketAnalytics.ts';
 import { computeCombinationRoi } from '../lib/combinationRoi.ts';
 import { computeGradeFilter } from '../lib/gradeFilter.ts';
@@ -110,6 +123,47 @@ export function createResearchHandlers(getSlate: SlateLoader) {
     }
   }
 
+  /**
+   * Individual-markets table, optionally rebuilt for picks whose own archived
+   * odds clear `minOdds`. Uses the same cached scan as `/api/analytics/picks`.
+   */
+  async function getMarketAnalytics(
+    body: unknown
+  ): Promise<ApiResult<MarketAnalyticsResponse | ErrorBody>> {
+    const source =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {};
+    const strategy = isAccaStrategy(source.strategy) ? source.strategy : 'balanced';
+    const force = source.force === true;
+    const prematchOnly = source.prematchOnly !== false;
+    const rawMinOdds = source.minOdds;
+    const parsedMinOdds =
+      typeof rawMinOdds === 'number'
+        ? rawMinOdds
+        : typeof rawMinOdds === 'string' && rawMinOdds.trim() !== ''
+          ? Number(rawMinOdds)
+          : null;
+    const minOdds =
+      parsedMinOdds !== null &&
+      Number.isFinite(parsedMinOdds) &&
+      parsedMinOdds > 0
+        ? parsedMinOdds
+        : null;
+    try {
+      return ok(
+        await computeMarketAnalytics(strategy, {
+          prematchOnly,
+          minOdds,
+          force,
+        })
+      );
+    } catch (error) {
+      console.error('Error computing market analytics:', error);
+      return fail(500, errorMessage(error, 'Failed to build market analytics.'));
+    }
+  }
+
   /** Match Slate performance at the requested fair-probability filter floors. */
   async function getSlateFilterPerformance(
     body: unknown
@@ -126,6 +180,106 @@ export function createResearchHandlers(getSlate: SlateLoader) {
         500,
         errorMessage(error, 'Failed to build Match Slate filter performance.')
       );
+    }
+  }
+
+  /**
+   * Daily 80% hit-rate accumulator-rule screen. Uses per-market odds windows
+   * (from the 80% study) and excludes the reviewed matchday from history.
+   */
+  async function getAcca80Screen(
+    body: unknown
+  ): Promise<ApiResult<import('../../src/types/analytics.ts').Acca80ScreenResponse | ErrorBody>> {
+    const source = asRecord(body);
+    const force = source.force === true;
+    const live = source.live === true;
+    const requestedDate = asDateIso(source.dateIso);
+    try {
+      const archiveDates = await listArchivedSlateDates();
+      const availableDates = archiveDates.slice(0, 30);
+      const dateIso = requestedDate ?? availableDates[0] ?? getTodayIsoDate();
+      const fixtures = live
+        ? (await getSlate(dateIso, force)).fixtures
+        : (await readArchivedSlate(dateIso))?.fixtures ?? [];
+      return ok(await buildAcca80ScreenResponse({ dateIso, source: live ? 'live' : 'archive', fixtures, force }));
+    } catch (error) {
+      console.error('Error building 80% acca screen:', error);
+      return fail(500, errorMessage(error, 'Could not build the 80% acca screen.'));
+    }
+  }
+
+  /**
+   * Qualified Acca Rulebook: merged screen + monitor.
+   * 80% acca odds windows + locked-rules context guards, qualified by
+   * historical hit rate (reviewed day excluded). Includes break-even/ROI and
+   * a retrospective monitor across archived slates.
+   */
+  async function getRulebookScreen(
+    body: unknown
+  ): Promise<ApiResult<import('../../src/types/analytics.ts').RulebookScreenResponse | ErrorBody>> {
+    const source = asRecord(body);
+    const force = source.force === true;
+    const live = source.live === true;
+    const requestedDate = asDateIso(source.dateIso);
+    try {
+      const archiveDates = await listArchivedSlateDates();
+      const availableDates = archiveDates.slice(0, 30);
+      const dateIso = requestedDate ?? availableDates[0] ?? getTodayIsoDate();
+      const fixtures = live
+        ? (await getSlate(dateIso, force)).fixtures
+        : (await readArchivedSlate(dateIso))?.fixtures ?? [];
+      return ok(await buildRulebookScreenResponse({ dateIso, source: live ? 'live' : 'archive', fixtures, force }));
+    } catch (error) {
+      console.error('Error building rulebook screen:', error);
+      return fail(500, errorMessage(error, 'Could not build the rulebook screen.'));
+    }
+  }
+
+  /**
+   * Daily screen of matches that offer markets with a historically strong hit
+   * rate at the configured odds floor. Uses all archived market parameters and
+   * excludes the reviewed matchday from the study (out-of-sample labels).
+   * Descriptive research, not a value/edge signal.
+   */
+  async function getHitRateScreen(
+    body: unknown
+  ): Promise<ApiResult<HitRateScreenResponse | ErrorBody>> {
+    const source = asRecord(body);
+    const force = source.force === true;
+    const live = source.live === true;
+    const requestedDate = asDateIso(source.dateIso);
+    const minHitRate =
+      typeof source.minHitRate === 'number' && Number.isFinite(source.minHitRate)
+        ? Math.min(100, Math.max(0, source.minHitRate))
+        : DEFAULT_HIT_RATE_CRITERIA.minHitRate;
+    const minPicks =
+      typeof source.minPicks === 'number' && Number.isFinite(source.minPicks)
+        ? Math.max(1, Math.round(source.minPicks))
+        : DEFAULT_HIT_RATE_CRITERIA.minPicks;
+    const minOdds =
+      typeof source.minOdds === 'number' && Number.isFinite(source.minOdds)
+        ? Math.max(1.01, source.minOdds)
+        : DEFAULT_HIT_RATE_CRITERIA.minOdds;
+    try {
+      const archiveDates = await listArchivedSlateDates();
+      const availableDates = archiveDates.slice(0, 30);
+      const dateIso = requestedDate ?? availableDates[0] ?? getTodayIsoDate();
+      const samples = await loadHitRateSamples(force);
+      const fixtures = live
+        ? (await getSlate(dateIso, force)).fixtures
+        : (await readArchivedSlate(dateIso))?.fixtures ?? [];
+      return ok(
+        buildHitRateScreenResponse({
+          dateIso,
+          source: live ? 'live' : 'archive',
+          fixtures,
+          samples,
+          criteria: { minHitRate, minPicks, minOdds },
+        })
+      );
+    } catch (error) {
+      console.error('Error building hit-rate screen:', error);
+      return fail(500, errorMessage(error, 'Could not build the hit-rate screen.'));
     }
   }
 
@@ -470,10 +624,36 @@ export function createResearchHandlers(getSlate: SlateLoader) {
       return fail(500, errorMessage(error, 'Could not build the ROI accumulator.'));
     }
   }
+  async function getLockedRulesMonitorResult(
+    body: unknown
+  ): Promise<ApiResult<any>> {
+    const source = asRecord(body);
+    const fromDate = asDateIso(source.fromDate) ?? asDateIso(source.from);
+    const toDate = asDateIso(source.toDate) ?? asDateIso(source.to);
+    const includeLegs = source.includeLegs !== false;
+    const live = source.live === true;
+    const dateIso = asDateIso(source.dateIso) ?? (fromDate && fromDate === toDate ? fromDate : null);
+    try {
+      if (live && dateIso) {
+        const slate = await getSlate(dateIso, source.force === true);
+        return ok(await getLockedRulesForSlateDate({ dateIso, fixtures: slate.fixtures }));
+      }
+      return ok(await getLockedRulesMonitor({ fromDate, toDate, includeLegs }));
+    } catch (error) {
+      console.error('Error building locked-rules monitor:', error);
+      return fail(500, errorMessage(error, 'Could not build the locked-rules monitor.'));
+    }
+  }
+
   return {
     getPickRecords,
     getPickAnalytics,
+    getMarketAnalytics,
     getSlateFilterPerformance,
+    getHitRateScreen,
+    getLockedRulesMonitorResult,
+    getAcca80Screen,
+    getRulebookScreen,
     getCombinationRoi,
     getGradeFilter,
     getPositiveReadMatches,

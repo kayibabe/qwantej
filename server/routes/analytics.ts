@@ -2,12 +2,17 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import {
   buildRoiAccaTicket,
+  getAcca80Screen,
   getCombinationRoi,
   getGradeFilter,
+  getHitRateScreen,
+  getLockedRulesMonitorResult,
+  getMarketAnalytics,
   getPickAnalytics,
   getPositiveReadMatches,
   getQualifiedPicks,
   getRoiRegistry,
+  getRulebookScreen,
   getSlateFilterPerformance,
   getTicketAnalytics,
   refreshAnalytics,
@@ -21,8 +26,33 @@ analyticsRouter.post('/picks', async (req: Request, res: Response) => {
   res.status(result.status).json(result.body);
 });
 
+analyticsRouter.post('/markets', async (req: Request, res: Response) => {
+  const result = await getMarketAnalytics(req.body);
+  res.status(result.status).json(result.body);
+});
+
 analyticsRouter.post('/slate-filters', async (req: Request, res: Response) => {
   const result = await getSlateFilterPerformance(req.body);
+  res.status(result.status).json(result.body);
+});
+
+analyticsRouter.post('/hit-rate-screen', async (req: Request, res: Response) => {
+  const result = await getHitRateScreen(req.body);
+  res.status(result.status).json(result.body);
+});
+
+analyticsRouter.post('/locked-rules', async (req: Request, res: Response) => {
+  const result = await getLockedRulesMonitorResult(req.body);
+  res.status(result.status).json(result.body);
+});
+
+analyticsRouter.post('/acca-80-screen', async (req: Request, res: Response) => {
+  const result = await getAcca80Screen(req.body);
+  res.status(result.status).json(result.body);
+});
+
+analyticsRouter.post('/rulebook', async (req: Request, res: Response) => {
+  const result = await getRulebookScreen(req.body);
   res.status(result.status).json(result.body);
 });
 

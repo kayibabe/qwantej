@@ -4,7 +4,11 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { makeFixture, makeMarket } from '../../src/utils/testFactories.ts';
-import { computePickAnalytics } from './pickAnalytics.ts';
+import {
+  computeMarketAnalytics,
+  computePickAnalytics,
+} from './pickAnalytics.ts';
+import { clearAnalyticsCaches } from './cache.ts';
 
 async function useArchiveDir(t: { after: (fn: () => Promise<void>) => void }) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'qwantej-analytics-'));
@@ -154,6 +158,105 @@ test('pick analytics prices featured picks and individual markets at one flat un
   const lostSample = samples.find((row) => row.fixtureId === 'm2');
   assert.ok(lostSample);
   assert.equal(lostSample.status, 'Lost');
+});
+
+test('odds floor re-settles the picks taken at or above that price', async (t) => {
+  const dir = await useArchiveDir(t);
+
+  const first = makeFixture({
+    id: 'o1',
+    homeTeam: 'Alpha',
+    awayTeam: 'Beta',
+    score: { home: 2, away: 1 },
+    recommendedPickId: 'o1-1x2-h',
+    priceQuality: 'prematch',
+    markets: [
+      makeMarket('o1-1x2-h', 1.5, '1X2', 'Alpha Win'),
+      makeMarket('o1-1x2-a', 3.0, '1X2', 'Beta Win'),
+      makeMarket('o1-ou-25', 2.1, 'Goals', 'Over 2.5 Goals'),
+      makeMarket('o1-ou-u25', 1.75, 'Goals', 'Under 2.5 Goals'),
+    ],
+  });
+  const second = makeFixture({
+    id: 'o2',
+    homeTeam: 'Gamma',
+    awayTeam: 'Delta',
+    score: { home: 1, away: 2 },
+    recommendedPickId: 'o2-1x2-a',
+    priceQuality: 'prematch',
+    markets: [
+      makeMarket('o2-1x2-h', 2.6, '1X2', 'Gamma Win'),
+      makeMarket('o2-1x2-a', 2.4, '1X2', 'Delta Win'),
+      makeMarket('o2-ou-25', 1.9, 'Goals', 'Over 2.5 Goals'),
+    ],
+  });
+
+  await fs.writeFile(
+    path.join(dir, '2026-06-01.json'),
+    JSON.stringify({
+      dateIso: '2026-06-01',
+      capturedAt: '2026-06-01T10:00:00.000Z',
+      updatedAt: '2026-06-01T22:00:00.000Z',
+      fixtures: [first, second],
+    })
+  );
+
+  const filtered = await computeMarketAnalytics('balanced', {
+    force: true,
+    minOdds: 2.1,
+  });
+
+  assert.equal(filtered.minOdds, 2.1);
+  assert.equal(filtered.marketPicks, 4);
+  const selections = new Map(
+    filtered.marketsBySelection.map((row) => [row.key, row])
+  );
+  assert.equal(selections.has('GOALS-U2.5'), false);
+  assert.deepEqual(
+    ['1X2-H', '1X2-A', 'GOALS-O2.5'].map((key) => {
+      const row = selections.get(key);
+      return [
+        key,
+        row?.settled,
+        row?.wins,
+        row?.losses,
+        row?.netPnl,
+        row?.roi,
+        row?.avgOdds,
+      ];
+    }),
+    [
+      ['1X2-H', 1, 0, 1, -1, -100, 2.6],
+      ['1X2-A', 2, 1, 1, 0.4, 20, 2.7],
+      ['GOALS-O2.5', 1, 1, 0, 1.1, 110, 2.1],
+    ]
+  );
+  assert.deepEqual(
+    filtered.marketsByType.map((row) => [
+      row.key,
+      row.settled,
+      row.wins,
+      row.losses,
+      row.netPnl,
+      row.roi,
+      row.avgOdds,
+    ]),
+    [
+      ['1X2', 3, 1, 2, -0.6, -20, 2.67],
+      ['Goals', 1, 1, 0, 1.1, 110, 2.1],
+    ]
+  );
+
+  // Clearing the floor returns the unfiltered archive totals.
+  const unfiltered = await computeMarketAnalytics('balanced', {
+    minOdds: null,
+  });
+  assert.equal(unfiltered.minOdds, null);
+  assert.equal(unfiltered.marketPicks, 7);
+  assert.ok(
+    unfiltered.marketsBySelection.some((row) => row.key === 'GOALS-U2.5')
+  );
+  clearAnalyticsCaches();
 });
 
 test('selections use canonical keys and read the full priced ladder', async (t) => {

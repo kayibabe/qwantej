@@ -4,7 +4,7 @@ import type { FamilyRecord, ScoredPickRow } from '../../utils/slateDesk.ts';
 import { DEFAULT_FRAMEWORK_CONFIG, type SuitabilityFlag } from '../../framework/config.ts';
 import { ticketPolicyFor } from '../../utils/marketPolicy.ts';
 import { frameworkDecisionCopy } from '../../utils/frameworkCopy.ts';
-import { fmtClockTime, fmtFixed, fmtPercent } from '../../utils/format.ts';
+import { fmtClockTime, fmtFixed, fmtOdds, fmtPercent } from '../../utils/format.ts';
 import { ODDS_FORMAT_HEADER, formatOddsValue } from '../../utils/oddsFormat.ts';
 import { InfoHint } from '../ui/DataCard.tsx';
 import { useOddsFormat } from '../ui/OddsFormat.tsx';
@@ -232,6 +232,11 @@ export function ScoredPickList({
                       <span className="text-[10px] tabular-nums text-slate-500">
                         {priceBook} · {priceAge}
                       </span>
+                      {typeof row.market.closingOdds === 'number' && row.market.closingOdds > 1 && (
+                        <span className={`text-[10px] tabular-nums ${row.odds > row.market.closingOdds ? 'text-emerald-700' : row.odds < row.market.closingOdds ? 'text-red-600' : 'text-slate-500'}`} title="Closing price">
+                          close {formatOddsValue(row.market.closingOdds, format)} ({row.odds > row.market.closingOdds ? 'beat' : row.odds < row.market.closingOdds ? 'lost' : 'matched'})
+                        </span>
+                      )}
                     </span>
                   </RecordField>
                   <RecordField
@@ -259,6 +264,11 @@ export function ScoredPickList({
                     <span className="whitespace-nowrap font-mono text-xs tabular-nums text-slate-600">
                       {fmtPercent(row.bookProbability, 0)}
                     </span>
+                    {row.bookProbability && row.bookProbability > 0 && (
+                      <span className="block text-[10px] tabular-nums text-slate-500">
+                        fair {fmtOdds(100 / row.bookProbability)}
+                      </span>
+                    )}
                   </RecordField>
                   <RecordField
                     label={
@@ -276,6 +286,11 @@ export function ScoredPickList({
                     >
                       {fmtFixed(row.edgePts, 1, { sign: true })}
                     </span>
+                    {row.edgePts !== null && row.edgePts > 0 && row.bookProbability && row.bookProbability > 0 && (
+                      <span className="ml-1 text-[11px] font-medium text-emerald-700" title="Price is above no-vig fair odds">
+                        +EV
+                      </span>
+                    )}
                   </RecordField>
                   <RecordField label="Stake" align="right" inline>
                     <span className="whitespace-nowrap font-mono text-xs tabular-nums text-slate-700">

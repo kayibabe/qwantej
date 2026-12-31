@@ -8,8 +8,12 @@ import { getHealth, publishRefreshedResults } from './server/api.ts';
 import { getApiFootballLimits } from './server/lib/apiFootball.ts';
 import { createRateLimiter } from './server/lib/cache.ts';
 import { settlePendingResults } from './server/lib/resultSettlement.ts';
+import { attachUser, requireAuth, requirePlan, requireSameOrigin } from './server/lib/auth.ts';
 import { aiRouter } from './server/routes/ai.ts';
 import { analyticsRouter } from './server/routes/analytics.ts';
+import { authRouter } from './server/routes/auth.ts';
+import { billingRouter } from './server/routes/billing.ts';
+import { alertsRouter } from './server/routes/alerts.ts';
 import { fixturesRouter } from './server/routes/fixtures.ts';
 import { ledgerRouter } from './server/routes/ledger.ts';
 import { ticketsRouter } from './server/routes/tickets.ts';
@@ -103,6 +107,8 @@ async function createServer() {
   app.set('trust proxy', 1);
   // Saved-ticket backups can carry hundreds of slips; other routes stay tiny.
   app.use(express.json({ limit: '1mb' }));
+  app.use(attachUser);
+  app.use('/api', requireSameOrigin);
 
   app.get('/api/health', (_req, res) => {
     const result = getHealth();
@@ -120,8 +126,18 @@ async function createServer() {
     fixturesRouter
   );
 
+  app.use('/api/auth', createRateLimiter({ windowMs: 60_000, max: 20, message: 'Too many auth attempts. Please wait a moment.' }), authRouter);
+  app.use('/api/billing', billingRouter);
+  app.use('/api/alerts', alertsRouter);
   app.use('/api/analytics', analyticsRouter);
-  app.use('/api/ai', aiRouter);
+  const maybeRequirePro = (req:any,res:any,next:any) => {
+    if (process.env.QWANTEJ_AUTH_DISABLED === '1') return next();
+    if (!req.user) { res.status(401).json({ error: 'Sign in required.' }); return; }
+    const rank:any = { free: 0, pro: 1, admin: 2 };
+    if ((rank[req.user.role] ?? 0) < 1) { res.status(403).json({ error: 'Pro plan required.', code: 'PLAN_REQUIRED' }); return; }
+    next();
+  };
+  app.use('/api/ai', maybeRequirePro, aiRouter);
   app.use('/api/ledger', ledgerRouter);
   app.use('/api/tickets', ticketsRouter);
 

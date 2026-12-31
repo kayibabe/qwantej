@@ -9,6 +9,7 @@ import type {
   FeaturedAnalyticsRow,
   FeaturedPickSample,
   FeaturedPickSource,
+  MarketAnalyticsResponse,
   MarketAnalyticsRow,
   PickAnalyticsDay,
   PickAnalyticsResponse,
@@ -79,6 +80,16 @@ interface FeaturedTally extends SelectionTally {
   source: FeaturedPickSource;
   /** Canonical selection key, shared with the individual-market rows. */
   selectionKey: string;
+}
+
+/** One settled selection pick, kept so odds floors can re-aggregate exactly. */
+interface MarketSelectionSample {
+  key: string;
+  marketType: MarketType;
+  odds: number;
+  /** Margin-adjusted probability (percent), or null when unavailable. */
+  probability: number | null;
+  status: SettlementStatus;
 }
 
 const newTally = (key: string, label: string): Tally => ({
@@ -294,7 +305,107 @@ function buildDaily(
 }
 
 const cache = createTtlCache<PickAnalyticsResponse>(CACHE_TTL_MS, 8);
-registerAnalyticsCache(() => cache.clear());
+const marketSampleCache = createTtlCache<MarketSelectionSample[]>(
+  CACHE_TTL_MS,
+  8
+);
+registerAnalyticsCache(() => {
+  cache.clear();
+  marketSampleCache.clear();
+});
+
+function sortTypeRows(rows: MarketAnalyticsRow[]): MarketAnalyticsRow[] {
+  return rows.sort(
+    (a, b) =>
+      compareMarketTypes(a.marketType, b.marketType) ||
+      a.label.localeCompare(b.label)
+  );
+}
+
+function sortSelectionRows(rows: MarketAnalyticsRow[]): MarketAnalyticsRow[] {
+  return rows.sort(
+    (a, b) =>
+      compareSelections(a, b) ||
+      b.settled - a.settled ||
+      a.label.localeCompare(b.label)
+  );
+}
+
+function addMarketSample(tally: Tally, sample: MarketSelectionSample): void {
+  const metrics = marketSettlementMetrics(
+    sample.status,
+    sample.odds,
+    STAKE_PER_PICK
+  );
+  if (metrics.settled === 0) return;
+  tally.settled += metrics.settled;
+  tally.voids += metrics.voids;
+  if (metrics.stake === 0) return;
+  tally.stake += metrics.stake;
+  tally.oddsSum += sample.odds * metrics.stake;
+  tally.oddsCount += metrics.stake;
+  if (sample.probability !== null) {
+    tally.probabilitySum += sample.probability * metrics.stake;
+    tally.probabilityCount += metrics.stake;
+  }
+  tally.wins += metrics.wins;
+  tally.losses += metrics.losses;
+  tally.returns += metrics.returns;
+}
+
+function aggregateFilteredMarkets(
+  base: PickAnalyticsResponse,
+  samples: MarketSelectionSample[],
+  minOdds: number
+): MarketAnalyticsResponse {
+  const metadata = new Map(
+    base.marketsBySelection.map((row) => [row.key, row])
+  );
+  const typeTallies = new Map<string, Tally>();
+  const selectionTallies = new Map<string, SelectionTally>();
+  let marketPicks = 0;
+
+  for (const sample of samples) {
+    if (sample.odds < minOdds) continue;
+    const meta = metadata.get(sample.key);
+    if (!meta) continue;
+    let selection = selectionTallies.get(sample.key);
+    if (!selection) {
+      selection = {
+        ...newTally(sample.key, meta.label),
+        marketType: meta.marketType,
+      };
+      selectionTallies.set(sample.key, selection);
+    }
+    addMarketSample(selection, sample);
+    if (!isHalfGoalSelectionKey(sample.key)) {
+      addMarketSample(
+        getTally(typeTallies, sample.marketType, sample.marketType),
+        sample
+      );
+      marketPicks += 1;
+    }
+  }
+
+  return {
+    strategy: base.strategy,
+    generatedAt: base.generatedAt,
+    minOdds,
+    marketPicks,
+    marketsByType: sortTypeRows(
+      [...typeTallies.values()].map((tally) => ({
+        ...toRow(tally),
+        marketType: tally.key as MarketAnalyticsRow['marketType'],
+      }))
+    ),
+    marketsBySelection: sortSelectionRows(
+      [...selectionTallies.values()].map((tally) => ({
+        ...toRow(tally),
+        marketType: tally.marketType,
+      }))
+    ),
+  };
+}
 
 export async function computePickAnalytics(
   strategy: AccaStrategy,
@@ -304,7 +415,7 @@ export async function computePickAnalytics(
   const prematchOnly = options.prematchOnly === true;
   const cacheKey = `${strategy}:${prematchOnly ? 'prematch' : 'all'}`;
   const cached = cache.get(cacheKey);
-  if (cached && !force) return cached;
+  if (cached && marketSampleCache.get(cacheKey) && !force) return cached;
 
   const dates = await listArchivedSlateDates();
   const slates: (Awaited<ReturnType<typeof readArchivedSlate>> | undefined)[] =
@@ -320,6 +431,7 @@ export async function computePickAnalytics(
   const featuredSamples = new Map<string, FeaturedPickSample[]>();
   const marketsByType = new Map<string, Tally>();
   const selections = new Map<string, SelectionTally>();
+  const marketSamples: MarketSelectionSample[] = [];
   const featuredByDate = new Map<string, Tally>();
   const marketByDate = new Map<string, Tally>();
   const priceQuality = { prematch: 0, live: 0, unknown: 0 };
@@ -401,30 +513,32 @@ export async function computePickAnalytics(
           selections.set(resolved.key, selection);
         }
         record(selection, market, status);
+        const probability = marketProbability(market);
+        marketSamples.push({
+          key: resolved.key,
+          marketType: market.marketType,
+          odds: market.odds,
+          probability: Number.isFinite(probability) ? probability : null,
+          status,
+        });
       }
     }
     if (dateUsed) usedDates.push(dateIso);
   }
 
   const sortedDates = [...usedDates].sort();
-  const byTypeRows: MarketAnalyticsRow[] = [...marketsByType.values()]
-    .map((tally) => ({
+  const byTypeRows: MarketAnalyticsRow[] = sortTypeRows(
+    [...marketsByType.values()].map((tally) => ({
       ...toRow(tally),
       marketType: tally.key as MarketAnalyticsRow['marketType'],
     }))
-    .sort(
-      (a, b) =>
-        compareMarketTypes(a.marketType, b.marketType) ||
-        a.label.localeCompare(b.label)
-    );
-  const selectionRows: MarketAnalyticsRow[] = [...selections.values()]
-    .map((tally) => ({ ...toRow(tally), marketType: tally.marketType }))
-    .sort(
-      (a, b) =>
-        compareSelections(a, b) ||
-        b.settled - a.settled ||
-        a.label.localeCompare(b.label)
-    );
+  );
+  const selectionRows: MarketAnalyticsRow[] = sortSelectionRows(
+    [...selections.values()].map((tally) => ({
+      ...toRow(tally),
+      marketType: tally.marketType,
+    }))
+  );
   const featuredSelectionRows: FeaturedAnalyticsRow[] = [
     ...featuredSelections.values(),
   ]
@@ -467,5 +581,40 @@ export async function computePickAnalytics(
     featuredSelectionSamples: [...featuredSamples.values()].flat(),
   };
   cache.set(cacheKey, result);
+  marketSampleCache.set(cacheKey, marketSamples);
   return result;
+}
+
+/**
+ * Individual-markets table, optionally restricted to picks whose own archived
+ * odds clear `minOdds`. Unlike filtering the pre-aggregated rows on average
+ * odds, this re-settles the subset from the stored pick samples, so hit rate,
+ * P&L and ROI describe only the picked prices at or above the floor.
+ */
+export async function computeMarketAnalytics(
+  strategy: AccaStrategy,
+  options: { prematchOnly?: boolean; minOdds?: number | null; force?: boolean } = {}
+): Promise<MarketAnalyticsResponse> {
+  const prematchOnly = options.prematchOnly === true;
+  const force = options.force === true;
+  const minOdds =
+    typeof options.minOdds === 'number' &&
+    Number.isFinite(options.minOdds) &&
+    options.minOdds > 0
+      ? options.minOdds
+      : null;
+  const base = await computePickAnalytics(strategy, force, { prematchOnly });
+  if (minOdds === null) {
+    return {
+      strategy: base.strategy,
+      generatedAt: base.generatedAt,
+      minOdds: null,
+      marketPicks: base.marketPicks,
+      marketsByType: base.marketsByType,
+      marketsBySelection: base.marketsBySelection,
+    };
+  }
+  const cacheKey = `${strategy}:${prematchOnly ? 'prematch' : 'all'}`;
+  const samples = marketSampleCache.get(cacheKey) ?? [];
+  return aggregateFilteredMarkets(base, samples, minOdds);
 }
