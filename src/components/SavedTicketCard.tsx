@@ -135,7 +135,7 @@ export function SavedTicketCard({
         <div className="min-w-0">
           <p className="text-sm text-slate-500 font-mono tabular-nums">
             {fmtCount(ticket.legs.length)} Legs · Saved{' '}
-            {savedTimeLabel(ticket.createdAt)} CAT
+            {savedTimeLabel(ticket.createdAt)} CAT <span className="text-slate-400">· odds snapshot</span>
           </p>
           <div className="mt-0.5 flex flex-wrap items-center gap-3">
             <h3 className="text-base font-bold text-slate-900" title={ticket.name}>

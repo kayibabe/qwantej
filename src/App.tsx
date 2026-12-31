@@ -1364,9 +1364,15 @@ export default function App() {
   const [sharedTicketError, setSharedTicketError] = useState<string | null>(null);
   useEffect(() => {
     if (!shareToken) return;
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex,nofollow';
+    document.head.appendChild(meta);
+    document.title = 'Shared ticket | QwantEj';
     apiFetch<{ticket:any}>(`/api/tickets/public/${encodeURIComponent(shareToken)}`)
       .then(d => setSharedTicket(d.ticket))
       .catch(e => setSharedTicketError(e instanceof Error ? e.message : 'Ticket not found'));
+    return () => { meta.remove(); };
   }, [shareToken]);
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get('billing');
