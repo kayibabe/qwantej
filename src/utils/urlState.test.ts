@@ -27,20 +27,30 @@ test('dates are validated and fall back to the supplied default', () => {
   assert.equal(parseAppUrlState('?date=javascript:alert', '2026-11-21').date, '2026-11-21');
 });
 
-test('ROI research deep links keep their section under the new Research page', () => {
-  assert.equal(parseAppUrlState('?tab=roi-research').tab, 'roi-research');
+test('ROI research deep links land on Analytics research evidence', () => {
+  const direct = parseAppUrlState('?tab=roi-research');
+  assert.equal(direct.tab, 'analytics');
+  assert.equal(direct.section, 'research');
+
   for (const section of ['overview', 'cards', 'table', 'combination-roi']) {
     const state = parseAppUrlState(`?tab=positive-reads&section=${section}`);
-    assert.equal(state.tab, 'roi-research');
-    assert.equal(state.section, section);
+    assert.equal(state.tab, 'analytics');
+    assert.equal(state.section, 'research');
   }
   assert.equal(parseAppUrlState('?tab=positive-reads').tab, 'positive-reads');
 });
 
-test('interim combination ROI links open the new Research page', () => {
+test('interim combination ROI links open Analytics research evidence', () => {
   const state = parseAppUrlState('?tab=combination-roi');
-  assert.equal(state.tab, 'roi-research');
-  assert.equal(state.section, 'combination-roi');
+  assert.equal(state.tab, 'analytics');
+  assert.equal(state.section, 'research');
+});
+
+test('legacy Ticket Review links land on the Slate ticket section', () => {
+  const state = parseAppUrlState('?tab=acca&date=2026-11-22');
+  assert.equal(state.tab, 'slate');
+  assert.equal(state.section, 'ticket');
+  assert.equal(state.date, '2026-11-22');
 });
 
 test('search round-trips tab, date, preset and section', () => {

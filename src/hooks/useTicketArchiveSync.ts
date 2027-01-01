@@ -86,14 +86,14 @@ export function useTicketArchiveSync(
       ).length;
       setStorageWarning(
         unsavedCount > 0
-          ? `Storage full or unavailable: ${unsavedCount} saved ticket${
+          ? `Browser storage is full or unavailable: ${unsavedCount} saved ticket${
               unsavedCount === 1 ? '' : 's'
-            } could not be kept on this device. Export a JSON backup or use Back up now to keep a copy, or free browser storage space.`
+            } could not be kept in this browser. The automatic server backup can still keep your slips safe (use Back up now in Saved Slips), or export a JSON backup / free browser storage space.`
           : null
       );
     } catch {
       setStorageWarning(
-        'Storage unavailable: saved tickets may not persist on this device. Export a JSON backup or use Back up now to keep a copy.'
+        'Browser storage is unavailable: saved tickets may not persist in this browser. The automatic server backup can still keep your slips safe (use Back up now in Saved Slips), or export a JSON backup.'
       );
     }
   }, [savedTickets, setSavedTickets, knownTicketIdsRef]);
@@ -360,5 +360,13 @@ export function useTicketArchiveSync(
     return task;
   }, [syncWithServer]);
 
-  return { storageWarning, serverSync, syncToServer };
+  // The server archive is the durable store. Don't nag about browser-local
+  // storage when the server backup is working or in progress; only surface the
+  // warning when the server backup is unavailable too.
+  const effectiveStorageWarning =
+    storageWarning && serverSync.status !== 'synced' && serverSync.status !== 'syncing'
+      ? storageWarning
+      : null;
+
+  return { storageWarning: effectiveStorageWarning, serverSync, syncToServer };
 }

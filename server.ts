@@ -12,6 +12,7 @@ import { attachUser, requireAuth, requirePlan, requireSameOrigin } from './serve
 import { aiRouter } from './server/routes/ai.ts';
 import { analyticsRouter } from './server/routes/analytics.ts';
 import { authRouter } from './server/routes/auth.ts';
+import { adminUsersRouter } from './server/routes/adminUsers.ts';
 import { billingRouter } from './server/routes/billing.ts';
 import { alertsRouter } from './server/routes/alerts.ts';
 import { fixturesRouter } from './server/routes/fixtures.ts';
@@ -127,6 +128,7 @@ async function createServer() {
   );
 
   app.use('/api/auth', createRateLimiter({ windowMs: 60_000, max: 20, message: 'Too many auth attempts. Please wait a moment.' }), authRouter);
+  app.use('/api/admin/users', adminUsersRouter);
   app.use('/api/billing', billingRouter);
   app.use('/api/alerts', alertsRouter);
   app.use('/api/analytics', analyticsRouter);

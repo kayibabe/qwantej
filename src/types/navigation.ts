@@ -9,7 +9,8 @@ export type ActiveTab =
   | 'saved'
   | 'analytics'
   | 'ai'
-  | 'formula-research';
+  | 'formula-research'
+  | 'admin-users';
 
 export const ACTIVE_TABS: readonly ActiveTab[] = [
   'slate',
@@ -20,6 +21,7 @@ export const ACTIVE_TABS: readonly ActiveTab[] = [
   'analytics',
   'ai',
   'formula-research',
+  'admin-users',
 ];
 
 export type NavGroupId = 'picks' | 'tickets' | 'admin';
@@ -66,8 +68,7 @@ export interface ResolvedNavGroup extends Omit<NavGroup, 'items'> {
 
 /**
  * Destinations grouped by job-to-be-done, ordered by how often they are used.
- * Discovery feeds come first, then the working ticket and its archive, and
- * admin tools would sit in their own group at the bottom.
+ * Pick sources come first, then the ticket/archive record, then admin tools.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -78,7 +79,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       {
         id: 'slate',
         label: 'Matchday Slate',
-        description: "Today's fixtures, model prices and value picks.",
+        description: "Today's fixtures, picks and ticket builder in one place.",
+      },
+      {
+        id: 'positive-reads',
+        label: 'Qualifying Reads',
+        description: "Today's qualifying picks with a positive track record.",
       },
       {
         id: 'ai',
@@ -86,23 +92,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         description: 'Model-ranked picks filtered by market and confidence bar.',
         minRole: 'pro',
       },
-      {
-        id: 'positive-reads',
-        label: 'Qualifying Reads',
-        description: "Today's qualifying picks with a positive track record. Review the evidence, then add picks to your ticket.",
-      },
     ],
   },
   {
     id: 'tickets',
     label: 'Tickets',
-    description: 'Review, save and track tickets and their results.',
+    description: 'Track saved tickets and settled performance.',
     items: [
-      {
-        id: 'acca',
-        label: 'Ticket Review',
-        description: 'Review and save the working ticket.',
-      },
       {
         id: 'saved',
         label: 'Saved Tickets',
@@ -128,6 +124,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
           'Daily matches that pass the universal model-pick formula (positive EV, positive edge, acceptable confidence).',
         minRole: 'admin',
       },
+      {
+        id: 'admin-users',
+        label: 'Users',
+        description:
+          'Create, edit, remove and re-plan user accounts (Free, Pro or Admin).',
+        minRole: 'admin',
+      },
     ],
   },
 ];
@@ -137,45 +140,62 @@ export function canAccess(role: UserRole, item: Pick<NavItem, 'minRole'>): boole
 }
 
 /**
- * Role-aware navigation. Items above the user's plan stay visible with
- * `locked: true` so Free users can discover Pro tools; admin-only groups are
- * removed entirely for everyone else.
+ * Role-aware navigation. Destinations above the user's plan are omitted so
+ * Free users do not see Pro pages in their sidebar; admin-only groups are
+ * removed entirely for everyone else. Direct deep links stay gated through
+ * `isTabAccessible`.
  */
 export function navigationForRole(role: UserRole): readonly ResolvedNavGroup[] {
   return NAV_GROUPS.filter(
     (group) => !group.adminOnly || role === 'admin'
   ).map((group) => ({
     ...group,
-    items: group.items.map((item) => ({
-      ...item,
-      locked: !canAccess(role, item),
-    })),
+    items: group.items
+      .filter((item) => canAccess(role, item))
+      .map((item) => ({ ...item, locked: false })),
   }));
 }
 
-/** Plan-gated destinations, in sidebar order, for upgrade prompts. */
+/** Plan-gated destinations, in sidebar order, hidden from the current role. */
 export function lockedNavItems(role: UserRole): readonly ResolvedNavItem[] {
-  return navigationForRole(role).flatMap((group) =>
-    group.items.filter((item) => item.locked)
+  return NAV_GROUPS.filter(
+    (group) => !group.adminOnly || role === 'admin'
+  ).flatMap((group) =>
+    group.items
+      .filter((item) => !canAccess(role, item))
+      .map((item) => ({ ...item, locked: true }))
   );
 }
+
+/**
+ * Legacy tabs kept routable for deep links but no longer shown in the nav.
+ * They still need a full nav item so deep links get a proper access gate
+ * instead of falling through to the view.
+ */
+const LEGACY_NAV_ITEMS: Partial<Record<ActiveTab, NavItem>> = {
+  acca: {
+    id: 'acca',
+    label: 'Ticket',
+    description: 'Review and save the working ticket (now inside Matchday Slate).',
+  },
+  'roi-research': {
+    id: 'roi-research',
+    label: 'Research evidence',
+    description:
+      'Registry audit, pick history and historical study evidence (now in Analytics).',
+    minRole: 'pro',
+  },
+};
 
 export function findNavItem(tab: ActiveTab): NavItem | undefined {
   for (const group of NAV_GROUPS) {
     const item = group.items.find((entry) => entry.id === tab);
     if (item) return item;
   }
-  return undefined;
+  return LEGACY_NAV_ITEMS[tab];
 }
-
-/** Legacy tabs kept routable for deep links but no longer shown in the nav. */
-const LEGACY_MIN_ROLE: Partial<Record<ActiveTab, UserRole>> = {
-  'roi-research': 'pro',
-};
 
 export function isTabAccessible(role: UserRole, tab: ActiveTab): boolean {
   const item = findNavItem(tab);
-  if (item) return canAccess(role, item);
-  const legacyRole = LEGACY_MIN_ROLE[tab];
-  return legacyRole ? canAccess(role, { minRole: legacyRole }) : true;
+  return item ? canAccess(role, item) : true;
 }

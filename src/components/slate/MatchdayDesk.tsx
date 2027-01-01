@@ -8,6 +8,8 @@ import type {
   MarketOption,
 } from '../../types/fixtures.ts';
 import type { PickAnalyticsResponse } from '../../types/analytics.ts';
+import type { UserRole } from '../../types/user.ts';
+import { canAccess } from '../../types/navigation.ts';
 import type { SlateFilterState } from '../../utils/slateFilterState.ts';
 import { apiFetch } from '../../utils/api.ts';
 import {
@@ -34,6 +36,8 @@ interface MatchdayDeskProps {
   /** Shared slate filters, also read by the card board. */
   filters: SlateFilterState;
   onFiltersChange: (next: SlateFilterState) => void;
+  /** Current access tier; the Rulebook picks research tab is Pro-only. */
+  role?: UserRole;
   activeSection: SlateDeskSection;
   onSectionChange: (id: SlateDeskSection) => void;
   /** Header values shared by the board and the register; each page owns its counts. */
@@ -142,6 +146,7 @@ export function MatchdayDesk({
   strategy,
   filters,
   onFiltersChange,
+  role = 'free',
   activeSection,
   onSectionChange,
   slateHeaderProps,
@@ -155,6 +160,7 @@ export function MatchdayDesk({
 }: MatchdayDeskProps) {
   const [analytics, setAnalytics] = useState<PickAnalyticsResponse | null>(null);
   const [picksTab, setPicksTab] = useState<PicksTab>('review');
+  const canUseRulebookPicks = canAccess(role, { minRole: 'pro' });
 
   // Settled-pick history for the family chips on the Picks page. The endpoint
   // rebuilds from the archive (with its own TTL cache), so a failed call only
@@ -225,28 +231,30 @@ export function MatchdayDesk({
       case 'picks':
         return (
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Picks sections">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={picksTab === 'review'}
-                onClick={() => setPicksTab('review')}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer transition-colors ${picksTab === 'review' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
-              >
-                Picks to review
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={picksTab === 'rulebook'}
-                onClick={() => setPicksTab('rulebook')}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer transition-colors ${picksTab === 'rulebook' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
-              >
-                Rulebook picks
-              </button>
-            </div>
+            {canUseRulebookPicks && (
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Picks sections">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={picksTab === 'review'}
+                  onClick={() => setPicksTab('review')}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer transition-colors ${picksTab === 'review' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
+                >
+                  Picks to review
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={picksTab === 'rulebook'}
+                  onClick={() => setPicksTab('rulebook')}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold border cursor-pointer transition-colors ${picksTab === 'rulebook' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
+                >
+                  Rulebook picks
+                </button>
+              </div>
+            )}
 
-            {picksTab === 'rulebook' ? (
+            {canUseRulebookPicks && picksTab === 'rulebook' ? (
               <RulebookPicksPanel dateIso={slate.date} fixtures={slate.fixtures} />
             ) : (
               <ScoredPicksView

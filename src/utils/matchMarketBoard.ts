@@ -55,6 +55,10 @@ export interface MarketBoardRow {
   inTicket?: boolean;
   /** When set, the row cannot be added to a ticket. */
   blockedReason?: string | null;
+  /** Recent odds movement percent (positive = drifted longer odds). */
+  oddsMovePct?: number | null;
+  /** Compact odds movement label. */
+  oddsMoveLabel?: string | null;
 }
 
 function round2(value: number): number {
@@ -97,6 +101,7 @@ export function buildMarketBoardRowsFromDetail(
     const isPick = Boolean(nextPick) || existing?.isPick === true;
     const featuredSource =
       nextPick?.featuredSource ?? existing?.featuredSource ?? null;
+    const move = detail.oddsMovementByMarketId?.[row.marketId];
     rows.set(row.marketId, {
       marketId: row.marketId,
       selectionKey: row.selectionKey,
@@ -115,6 +120,8 @@ export function buildMarketBoardRowsFromDetail(
       isPick,
       featuredSource,
       isPersonalPick: Boolean(personal?.has(row.marketId)),
+      oddsMovePct: move?.deltaPct ?? null,
+      oddsMoveLabel: move ? `${move.fromOdds.toFixed(2)}→${move.toOdds.toFixed(2)}` : null,
     });
   };
 

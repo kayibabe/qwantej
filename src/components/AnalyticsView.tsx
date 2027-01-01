@@ -21,8 +21,12 @@ import { PositiveRoiView } from './PositiveRoiView.tsx';
 import { AnalyticsHeader } from './analytics/AnalyticsHeader.tsx';
 import {
   AnalyticsSectionNav,
+  analyticsSectionLabel,
+  canAccessAnalyticsSection,
   resolveAnalyticsSection,
 } from './analytics/AnalyticsSectionNav.tsx';
+import type { UserRole } from '../types/user.ts';
+import { BillingPanel } from './BillingPanel.tsx';
 import { AnalyticsSummaryCards } from './analytics/AnalyticsSummaryCards.tsx';
 import { FeaturedPicksTable } from './analytics/FeaturedPicksTable.tsx';
 import { MarketAnalyticsTable } from './analytics/MarketAnalyticsTable.tsx';
@@ -80,6 +84,8 @@ interface AnalyticsViewProps {
   selectedDate?: string;
   todayDate?: string;
   slateRefreshKey?: number;
+  /** Current access tier; Pro-only analytics pages stay locked for Free. */
+  role?: UserRole;
 }
 
 export function AnalyticsView({
@@ -96,8 +102,10 @@ export function AnalyticsView({
   selectedDate,
   todayDate,
   slateRefreshKey = 0,
+  role = 'free',
 }: AnalyticsViewProps) {
   const currentSection = resolveAnalyticsSection(activeSection);
+  const sectionLocked = !canAccessAnalyticsSection(role, currentSection);
   const [data, setData] = useState<PickAnalyticsResponse | null>(null);
   const [ledger, setLedger] = useState<LedgerSummary | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(true);
@@ -497,9 +505,37 @@ export function AnalyticsView({
       <AnalyticsSectionNav
         activeId={currentSection}
         onSelect={onSectionChange}
+        role={role}
       />
 
-      {currentSection === 'sources' ? (
+      {sectionLocked ? (
+        <section
+          aria-label="Pro feature"
+          className="mx-auto max-w-2xl space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-6"
+        >
+          <div className="text-center">
+            <span className="inline-block rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
+              Pro feature
+            </span>
+            <h2 className="mt-3 text-xl font-semibold text-slate-900">
+              {analyticsSectionLabel(currentSection)} is part of Pro
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Upgrade to Pro to open the full analytics evidence screens.
+            </p>
+          </div>
+          <BillingPanel />
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={() => onSectionChange('summary')}
+              className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+            >
+              Back to Summary
+            </button>
+          </div>
+        </section>
+      ) : currentSection === 'sources' ? (
         <SourcesView
           sources={sources}
           displayDate={displayDate}

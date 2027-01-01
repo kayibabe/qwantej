@@ -1,5 +1,9 @@
 import type { SavedTicket } from '../types/fixtures.ts';
 import { SLATE_CACHE_STORAGE_KEY } from './slateClientCache.ts';
+import {
+  PRE_REBRAND_SNAPSHOT_STORAGE_KEY,
+  SNAPSHOT_STORAGE_KEY,
+} from './fixtureSnapshots.ts';
 
 /**
  * The local slip archive, stored one key per slip.
@@ -55,15 +59,21 @@ function ticketKey(id: string): string {
 
 /**
  * Saved slips are the only irreplaceable data in localStorage. The slate
- * cache can hold several full matchday payloads and is safe to rebuild on the
- * next fetch, so a ticket write may evict it when the browser quota is full.
- * Without this a cache-filled origin silently drops every newly saved slip.
+ * cache and fixture snapshots are rebuildable on the next fetch/view, so a
+ * ticket write may evict them when the browser quota is full. Without this a
+ * cache-filled origin silently drops every newly saved slip.
  */
 function evictEphemeralStorage(storage: TicketStorage): void {
-  try {
-    storage.removeItem(SLATE_CACHE_STORAGE_KEY);
-  } catch {
-    // Storage inaccessible; the write below will report the failure.
+  for (const key of [
+    SLATE_CACHE_STORAGE_KEY,
+    SNAPSHOT_STORAGE_KEY,
+    PRE_REBRAND_SNAPSHOT_STORAGE_KEY,
+  ]) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Storage inaccessible; keep trying other keys and let the write report failure.
+    }
   }
 }
 

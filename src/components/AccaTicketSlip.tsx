@@ -850,7 +850,7 @@ export function AccaTicketSlip({
             ) : showSavedNotStored ? (
               <>
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-                <span>Saved in app ? storage full</span>
+                <span>Saved · browser storage full</span>
               </>
             ) : showSaved ? (
               <>
@@ -887,7 +887,7 @@ export function AccaTicketSlip({
             role="alert"
             className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
           >
-            <span className="font-semibold">Not stored on this device.</span>{' '}
+            <span className="font-semibold">Not saved in browser storage.</span>{' '}
             {storageWarning}
           </p>
         ) : null}

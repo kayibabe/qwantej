@@ -7,6 +7,7 @@ import type {
   SettlementStatus,
 } from './fixtures.ts';
 import type { CardsForecast } from './cards.ts';
+import type { MatchVerdict } from './matchVerdict.ts';
 import type {
   ConfidenceClass,
   FrameworkStatus,
@@ -145,7 +146,8 @@ export type MatchDetailSectionKey =
   | 'goals'
   | 'referee'
   | 'odds'
-  | 'picks';
+  | 'picks'
+  | 'verdict';
 
 export interface SectionAvailability {
   available: boolean;
@@ -175,6 +177,10 @@ export interface MatchDetailPackage {
   cards: CardsForecast | null;
   odds: OddsIntelligence | null;
   picks: QualifiedPick[];
+  /** Deterministic per-match verdict. Never a betting instruction. */
+  verdict: MatchVerdict;
+  /** Recent odds movement by market id (from snapshots), when available. */
+  oddsMovementByMarketId?: Record<string, { deltaPct: number; snapshots: number; fromOdds: number; toOdds: number } | null>;
   provenance: MatchDetailProvenance;
 }
 

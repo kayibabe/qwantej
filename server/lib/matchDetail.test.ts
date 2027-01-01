@@ -108,6 +108,13 @@ test('the package joins context, model, goals, odds and picks', () => {
   assert.equal(pkg.referee?.coverage, 'referee-only');
   assert.equal(pkg.provenance.sections.referee.available, true);
   assert.equal(pkg.provenance.sections.goals.available, true);
+
+  assert.ok(pkg.verdict);
+  assert.equal(pkg.verdict.action, 'act');
+  assert.equal(pkg.verdict.topPick?.marketId, pkg.picks[0].marketId);
+  assert.equal(pkg.verdict.topPick?.label, pkg.picks[0].label);
+  assert.match(pkg.verdict.headline, new RegExp(pkg.picks[0].label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.equal(pkg.provenance.sections.verdict.available, true);
 });
 
 test('missing blocks are explicit, not zero-filled', () => {
@@ -131,6 +138,9 @@ test('missing blocks are explicit, not zero-filled', () => {
     /referee/i
   );
   assert.equal(pkg.provenance.sections.picks.available, false);
+  assert.equal(pkg.verdict.action, 'pass');
+  assert.equal(pkg.verdict.topPick, null);
+  assert.ok(pkg.verdict.risks.some((risk) => risk.code === 'NO_PRICED_MARKETS'));
 });
 
 test('a stored fair probability percent is converted to a fraction', () => {

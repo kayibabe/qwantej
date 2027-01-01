@@ -208,6 +208,8 @@ export function MatchdayMatchDetailDialog({
           : 'Read-only archive prices. No selection can be added to a ticket.'
       }
       emptyMessage="No priced markets were archived for this match."
+      fixtureId={source.id}
+      whyNotByMarketId={Object.fromEntries((detail?.verdict?.marketAdvice?.candidates ?? []).map((c) => [c.marketId, { why: c.why, whyNot: c.whyNot }]))}
     />
   );
 

@@ -48,7 +48,7 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return out;
 }
 
-export function createUser(email: string, name: string, password: string): AuthUser {
+export function createUser(email: string, name: string, password: string, roleOverride?: UserRole): AuthUser {
   const db = getDb();
   const normalized = email.trim().toLowerCase();
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalized) as { id: string } | undefined;
@@ -57,14 +57,19 @@ export function createUser(email: string, name: string, password: string): AuthU
   const ts = nowIso();
   // Admin bootstrap is explicit (env) to avoid accidental privilege in production.
   const adminEmails = (process.env.QWANTEJ_ADMIN_EMAILS || '').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean);
-  const role: UserRole = adminEmails.includes(normalized) ? 'admin' : 'free';
+  const resolvedRole: UserRole = roleOverride ?? (adminEmails.includes(normalized) ? 'admin' : 'free');
+  // Pro is a subscription plan, not a stored role: users.role stays 'free'
+  // and normalizeRole() derives Pro from the active subscription.
+  const storedRole: UserRole = resolvedRole === 'admin' ? 'admin' : 'free';
+  const plan = resolvedRole === 'free' ? 'free' : 'pro';
+  const status = resolvedRole === 'free' ? 'inactive' : 'active';
   db.prepare(
     'INSERT INTO users (id,email,name,password_hash,role,email_verified,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)'
-  ).run(userId, normalized, name.trim() || normalized.split('@')[0], hashPassword(password), role, 0, ts, ts);
+  ).run(userId, normalized, name.trim() || normalized.split('@')[0], hashPassword(password), storedRole, 0, ts, ts);
   db.prepare(
     'INSERT OR IGNORE INTO subscriptions (user_id, plan, status, updated_at) VALUES (?,?,?,?)'
-  ).run(userId, role === 'admin' ? 'pro' : 'free', role === 'admin' ? 'active' : 'inactive', ts);
-  return { id: userId, email: normalized, name: name.trim() || normalized.split('@')[0], role, emailVerified: false };
+  ).run(userId, plan, status, ts);
+  return { id: userId, email: normalized, name: name.trim() || normalized.split('@')[0], role: resolvedRole, emailVerified: false };
 }
 
 export function authenticateUser(email: string, password: string): AuthUser | null {
@@ -75,7 +80,7 @@ export function authenticateUser(email: string, password: string): AuthUser | nu
     | undefined;
   if (!row) return null;
   if (!verifyPassword(password, row.password_hash)) return null;
-  return { id: row.id, email: row.email, name: row.name, role: row.role, emailVerified: !!row.email_verified };
+  return { id: row.id, email: row.email, name: row.name, role: normalizeRole(row), emailVerified: !!row.email_verified };
 }
 
 export function createSession(userId: string): string {
@@ -183,6 +188,13 @@ export function requirePlan(minRole: UserRole) {
     }
     next();
   };
+}
+
+export function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
+  const user = req.user;
+  if (!user) { res.status(401).json({ error: 'Sign in required.' }); return; }
+  if (user.role !== 'admin') { res.status(403).json({ error: 'Admin access required.', code: 'ADMIN_REQUIRED' }); return; }
+  next();
 }
 
 /** Basic CSRF mitigation for cookie-authenticated state-changing requests. */

@@ -121,6 +121,8 @@ export function SavedMatchDetailDialog({
         marginPct={detail?.odds?.marginPct ?? null}
         benchmarkBook={detail?.odds?.benchmarkBook ?? null}
         subtitle="Archived prices as quoted before kickoff, with your pick highlighted."
+        fixtureId={fixture?.id ?? settlementFixture?.id ?? leg.fixtureId}
+        whyNotByMarketId={Object.fromEntries((detail?.verdict?.marketAdvice?.candidates ?? []).map((c) => [c.marketId, { why: c.why, whyNot: c.whyNot }]))}
       />
     ) : null;
   const formHome = detailSource?.formHome;

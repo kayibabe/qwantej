@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import {
   analyzeFixture,
   getMatchDetail,
+  getMatchVerdictNarrative,
   getPickRecords,
   getPublicTodayFixtures,
   getRefereeDetail,
@@ -45,6 +46,11 @@ fixturesRouter.post('/today', async (req: Request, res: Response) => {
 
 fixturesRouter.post('/detail', async (req: Request, res: Response) => {
   const result = await getMatchDetail(req.body);
+  res.status(result.status).json(result.body);
+});
+
+fixturesRouter.post('/detail/narrative', async (req: Request, res: Response) => {
+  const result = await getMatchVerdictNarrative(req.body);
   res.status(result.status).json(result.body);
 });
 

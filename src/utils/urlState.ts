@@ -45,12 +45,16 @@ export function parseAppUrlState(
   const legacySlateSection = rawTab === 'pick-guide';
   const legacyAnalyticsSection = rawTab === 'sources';
   const legacySavedSection = rawTab === 'activity';
+  // Ticket Review was a separate tab; the ticket now lives inside Matchday Slate.
+  const legacyTicketTab = rawTab === 'acca';
+  // ROI research is surfaced inside Analytics > Research evidence.
+  const legacyRoiResearchTab = rawTab === 'roi-research';
 
   return {
     tab:
-      legacyRoiSection || interimCombinationRoi
-        ? 'roi-research'
-        : legacySlateSection
+      legacyRoiSection || interimCombinationRoi || legacyRoiResearchTab
+        ? 'analytics'
+        : legacyTicketTab || legacySlateSection
           ? 'slate'
           : legacyAnalyticsSection
             ? 'analytics'
@@ -64,17 +68,20 @@ export function parseAppUrlState(
       rawPreset && /^[a-z]+$/.test(rawPreset)
         ? (rawPreset as SlateFilterPresetSelection)
         : undefined,
-    section: interimCombinationRoi
-      ? 'combination-roi'
-      : legacySlateSection
-        ? 'pick-shortlist'
-        : legacyAnalyticsSection
-          ? 'sources'
-          : legacySavedSection
-            ? 'performance'
-            : rawSection && /^[a-z0-9-]+$/.test(rawSection)
-              ? rawSection
-              : undefined,
+    section:
+      legacyRoiResearchTab || legacyRoiSection || interimCombinationRoi
+        ? 'research'
+        : legacyTicketTab
+          ? 'ticket'
+          : legacySlateSection
+            ? 'pick-shortlist'
+            : legacyAnalyticsSection
+              ? 'sources'
+              : legacySavedSection
+                ? 'performance'
+                : rawSection && /^[a-z0-9-]+$/.test(rawSection)
+                  ? rawSection
+                  : undefined,
   };
 }
 

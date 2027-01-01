@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { getDb } from '../lib/db.ts';
-import { requireAuth, type AuthedRequest } from '../lib/auth.ts';
+import { requireAuth, requirePlan, type AuthedRequest } from '../lib/auth.ts';
 
 export const alertsRouter = Router();
+// Alerts are a Pro feature.
+alertsRouter.use(requireAuth, requirePlan('pro'));
 const now = () => new Date().toISOString();
 const id = (p:string) => p + '_' + crypto.randomBytes(10).toString('hex');
 

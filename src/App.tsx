@@ -6,11 +6,12 @@ import {
   isTabAccessible,
   type ActiveTab,
 } from './types/navigation.ts';
-import { LOCAL_PROFILE } from './lib/localIdentity.ts';
+import { LOCAL_PROFILE, LOCAL_USER } from './lib/localIdentity.ts';
 import { fetchMe, login as apiLogin, register as apiRegister, logout as apiLogout, toProfile, type AuthUser } from './utils/authApi.ts';
 import { AuthPanel } from './components/AuthPanel.tsx';
 import { BillingPanel } from './components/BillingPanel.tsx';
 import { ChangePasswordPanel } from './components/ChangePasswordPanel.tsx';
+import { PlanBillingDialog } from './components/PlanBillingDialog.tsx';
 import { PublicTrackRecord } from './components/PublicTrackRecord.tsx';
 import { AlertsPanel } from './components/AlertsPanel.tsx';
 import { SideMenu } from './components/SideMenu.tsx';
@@ -27,9 +28,6 @@ import type { SlateDeskSection } from './utils/slateDesk.ts';
 
 // Secondary views are loaded on demand so the matchday slate stays the small,
 // immediate entry point. Shared types and slate helpers remain in the shell.
-const CuratedAccaView = lazy(() =>
-  import('./components/CuratedAccaView.tsx').then((m) => ({ default: m.CuratedAccaView }))
-);
 const PickGuideView = lazy(() =>
   import('./components/PickGuideView.tsx').then((m) => ({ default: m.PickGuideView }))
 );
@@ -50,6 +48,9 @@ const AiView = lazy(() =>
 );
 const FormulaResearchView = lazy(() =>
   import('./components/admin/FormulaResearchView.tsx').then((m) => ({ default: m.FormulaResearchView }))
+);
+const AdminUsersView = lazy(() =>
+  import('./components/admin/AdminUsersView.tsx').then((m) => ({ default: m.AdminUsersView }))
 );
 import type { AiTicketLeg } from './types/ai.ts';
 import type { PositiveReadPick } from './types/analytics.ts';
@@ -980,13 +981,14 @@ export default function App() {
     setMarketTier(null);
     resetSlipProvenance('slate');
     setSelectedLegs(guardLegs(legs));
-    navigate('acca');
+    navigate('slate');
+    selectSection('ticket');
   };
 
   /**
    * AI-desk picks are research selections, like Positive Reads. They fold into
    * the slip without the recommendation cap; one leg per fixture still holds.
-   * The desk stays put: the user opens Ticket Review when they are satisfied.
+   * The desk stays put: the user opens the ticket when they are satisfied.
    */
   const handleApplyAiTicket = useCallback(
     (legs: AiTicketLeg[], filters?: AiDeskTicketFilters) => {
@@ -1409,7 +1411,8 @@ export default function App() {
     activeTab === 'ai' ||
     activeTab === 'positive-reads' ||
     activeTab === 'roi-research' ||
-    activeTab === 'saved';
+    activeTab === 'saved' ||
+    activeTab === 'admin-users';
 
   // The desk has three working pages: Fixtures, Picks and Ticket. Legacy
   // Legacy section links (dashboard/board/picks/ticket aliases) are mapped
@@ -1520,6 +1523,10 @@ export default function App() {
       <SideMenu
         activeTab={activeTab}
         role={role}
+        userName={authUser?.name || LOCAL_USER.name}
+        signedIn={Boolean(authUser)}
+        onSignOut={() => void handleLogout()}
+        onOpenPlan={() => setShowPlan(true)}
         onSelectTab={navigate}
         savedCount={savedTickets.length}
         ticketLegCount={isCurrentTicketSaved ? 0 : selectedLegs.length}
@@ -1561,17 +1568,6 @@ export default function App() {
       </div>
 
       <main id="main-content" className={`flex-1 w-full flex flex-col ${contentInset} py-6 sm:py-8 max-sm:pb-24`}>
-        {authReady && authEnabled && authUser && (
-          <div className="mb-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600">
-              <span>Signed in as <span className="font-semibold text-slate-900">{authUser.email}</span> ({authUser.role})</span>
-              <button type="button" onClick={() => setShowPlan((v)=>!v)} className="font-semibold text-emerald-800 underline cursor-pointer">{showPlan ? 'Hide plan' : 'Plan & billing'}</button>
-              <button type="button" onClick={() => void handleLogout()} className="font-semibold text-slate-700 underline cursor-pointer">Sign out</button>
-            </div>
-            {billingNotice && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{billingNotice}</p>}
-            {showPlan && <div className="space-y-3"><div className="grid gap-3 lg:grid-cols-2"><BillingPanel /><ChangePasswordPanel /></div><AlertsPanel /></div>}
-          </div>
-        )}
         {authReady && authEnabled && !authUser ? (
           <AuthPanel onLogin={handleLogin} onRegister={handleRegister} />
         ) : (
@@ -1739,6 +1735,7 @@ export default function App() {
             selectedDate={selectedDate}
             todayDate={todayDate}
             slateRefreshKey={slateRefreshKey}
+            role={role}
           />
         ) : activeTab === 'ai' ? (
           <AiView
@@ -1755,26 +1752,35 @@ export default function App() {
             }}
             onApplyTicket={handleApplyAiTicket}
           />
-        ) : activeTab === 'positive-reads' || activeTab === 'roi-research' ? (
+        ) : activeTab === 'positive-reads' ? (
           <RoiResearchView
             strategy={strategy}
             selectedDate={selectedDate}
             displayDate={viewSlate?.displayDate || selectedDate}
             todayDate={todayDate}
             refreshKey={slateRefreshKey}
-            activeSection={activeSection ?? (activeTab === 'positive-reads' ? 'today' : 'overview')}
+            activeSection={activeSection ?? 'today'}
             onSectionChange={selectSection}
             onGoToSlate={() => navigate('slate')}
             onAddPicks={handleAddPositiveReadPicks}
-            onOpenTicket={() => navigate('acca')}
-            showResearchTabs={activeTab === 'roi-research'}
-            onOpenResearch={() => {
-              navigate('analytics');
-              selectSection('research');
+            onOpenTicket={() => {
+              navigate('slate');
+              selectSection('ticket');
             }}
+            showResearchTabs={false}
+            onOpenResearch={
+              role === 'free'
+                ? undefined
+                : () => {
+                    navigate('analytics');
+                    selectSection('research');
+                  }
+            }
           />
         ) : activeTab === 'formula-research' ? (
           <FormulaResearchView selectedDate={selectedDate} />
+        ) : activeTab === 'admin-users' ? (
+          <AdminUsersView />
         ) : activeTab === 'saved' ? (
           <SavedSlipsView
             savedTickets={savedTickets}
@@ -1804,6 +1810,7 @@ export default function App() {
                 strategy={strategy}
                 filters={filters}
                 onFiltersChange={handleFiltersChange}
+                role={role}
                 activeSection={slateSection}
                 onSectionChange={selectSection}
                 slateHeaderProps={{
@@ -1891,29 +1898,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'acca' && (
-              <CuratedAccaView
-                strategyName={strategyCopy.title}
-                strategySummary={strategyCopy.summary}
-                displayDate={viewSlate.displayDate}
-                isFetchingDate={isLoading}
-                legs={selectedLegs}
-                fixtures={viewSlate.fixtures}
-                framework={viewSlate.framework}
-                marketTier={marketTier}
-                minOdds={minOdds}
-                stake={stake}
-                slipName={slipName}
-                onGoToSlate={() => navigate('slate')}
-                onOpenArchive={() => navigate('saved')}
-                onSaveTicket={handleSaveTicket}
-                onAutoComplete={handleAutoCompleteToTarget}
-                onRemoveLeg={handleRemoveLeg}
-                onClearAll={handleClearLegs}
-                isTicketSaved={isCurrentTicketSaved}
-                storageWarning={ticketStorageWarning}
-              />
-            )}
+
 
             </>
           ) : null}
@@ -1944,6 +1929,17 @@ export default function App() {
           </div>
         </div>
       </footer>
+      {authReady && authEnabled && authUser && (
+        <PlanBillingDialog
+          open={showPlan}
+          notice={billingNotice}
+          role={role}
+          onClose={() => {
+            setShowPlan(false);
+            setBillingNotice(null);
+          }}
+        />
+      )}
     </div>
     </MatchDetailProvider>
     </OddsFormatProvider>

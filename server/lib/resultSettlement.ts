@@ -347,6 +347,13 @@ export async function settlePendingResults(
               error instanceof Error ? error.message : String(error);
             result.errors.push(`outcomes ${dateIso}: ${message}`);
           }
+          try {
+            const { reviewSettledMatchVerdicts } = await import('./matchVerdictReview.ts');
+            await reviewSettledMatchVerdicts(dateIso, nowMs);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            result.errors.push(`verdict-review ${dateIso}: ${message}`);
+          }
         }
       }
       stampCooldown = true;

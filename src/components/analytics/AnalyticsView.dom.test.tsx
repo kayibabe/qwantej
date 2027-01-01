@@ -185,6 +185,7 @@ test('the markets odds floor asks the server for pick-level filtered rows', asyn
         activeSection: 'markets',
         onSectionChange: () => {},
         onGoToSlate: () => {},
+        role: 'pro',
       })
     );
   });

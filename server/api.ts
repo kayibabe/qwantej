@@ -41,6 +41,8 @@ import { readDecisionFile } from './lib/frameworkDecisionLog.ts';
 import { recordOddsSnapshots, getOddsMovement } from './lib/oddsSnapshots.ts';
 import { evaluateAlertsForAllUsers } from './lib/alertsEngine.ts';
 import { buildMatchDetailPackage } from './lib/matchDetail.ts';
+import { recordMatchVerdicts } from './lib/matchVerdictArchive.ts';
+import { buildMatchVerdictNarrative } from './lib/matchVerdictNarrative.ts';
 import {
   cardsForecastForFixture,
   readCardsModel,
@@ -1392,8 +1394,28 @@ export async function getMatchDetail(
     ];
     const refereeSummaries = await readRefereeSummaries(refereeNames);
     const cardsModel = await readCardsModel();
-    const packages = hydrated.map((fixture) =>
-      buildMatchDetailPackage(fixture, {
+    const packages = hydrated.map((fixture) => {
+      const oddsMovementByMarketId: Record<string, { deltaPct: number; snapshots: number; fromOdds: number; toOdds: number } | null> = {};
+      for (const market of (fixture.allMarkets ?? fixture.markets).slice(0, 20)) {
+        try {
+          const points = getOddsMovement(fixture.id, market.id, 10);
+          if (points.length >= 2) {
+            const fromOdds = points[0].odds;
+            const toOdds = points[points.length - 1].odds;
+            if (fromOdds > 1 && toOdds > 1) {
+              oddsMovementByMarketId[market.id] = {
+                fromOdds,
+                toOdds,
+                snapshots: points.length,
+                deltaPct: ((toOdds - fromOdds) / fromOdds) * 100,
+              };
+            }
+          }
+        } catch {
+          // odds snapshot DB may be unavailable
+        }
+      }
+      return buildMatchDetailPackage(fixture, {
         capturedAt,
         decisionSource: decisionFile ? 'decision-log' : 'none',
         refereeHistory: fixture.referee
@@ -1402,8 +1424,16 @@ export async function getMatchDetail(
         cardsForecast: cardsModel
           ? cardsForecastForFixture(cardsModel, fixture)
           : null,
-      })
-    );
+        oddsMovementByMarketId,
+      });
+    });
+
+    void recordMatchVerdicts(
+      request.dateIso,
+      packages.map((pkg) => ({ fixtureId: pkg.fixtureId, verdict: pkg.verdict }))
+    ).catch((error) => {
+      console.error('[match-verdict] archive write failed', error);
+    });
 
     return ok({
       dateIso: request.dateIso,
@@ -1417,6 +1447,23 @@ export async function getMatchDetail(
   }
 }
 
+
+export async function getMatchVerdictNarrative(
+  body: unknown
+): Promise<ApiResult<{ fixtureId: string; narrative: MatchDetailPackage['verdict']['narrative'] } | ErrorBody>> {
+  const request = parseMatchDetailRequest(body);
+  if (!request || request.fixtureIds.length !== 1) {
+    return fail(400, 'A valid dateIso (YYYY-MM-DD) and a single fixtureIds entry are required.');
+  }
+  const detail = await getMatchDetail({ dateIso: request.dateIso, fixtureIds: request.fixtureIds });
+  if (detail.status !== 200 || !('packages' in detail.body)) {
+    return fail(detail.status, 'Could not load match detail for narrative.');
+  }
+  const pkg = detail.body.packages[0];
+  if (!pkg) return fail(404, 'Match detail not found.');
+  const narrative = await buildMatchVerdictNarrative(pkg.fixtureId, pkg.verdict, pkg.context, pkg.provenance);
+  return ok({ fixtureId: pkg.fixtureId, narrative });
+}
 
 export async function getRefereeDetail(
   body: unknown
@@ -1623,6 +1670,8 @@ export const {
   getAiAccumulator,
   getAiPerformance,
 } = aiHandlers;
+
+export { buildAiAgentReport } from './lib/aiAgentDesk.ts';
 
 const ticketArchiveHandlers = createTicketArchiveHandlers();
 export const {

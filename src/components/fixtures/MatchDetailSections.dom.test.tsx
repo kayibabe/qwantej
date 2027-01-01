@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { MatchDetailPackage } from '../../types/matchDetail.ts';
 import type { RefereeHistoryDetail } from '../../types/referee.ts';
+import type { MatchVerdict } from '../../types/matchVerdict.ts';
 import { installDomTestEnv } from '../../utils/domTestEnv.ts';
 
 installDomTestEnv();
@@ -9,6 +10,23 @@ installDomTestEnv();
 const { act, createElement: h } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { MatchDetailSections } = await import('./MatchDetailSections.tsx');
+
+const verdict: MatchVerdict = {
+  action: 'pass',
+  label: 'Pass',
+  score: 18,
+  confidence: 0.2,
+  headline: 'Pass: no model-backed edge',
+  summary: 'No reliable edge clears the act/watch gates for this match.',
+  reasons: [],
+  risks: [{ code: 'NO_QUALIFIED_PICK', text: 'No market carries a qualified or review framework pick.', tone: 'bad' }],
+  flags: [],
+  topPick: null,
+  signals: [],
+  narrative: null,
+  modelVersion: 'match-verdict-1.0',
+  generatedAt: null,
+};
 
 const detail: MatchDetailPackage = {
   fixtureId: '1',
@@ -47,6 +65,7 @@ const detail: MatchDetailPackage = {
   cards: null,
   odds: null,
   picks: [],
+  verdict,
   provenance: {
     capturedAt: null,
     pricedAt: null,
@@ -64,6 +83,7 @@ const detail: MatchDetailPackage = {
       referee: { available: true },
       odds: { available: false, reason: 'none' },
       picks: { available: false, reason: 'none' },
+      verdict: { available: true },
     },
   },
 };
@@ -115,7 +135,7 @@ async function render(element: ReturnType<typeof h>): Promise<HTMLElement> {
 test('the referee name and averages render from the slate summary', async () => {
   const container = await render(h(MatchDetailSections, { detail }));
 
-  const button = container.querySelector('button');
+  const button = [...container.querySelectorAll('button')].find((b) => /^A\. Ref/.test(b.textContent?.trim() ?? ''));
   assert.match(button?.textContent ?? '', /^A\. Ref/);
   assert.equal(button?.getAttribute('aria-expanded'), 'false');
   const text = container.textContent ?? '';
@@ -134,7 +154,7 @@ test('the open panel lists every match behind the averages', async () => {
 
   try {
     const container = await render(h(MatchDetailSections, { detail }));
-    const button = container.querySelector('button');
+    const button = [...container.querySelectorAll('button')].find((b) => /^A\. Ref/.test(b.textContent?.trim() ?? ''));
     await act(async () => {
       button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
@@ -534,7 +554,7 @@ test('an open panel without history says so instead of inventing rows', async ()
 
   try {
     const container = await render(h(MatchDetailSections, { detail }));
-    const button = container.querySelector('button');
+    const button = [...container.querySelectorAll('button')].find((b) => /^A\. Ref/.test(b.textContent?.trim() ?? ''));
     await act(async () => {
       button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
@@ -622,6 +642,9 @@ test('the decision summary leads with model picks, EV and confidence', async () 
   assert.equal(summary.querySelectorAll('li').length, 2);
 
   const sections = [...container.querySelectorAll('section')];
+  const verdictIndex = sections.findIndex(
+    (section) => section.getAttribute('aria-label') === 'AI verdict'
+  );
   const decisionIndex = sections.indexOf(summary as HTMLElement);
   const matchReadIndex = sections.findIndex(
     (section) => section.querySelector('h3')?.textContent === 'Match read'
@@ -629,9 +652,10 @@ test('the decision summary leads with model picks, EV and confidence', async () 
   const boardIndex = sections.findIndex(
     (section) => section.getAttribute('aria-label') === 'Market board'
   );
+  assert.ok(verdictIndex >= 0, 'verdict section is present');
   assert.ok(
-    decisionIndex >= 0 && decisionIndex < matchReadIndex && matchReadIndex < boardIndex,
-    'decision comes before evidence, which comes before the market board'
+    verdictIndex < decisionIndex && decisionIndex < matchReadIndex && matchReadIndex < boardIndex,
+    'verdict comes before decision, which comes before evidence, then the market board'
   );
 });
 
@@ -684,6 +708,86 @@ test('hidden goal lines are left out of the model pick tally and board', async (
   assert.ok(board);
   assert.equal(board.querySelectorAll('tbody tr').length, 1);
   assert.doesNotMatch(board.textContent ?? '', /Over 2\.25 goals/);
+});
+
+test('the AI verdict shows action, top pick and downgrade flags', async () => {
+  const container = await render(
+    h(MatchDetailSections, {
+      detail: {
+        ...detail,
+        picks: [
+          {
+            marketId: 'm1',
+            selectionKey: '1X2-H',
+            label: 'Home win',
+            marketType: '1X2',
+            odds: 1.9,
+            impliedPct: 52.6,
+            pFair: 0.5,
+            pModel: 0.58,
+            pUsed: 0.58,
+            edgePts: 8,
+            ev: 0.1,
+            evStress: 0.05,
+            confidence: 'Medium',
+            frameworkStatus: 'QUALIFIED',
+            reasonCodes: [],
+            bookmaker: 'Book A',
+            benchmarkBook: 'Book A',
+            settlement: 'Pending',
+            featuredSource: 'angle',
+          },
+        ],
+        verdict: {
+          action: 'watch',
+          label: 'Watch',
+          score: 52,
+          confidence: 0.45,
+          headline: 'Watch: Home win',
+          summary: 'There is a signal but evidence is incomplete.',
+          reasons: [{ code: 'QUALIFIED', text: 'Top selection qualified by framework: Home win.', tone: 'good' }],
+          risks: [{ code: 'OLD_PRICE', text: 'Price capture is 180 minutes old.', tone: 'warn' }],
+          flags: [{
+            code: 'OLD_PRICE',
+            label: 'Old price',
+            detail: 'Price capture is 180 minutes old.',
+            severity: 'warn',
+            blocksAction: false,
+            source: 'fixture.pricedAt',
+            observedAt: '2026-12-01T10:00:00.000Z',
+          }],
+          topPick: {
+            marketId: 'm1',
+            selectionKey: '1X2-H',
+            label: 'Home win',
+            marketType: '1X2',
+            odds: 1.9,
+            edgePts: 8,
+            ev: 0.1,
+            evStress: 0.05,
+            pModel: 0.58,
+            pFair: 0.5,
+            confidence: 'Medium',
+            frameworkStatus: 'QUALIFIED',
+            reasonCodes: [],
+          },
+          signals: [],
+          narrative: null,
+          modelVersion: 'match-verdict-1.0',
+          generatedAt: null,
+        },
+      },
+    })
+  );
+
+  const verdict = container.querySelector('[aria-label="AI verdict"]');
+  assert.ok(verdict, 'expected an AI verdict section');
+  const text = verdict.textContent ?? '';
+  assert.match(text, /Watch/);
+  assert.match(text, /Home win/);
+  assert.match(text, /52/);
+  assert.match(text, /Old price/);
+  assert.match(text, /Top selection qualified/);
 });
 
 test('the merged market board filters to model picks and goals', async () => {

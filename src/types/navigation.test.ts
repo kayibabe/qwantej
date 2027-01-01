@@ -11,51 +11,93 @@ import {
 test('the sidebar groups discovery feeds before tickets and results', () => {
   assert.deepEqual(
     NAV_GROUPS.map((group) => group.label),
-    ['Picks', 'Tickets']
+    ['Picks', 'Tickets', 'Admin']
   );
   assert.deepEqual(
     NAV_GROUPS[0].items.map((item) => item.label),
-    ['Matchday Slate', 'AI Desk', 'Qualifying Reads']
+    ['Matchday Slate', 'Qualifying Reads', 'AI Desk']
   );
   assert.deepEqual(
     NAV_GROUPS[1].items.map((item) => item.label),
-    ['Ticket Review', 'Saved Tickets', 'Analytics']
+    ['Saved Tickets', 'Analytics']
+  );
+  assert.deepEqual(
+    NAV_GROUPS[2].items.map((item) => item.label),
+    ['Formula Research', 'Users']
   );
 });
 
-test('Free keeps Pro destinations visible but locked', () => {
+test('Admin tools are visible only to admins', () => {
+  for (const role of ['free', 'pro'] as const) {
+    const groups = navigationForRole(role);
+    assert.equal(groups.some((group) => group.id === 'admin'), false);
+    assert.equal(isTabAccessible(role, 'formula-research'), false);
+    assert.equal(isTabAccessible(role, 'admin-users'), false);
+  }
+  const adminGroups = navigationForRole('admin');
+  const adminGroup = adminGroups.find((group) => group.id === 'admin');
+  assert.ok(adminGroup);
+  assert.equal(adminGroup.items.every((item) => !item.locked), true);
+  assert.equal(isTabAccessible('admin', 'admin-users'), true);
+});
+
+test('Free sidebar hides Pro destinations instead of listing them', () => {
   const groups = navigationForRole('free');
-  const locked = lockedNavItems('free').map((item) => item.id);
-  assert.deepEqual(locked, ['ai']);
+  assert.deepEqual(lockedNavItems('free').map((item) => item.id), ['ai']);
 
   const picks = groups.find((group) => group.id === 'picks');
   assert.ok(picks);
-  assert.equal(picks.items.find((item) => item.id === 'slate')?.locked, false);
-  assert.equal(picks.items.find((item) => item.id === 'ai')?.locked, true);
-  assert.equal(
-    picks.items.find((item) => item.id === 'positive-reads')?.locked,
-    false
+  assert.deepEqual(
+    picks.items.map((item) => item.id),
+    ['slate', 'positive-reads']
+  );
+  const tickets = groups.find((group) => group.id === 'tickets');
+  assert.ok(tickets);
+  assert.deepEqual(
+    tickets.items.map((item) => item.id),
+    ['saved', 'analytics']
   );
 
   assert.equal(isTabAccessible('free', 'slate'), true);
   assert.equal(isTabAccessible('free', 'ai'), false);
-  // Legacy deep link remains Pro-gated even though it is no longer in the nav.
+  // Legacy deep links remain routable/gated even though no longer in the nav.
+  assert.equal(isTabAccessible('free', 'acca'), true);
   assert.equal(isTabAccessible('free', 'roi-research'), false);
   assert.equal(isTabAccessible('pro', 'roi-research'), true);
 });
 
-test('Pro and Admin unlock every shipped destination', () => {
-  for (const role of ['pro', 'admin'] as const) {
-    const groups = navigationForRole(role);
-    assert.ok(
-      groups.every((group) => group.items.every((item) => !item.locked)),
-      `${role} should have no locked items`
-    );
-    assert.equal(lockedNavItems(role).length, 0);
-    for (const group of NAV_GROUPS) {
-      for (const item of group.items) {
-        assert.equal(isTabAccessible(role, item.id), true);
-      }
+test('legacy research deep link exposes a full gate item to locked views', () => {
+  const gate = findNavItem('roi-research');
+  assert.ok(gate, 'legacy research route needs a gate item');
+  assert.equal(gate.label, 'Research evidence');
+  assert.equal(gate.minRole, 'pro');
+  assert.equal(gate.description.length > 0, true);
+});
+
+test('Pro unlocks every non-admin destination', () => {
+  const groups = navigationForRole('pro');
+  assert.ok(
+    groups.every((group) => group.items.every((item) => !item.locked)),
+    'pro should have no locked items'
+  );
+  assert.equal(lockedNavItems('pro').length, 0);
+  for (const group of groups) {
+    for (const item of group.items) {
+      assert.equal(isTabAccessible('pro', item.id), true);
+    }
+  }
+});
+
+test('Admin unlocks every shipped destination', () => {
+  const groups = navigationForRole('admin');
+  assert.ok(
+    groups.every((group) => group.items.every((item) => !item.locked)),
+    'admin should have no locked items'
+  );
+  assert.equal(lockedNavItems('admin').length, 0);
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      assert.equal(isTabAccessible('admin', item.id), true);
     }
   }
 });

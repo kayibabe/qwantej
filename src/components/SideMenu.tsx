@@ -1,32 +1,38 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
   Bookmark,
   CalendarDays,
   ChartColumn,
   ClipboardList,
+  CreditCard,
   FlaskConical,
-  Lock,
+  LogOut,
   MoreHorizontal,
   Sparkles,
   Target,
   UserRound,
+  Users,
   X,
 } from 'lucide-react';
 import {
-  lockedNavItems,
   navigationForRole,
   PLAN_LABELS,
   type ActiveTab,
   type ResolvedNavItem,
 } from '../types/navigation.ts';
 import type { UserRole } from '../types/user.ts';
-import { LOCAL_USER } from '../lib/localIdentity.ts';
 import { BrandMark } from './BrandMark.tsx';
 import { useModalBehavior } from './ui/useModalBehavior.ts';
 
 interface SideMenuProps {
   activeTab: ActiveTab;
   role: UserRole;
+  /** Full display name of the signed-in user (falls back to the local identity). */
+  userName: string;
+  /** True only when a real account session exists; hides account actions otherwise. */
+  signedIn?: boolean;
+  onSignOut?: () => void;
+  onOpenPlan?: () => void;
   onSelectTab: (tab: ActiveTab) => void;
   savedCount: number;
   /** Legs on the working ticket; zero once that ticket is archived. */
@@ -45,6 +51,7 @@ const TAB_ICONS: Record<ActiveTab, typeof CalendarDays> = {
   saved: Bookmark,
   analytics: ChartColumn,
   ai: Sparkles,
+  'admin-users': Users,
 };
 
 const PLAN_BADGE_CLASSES: Record<UserRole, string> = {
@@ -54,11 +61,15 @@ const PLAN_BADGE_CLASSES: Record<UserRole, string> = {
 };
 
 /** Mobile bottom-bar destinations: the most frequent jobs plus a More drawer. */
-const MOBILE_TABS: readonly ActiveTab[] = ['slate', 'acca', 'saved'];
+const MOBILE_TABS: readonly ActiveTab[] = ['slate', 'saved', 'analytics'];
 
 export function SideMenu({
   activeTab,
   role,
+  userName,
+  signedIn = false,
+  onSignOut,
+  onOpenPlan,
   onSelectTab,
   savedCount,
   ticketLegCount,
@@ -70,17 +81,9 @@ export function SideMenu({
   // App passes a fresh onClose each render; the hook keeps the modal effect
   // from re-running (and stealing focus) while the menu stays open.
 
-  const [upgradeItem, setUpgradeItem] = useState<ResolvedNavItem | null>(null);
-
   const groups = navigationForRole(role);
-  const proTools = lockedNavItems('free');
 
   const handleSelect = (item: ResolvedNavItem) => {
-    if (item.locked) {
-      setUpgradeItem(item);
-      onClose();
-      return;
-    }
     onSelectTab(item.id);
     onClose();
   };
@@ -92,15 +95,6 @@ export function SideMenu({
     openerFallbackSelector: '[aria-label="Open navigation menu"]',
     filterAriaHidden: true,
   });
-
-  useEffect(() => {
-    if (!upgradeItem) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setUpgradeItem(null);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [upgradeItem]);
 
   const navContent = (
     <>
@@ -115,7 +109,7 @@ export function SideMenu({
             </p>
             <nav aria-label={`${group.label} navigation`} className="space-y-1">
               {group.items.map((item) => {
-                const isActive = !item.locked && activeTab === item.id;
+                const isActive = activeTab === item.id;
                 const Icon = TAB_ICONS[item.id];
                 return (
                   <button
@@ -123,42 +117,21 @@ export function SideMenu({
                     type="button"
                     onClick={() => handleSelect(item)}
                     aria-current={isActive ? 'page' : undefined}
-                    aria-haspopup={item.locked ? 'dialog' : undefined}
-                    aria-label={
-                      item.locked ? `${item.label} — Pro feature` : undefined
-                    }
                     title={item.description}
                     className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
                       isActive
                         ? 'bg-emerald-50 font-semibold text-emerald-800'
-                        : item.locked
-                          ? 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
                     <Icon
                       className={`h-4 w-4 shrink-0 ${
-                        isActive
-                          ? 'text-emerald-700'
-                          : item.locked
-                            ? 'text-slate-400'
-                            : 'text-slate-600'
+                        isActive ? 'text-emerald-700' : 'text-slate-600'
                       }`}
                       aria-hidden="true"
                     />
                     <span className="min-w-0 truncate">{item.label}</span>
-                    {item.locked && (
-                      <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                        <Lock
-                          className="h-3.5 w-3.5 text-slate-400"
-                          aria-hidden="true"
-                        />
-                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800">
-                          Pro
-                        </span>
-                      </span>
-                    )}
-                    {!item.locked && item.id === 'saved' && savedCount > 0 && (
+                    {item.id === 'saved' && savedCount > 0 && (
                       <span
                         className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
                           isActive
@@ -169,7 +142,7 @@ export function SideMenu({
                         {savedCount}
                       </span>
                     )}
-                    {!item.locked && item.id === 'acca' && ticketLegCount > 0 && (
+                    {item.id === 'slate' && ticketLegCount > 0 && (
                       <span
                         title={`${ticketLegCount} legs on the current ticket`}
                         className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
@@ -195,22 +168,45 @@ export function SideMenu({
             <UserRound className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-slate-900">
-              {LOCAL_USER.name}
+            <span className="block truncate text-sm font-semibold text-slate-900" title={userName}>
+              {userName}
             </span>
             <span
+              title={`${PLAN_LABELS[role]} tier`}
               className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${PLAN_BADGE_CLASSES[role]}`}
             >
-              {PLAN_LABELS[role]} plan
+              {PLAN_LABELS[role]}
             </span>
           </span>
         </div>
-        {role === 'free' && proTools.length > 0 && (
-          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-            <p className="font-semibold">Unlock Pro tools</p>
-            <p className="mt-0.5">
-              {proTools.map((item) => item.label).join(', ')}.
-            </p>
+        {signedIn && (onOpenPlan || onSignOut) && (
+          <div className="mt-3 flex gap-2">
+            {onOpenPlan && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenPlan();
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              >
+                <CreditCard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Plan &amp; billing
+              </button>
+            )}
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSignOut();
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Sign out
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -276,11 +272,11 @@ export function SideMenu({
           const label =
             tab === 'slate'
               ? 'Slate'
-              : tab === 'acca'
-                ? 'Ticket'
+              : tab === 'analytics'
+                ? 'Analytics'
                 : 'Saved';
           const badge =
-            tab === 'acca'
+            tab === 'slate'
               ? ticketLegCount
               : tab === 'saved'
                 ? savedCount
@@ -317,77 +313,6 @@ export function SideMenu({
         </button>
       </nav>
 
-      {upgradeItem && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4">
-          <button
-            type="button"
-            aria-label="Close upgrade dialog"
-            onClick={() => setUpgradeItem(null)}
-            className="absolute inset-0 cursor-default"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="upgrade-dialog-title"
-            className="relative w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800">
-                  Pro feature
-                </span>
-                <h2
-                  id="upgrade-dialog-title"
-                  className="mt-2 text-lg font-semibold text-slate-900"
-                >
-                  Unlock {upgradeItem.label}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setUpgradeItem(null)}
-                aria-label="Close upgrade dialog"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              {upgradeItem.description}
-            </p>
-            {proTools.length > 0 && (
-              <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Included with Pro
-                </p>
-                <ul className="mt-1.5 space-y-1 text-sm text-slate-700">
-                  {proTools.map((item) => (
-                    <li key={item.id} className="flex items-center gap-2">
-                      <Lock
-                        className="h-3.5 w-3.5 shrink-0 text-slate-400"
-                        aria-hidden="true"
-                      />
-                      {item.label}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <p className="mt-4 text-xs leading-relaxed text-slate-500">
-              Billing is not connected yet — an admin can switch this account
-              to Pro.
-            </p>
-            <button
-              type="button"
-              autoFocus
-              onClick={() => setUpgradeItem(null)}
-              className="mt-4 w-full rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 }

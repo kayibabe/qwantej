@@ -36,6 +36,7 @@ import { PageHeader } from './ui/PageHeader.tsx';
 import { EmptyState, ErrorState, InlineLoading, LoadingState } from './ui/States.tsx';
 import { SortableTh } from './SortableTh.tsx';
 import { useMatchDetail } from './fixtures/MatchDetailProvider.tsx';
+import { AiAgentPanel } from './ai/AiAgentPanel.tsx';
 import { frameworkTone, pnlTone } from '../utils/uiTone.ts';
 import { aiPicksSummary } from '../utils/aiPicksSummary.ts';
 import { researchCopy } from '../utils/researchCopy.ts';
@@ -640,6 +641,8 @@ export function AiView({
           market. {researchCopy.wideSlip}
         </p>
       </div>
+
+      <AiAgentPanel dateIso={selectedDate} legs={ticket?.legs ?? []} />
 
       <DataCard
         title="Pick filters"

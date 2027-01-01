@@ -15,6 +15,7 @@ import { SettlementLabel } from '../SettlementLabel.tsx';
 import { SortableTh } from '../SortableTh.tsx';
 import { ConfidenceBadge, FrameworkBadge } from '../slate/deskShared.tsx';
 import { useOddsFormat } from '../ui/OddsFormat.tsx';
+import { apiFetch } from '../../utils/api.ts';
 
 type BoardFilter = 'all' | 'picks' | 'goals' | 'result' | 'btts';
 
@@ -117,6 +118,10 @@ export interface MatchMarketBoardProps {
   /** Read-only match context: bookmaker margin for the priced book. */
   marginPct?: number | null;
   benchmarkBook?: string | null;
+  /** Enables odds-movement mini-history fetch. */
+  fixtureId?: string;
+  /** Extra per-market why/why-not notes from verdict advice. */
+  whyNotByMarketId?: Record<string, { why: string[]; whyNot: string[] }>;
 }
 
 /**
@@ -132,6 +137,8 @@ export function MatchMarketBoard({
   emptyMessage = 'No priced markets are available for this match.',
   marginPct = null,
   benchmarkBook = null,
+  fixtureId,
+  whyNotByMarketId,
 }: MatchMarketBoardProps) {
   const format = useOddsFormat();
   const [filter, setFilter] = useState<BoardFilter>('all');
@@ -140,6 +147,10 @@ export function MatchMarketBoard({
     direction: SORT_DESC,
   });
   const [announcement, setAnnouncement] = useState('');
+  const [moveOpenId, setMoveOpenId] = useState<string | null>(null);
+  const [movePoints, setMovePoints] = useState<Record<string, Array<{ odds: number; capturedAt: string }>>>({});
+  const [moveLoading, setMoveLoading] = useState<string | null>(null);
+  const [whyOpenId, setWhyOpenId] = useState<string | null>(null);
   const onSort = makeSortHandler(setSort, SORT_DESC);
 
   const filters = useMemo(() => {
@@ -304,6 +315,7 @@ export function MatchMarketBoard({
                     className="whitespace-nowrap px-3 py-1 font-medium"
                     title="Expected return per unit staked: model probability × odds − 1"
                   />
+                  <th scope="col" className="whitespace-nowrap px-3 py-2 text-right text-sm font-medium" title="Recent odds movement from snapshots">Move</th>
                   {showResult && (
                     <SortableTh
                       label="Result"
@@ -359,7 +371,22 @@ export function MatchMarketBoard({
                               In ticket
                             </span>
                           )}
+                          <button type="button" className="text-[10px] text-slate-500 underline cursor-pointer" onClick={() => setWhyOpenId(whyOpenId === row.marketId ? null : row.marketId)}>{whyOpenId === row.marketId ? 'Hide why' : 'Why?'}</button>
                         </div>
+                        {whyOpenId === row.marketId && (
+                          <div className="mt-1 rounded border border-slate-200 bg-slate-50 p-2 text-[11px] text-slate-700 space-y-0.5">
+                            {whyNotByMarketId?.[row.marketId]?.why?.length ? <div className="text-emerald-700">• Why: {whyNotByMarketId[row.marketId].why.join(' · ')}</div> : null}
+                            {whyNotByMarketId?.[row.marketId]?.whyNot?.length ? <div className="text-amber-700">• Why not: {whyNotByMarketId[row.marketId].whyNot.join(' · ')}</div> : null}
+                            {row.edgePts != null && row.edgePts <= 0 && <div>• No positive edge ({row.edgePts.toFixed(1)}pp).</div>}
+                            {row.ev != null && row.ev <= 0 && <div>• Non-positive EV ({(row.ev * 100).toFixed(1)}%).</div>}
+                            {!row.pModel && <div>• Missing model probability.</div>}
+                            {!row.pFair && <div>• Missing fair probability.</div>}
+                            {row.reasonCodes?.length ? row.reasonCodes.map((c) => <div key={String(c)}>• {String(c).replace(/_/g, ' ').toLowerCase()}.</div>) : null}
+                            {row.oddsMovePct != null && Math.abs(row.oddsMovePct) >= 5 && <div>• Odds moved {row.oddsMovePct > 0 ? '+' : ''}{row.oddsMovePct.toFixed(1)}% ({row.oddsMoveLabel ?? 'snapshot'}).</div>}
+                            {row.frameworkStatus && row.frameworkStatus !== 'QUALIFIED' && <div>• Framework status: {row.frameworkStatus.toLowerCase()}.</div>}
+                            {(!row.reasonCodes?.length && (row.edgePts ?? 0) > 0 && (row.ev ?? 0) > 0 && !whyNotByMarketId?.[row.marketId]?.whyNot?.length) && <div>• No blocking reason from stored fields; still confirm freshness and stake size.</div>}
+                          </div>
+                        )}
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
                           <span>{row.marketType}</span>
                           {row.confidence && (
@@ -414,6 +441,39 @@ export function MatchMarketBoard({
                         {row.ev === null
                           ? '—'
                           : fmtSignedPercent(row.ev * 100, 1)}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right align-top text-xs tabular-nums">
+                        {row.oddsMovePct == null ? <span className="text-slate-400">—</span> : (
+                          <button
+                            type="button"
+                            className="text-right cursor-pointer hover:underline"
+                            onClick={async () => {
+                              if (moveOpenId === row.marketId) { setMoveOpenId(null); return; }
+                              setMoveOpenId(row.marketId);
+                              if (!fixtureId || movePoints[row.marketId]) return;
+                              setMoveLoading(row.marketId);
+                              try {
+                                const res = await apiFetch<{ points: Array<{ odds: number; capturedAt: string }> }>(`/api/fixtures/odds-movement?fixtureId=${encodeURIComponent(fixtureId)}&marketId=${encodeURIComponent(row.marketId)}`);
+                                setMovePoints((prev) => ({ ...prev, [row.marketId]: res.points ?? [] }));
+                              } catch {
+                                setMovePoints((prev) => ({ ...prev, [row.marketId]: [] }));
+                              } finally {
+                                setMoveLoading(null);
+                              }
+                            }}
+                            title="Show odds movement history"
+                          >
+                            <span className={row.oddsMovePct < 0 ? 'text-amber-700 font-semibold' : row.oddsMovePct > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-500'}>
+                              {row.oddsMovePct > 0 ? '+' : ''}{row.oddsMovePct.toFixed(1)}%
+                              {row.oddsMoveLabel ? <span className="block text-[10px] font-normal text-slate-500">{row.oddsMoveLabel}</span> : null}
+                            </span>
+                          </button>
+                        )}
+                        {moveOpenId === row.marketId && (
+                          <div className="mt-1 rounded border border-slate-200 bg-slate-50 p-1 text-[10px] text-slate-600 whitespace-normal min-w-[140px]">
+                            {moveLoading === row.marketId ? 'Loading…' : (movePoints[row.marketId]?.length ? movePoints[row.marketId].slice(-6).map((p) => `${new Date(p.capturedAt).toLocaleString()} ${p.odds.toFixed(2)}`).join(' | ') : 'No snapshot history.')}
+                          </div>
+                        )}
                       </td>
                       {showResult && (
                         <td className="whitespace-nowrap px-3 py-2 align-top">

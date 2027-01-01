@@ -35,6 +35,7 @@ import {
 import type { RefereeHistorySummary } from '../../src/types/referee.ts';
 import type { CardsForecast } from '../../src/types/cards.ts';
 import { MIN_REFEREE_SAMPLE } from '../../src/utils/refereeRules.ts';
+import { buildMatchVerdict } from '../../src/framework/matchVerdict.ts';
 
 /**
  * Read-side package for one match.
@@ -54,6 +55,8 @@ export interface MatchDetailOptions {
   refereeHistory?: RefereeHistorySummary | null;
   /** Card-market forecast for this fixture, computed by the route. */
   cardsForecast?: CardsForecast | null;
+  /** Optional odds-movement signals keyed by market id (from odds snapshots). */
+  oddsMovementByMarketId?: Record<string, { deltaPct: number; snapshots: number; fromOdds: number; toOdds: number } | null>;
 }
 
 const FT_GOAL_KEY = /^GOALS-[OU]\d/;
@@ -389,7 +392,20 @@ export function buildMatchDetailPackage(
 
   const decisionSource =
     options.decisionSource ??
-    (fixture.framework ? 'live' : 'none');
+    (fixture.framework
+      ? 'live'
+      : entries.some((entry) => entry.row.frameworkStatus !== null)
+        ? 'live'
+        : 'none');
+
+  const verdict = buildMatchVerdict({
+    fixture,
+    rows: entries.map((entry) => entry.row),
+    picks,
+    decisionSource,
+    generatedAt: options.capturedAt ?? fixture.pricedAt ?? null,
+    oddsMovementByMarketId: options.oddsMovementByMarketId,
+  });
 
   const provenance: MatchDetailProvenance = {
     capturedAt: options.capturedAt ?? null,
@@ -420,6 +436,10 @@ export function buildMatchDetailPackage(
         picks.length > 0,
         'No market for this fixture carries a framework decision.'
       ),
+      verdict: availability(
+        true,
+        'Verdict could not be computed.'
+      ),
     },
   };
 
@@ -432,6 +452,8 @@ export function buildMatchDetailPackage(
     cards,
     odds,
     picks,
+    verdict,
+    oddsMovementByMarketId: options.oddsMovementByMarketId,
     provenance,
   };
 }
