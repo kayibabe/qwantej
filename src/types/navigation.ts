@@ -10,7 +10,8 @@ export type ActiveTab =
   | 'analytics'
   | 'ai'
   | 'formula-research'
-  | 'admin-users';
+  | 'admin-users'
+  | 'admin-picks-review';
 
 export const ACTIVE_TABS: readonly ActiveTab[] = [
   'slate',
@@ -22,6 +23,7 @@ export const ACTIVE_TABS: readonly ActiveTab[] = [
   'ai',
   'formula-research',
   'admin-users',
+  'admin-picks-review',
 ];
 
 export type NavGroupId = 'picks' | 'tickets' | 'admin';
@@ -122,6 +124,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'Formula Research',
         description:
           'Daily matches that pass the universal model-pick formula (positive EV, positive edge, acceptable confidence).',
+        minRole: 'admin',
+      },
+      {
+        id: 'admin-picks-review',
+        label: 'Picks to review',
+        description:
+          'Review assessed picks and their edges before promotion or demotion.',
         minRole: 'admin',
       },
       {

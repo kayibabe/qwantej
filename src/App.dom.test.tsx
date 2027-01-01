@@ -1,4 +1,4 @@
-import test, { afterEach, beforeEach } from 'node:test';
+﻿import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDomTestEnv } from './utils/domTestEnv.ts';
 import {
@@ -36,7 +36,7 @@ const QUALIFIED_DATE = '2000-01-03';
 const MARKET_DATE = '2000-01-04';
 
 /**
- * Today in the app's Central Africa Time calendar — the matchday the board
+ * Today in the app's Central Africa Time calendar â€” the matchday the board
  * opens on, so a slip dated here lands in the same archive group as a slip
  * saved in this tab. Call it before rendering: the app reads the date once,
  * when it first renders, and a slip must not disagree with that.
@@ -102,7 +102,7 @@ function settledLedgerTicket(
     createdAt: '2026-12-22T18:00:00.000Z',
     kind: 'strategy',
     strategy: 'balanced',
-    label: 'Balanced · 1 leg',
+    label: 'Balanced Â· 1 leg',
     targetOdds: odds,
     maxLegs: 1,
     priceQuality: 'prematch',
@@ -352,7 +352,7 @@ function marketSlateFor(
     marketTier: tier,
     marketTicket: {
       tier,
-      label: `${label} · 3 legs`,
+      label: `${label} Â· 3 legs`,
       legCount: 3,
       combinedOdds,
       fairChance,
@@ -511,7 +511,7 @@ async function expandMarkets(container: HTMLElement): Promise<void> {
   }
 }
 
-/** The rich card board now lives behind Fixtures → Card board. */
+/** The rich card board now lives behind Fixtures â†’ Card board. */
 async function openCardBoard(container: HTMLElement): Promise<void> {
   await waitFor(() => buttonIn(container, 'Fixtures') !== null, 'the Fixtures tab');
   await click(requireButton(container, 'Fixtures'));
@@ -546,7 +546,7 @@ async function openAccumulatorTicket(container: HTMLElement): Promise<void> {
   // DEBUG
 }
 
-/** The settled picks digest and record now live in Analytics → Settled. */
+/** The settled picks digest and record now live in Analytics â†’ Settled. */
 async function openSettledAnalytics(container: HTMLElement): Promise<void> {
   await waitFor(
     () => navButton(container, 'Analytics') !== null,
@@ -763,20 +763,16 @@ test('the desk has Fixtures, Picks and Ticket tabs; the ticket keeps its own tab
   );
   assert.equal(findSlipPanel(container), null);
 
-  // Picks holds the pick list, shortlist and strategy tickets as views.
+  // Picks to review moved to the Admin submenu; the slate Picks section now
+  // points there for non-rulebook users.
   await click(requireButton(container, 'Picks'));
   await waitFor(
     () => container.querySelector('section[aria-label="Picks to review"]') !== null,
     'the Picks page'
   );
-  await click(requireButton(container, 'Strategy tickets'));
-  await waitFor(
-    () => container.querySelector('[data-analysis-strategy-tickets]') !== null,
-    'the strategy tickets view'
-  );
   assert.match(
-    container.querySelector('[data-analysis-strategy-tickets]')?.textContent ?? '',
-    /Market scope: All markets/
+    container.querySelector('section[aria-label="Picks to review"]')?.textContent ?? '',
+    /Admin submenu/
   );
 
   const slateNav = container.querySelector('nav[aria-label="Slate pages"]')!;
@@ -800,52 +796,6 @@ test('the desk has Fixtures, Picks and Ticket tabs; the ticket keeps its own tab
     container.querySelector('section[aria-label="Matchday summary"]'),
     null,
     'the summary strip stays out of the way on the focused Ticket tab'
-  );
-});
-
-test('the strategy Review ticket action opens the desk Ticket tab', async () => {
-  const container = await renderApp();
-  await waitFor(
-    () => container.querySelector('nav[aria-label="Slate pages"]') !== null,
-    'the Slate page tabs'
-  );
-  const nav = () => container.querySelector('nav[aria-label="Slate pages"]')!;
-  const tab = (label: string) =>
-    [...nav().querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === label
-    );
-
-  await click(tab('Picks') as HTMLButtonElement);
-  await waitFor(
-    () => container.querySelector('section[aria-label="Picks to review"]') !== null,
-    'the Picks page'
-  );
-  const strategyButton = [...container.querySelectorAll('button')].find(
-    (button) => button.textContent?.trim() === 'Strategy tickets'
-  );
-  assert.ok(strategyButton, 'expected the Strategy tickets view switch');
-  await click(strategyButton as HTMLButtonElement);
-  await waitFor(
-    () => container.querySelector('[data-analysis-strategy-tickets]') !== null,
-    'the strategy tickets view'
-  );
-
-  const review = [...container.querySelectorAll('button')].find((button) =>
-    button.textContent?.replace(/\s+/g, ' ').trim().startsWith('Review ticket')
-  );
-  assert.ok(review, 'expected a Review ticket action on a strategy card');
-  await click(review as HTMLButtonElement);
-
-  await waitFor(
-    () => container.querySelector('section[aria-label="Ticket page"]') !== null,
-    'the desk Ticket page'
-  );
-  assert.ok(findSlipPanel(container), 'expected the ticket builder');
-  assert.equal(tab('Ticket')?.getAttribute('aria-current'), 'page');
-  assert.equal(
-    container.querySelector('section[aria-label="Picks to review"]'),
-    null,
-    'the desk leaves Picks for the Ticket tab'
   );
 });
 
@@ -1017,13 +967,13 @@ test('ticket builder shows only market ticket shapes and hides strategy/min-odds
   const buttons = [...panel.querySelectorAll('button')].map((b) => b.textContent?.trim());
 
   assert.equal(textContent.includes('Min Odds'), false);
-  assert.equal(buttons.includes('Market Conservative · 3 legs'), true);
-  assert.equal(buttons.includes('Market Balanced · 3 legs'), true);
+  assert.equal(buttons.includes('Market Conservative Â· 3 legs'), true);
+  assert.equal(buttons.includes('Market Balanced Â· 3 legs'), true);
 
   for (const label of [
-    'Safe · 3.50+',
-    'Balanced · 5.00+',
-    'Value · 10.00+ (lottery)',
+    'Safe Â· 3.50+',
+    'Balanced Â· 5.00+',
+    'Value Â· 10.00+ (lottery)',
     'Favorites',
     'Goals',
     'Most Likely',
@@ -1324,7 +1274,7 @@ test('market-priced tier preset keeps server legs and discloses negative EV', as
   const container = await renderApp();
   await openAccumulatorTicket(container);
 
-  const shape = requireButton(container, 'Market Conservative · 3 legs');
+  const shape = requireButton(container, 'Market Conservative Â· 3 legs');
   await click(shape);
 
   await waitFor(
@@ -1375,7 +1325,7 @@ test('recently settled groups one selection recorded by several strategies', asy
   const container = await renderApp();
   await openSettledAnalytics(container);
   await waitFor(
-    () => (container.textContent ?? '').includes('×2'),
+    () => (container.textContent ?? '').includes('Ã—2'),
     'the grouped repeat badge'
   );
 
@@ -1385,7 +1335,7 @@ test('recently settled groups one selection recorded by several strategies', asy
     1,
     'the repeated selection is printed once'
   );
-  assert.match(text, /×2/);
+  assert.match(text, /Ã—2/);
   assert.match(text, /-1\.00u/);
   assert.match(text, /Home Win/);
   assert.match(text, /\+1\.00u/);
@@ -1442,7 +1392,7 @@ test('recently settled shows featured picks, including wins, once per selection'
   const container = await renderApp();
   await openSettledAnalytics(container);
   await waitFor(
-    () => (container.textContent ?? '').includes('×2'),
+    () => (container.textContent ?? '').includes('Ã—2'),
     'the featured repeat badge'
   );
 
@@ -1453,3 +1403,4 @@ test('recently settled shows featured picks, including wins, once per selection'
   assert.match(text, /Gamma v Delta/);
   assert.match(text, /-1\.00u/);
 });
+

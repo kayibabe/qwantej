@@ -52,6 +52,9 @@ const FormulaResearchView = lazy(() =>
 const AdminUsersView = lazy(() =>
   import('./components/admin/AdminUsersView.tsx').then((m) => ({ default: m.AdminUsersView }))
 );
+const AdminPicksReviewView = lazy(() =>
+  import('./components/admin/AdminPicksReviewView.tsx').then((m) => ({ default: m.AdminPicksReviewView }))
+);
 import type { AiTicketLeg } from './types/ai.ts';
 import type { PositiveReadPick } from './types/analytics.ts';
 import type { MatchDetailResponse } from './types/matchDetail.ts';
@@ -1412,7 +1415,8 @@ export default function App() {
     activeTab === 'positive-reads' ||
     activeTab === 'roi-research' ||
     activeTab === 'saved' ||
-    activeTab === 'admin-users';
+    activeTab === 'admin-users' ||
+    activeTab === 'admin-picks-review';
 
   // The desk has three working pages: Fixtures, Picks and Ticket. Legacy
   // Legacy section links (dashboard/board/picks/ticket aliases) are mapped
@@ -1779,6 +1783,8 @@ export default function App() {
           />
         ) : activeTab === 'formula-research' ? (
           <FormulaResearchView selectedDate={selectedDate} />
+        ) : activeTab === 'admin-picks-review' ? (
+          <AdminPicksReviewView selectedDate={selectedDate} />
         ) : activeTab === 'admin-users' ? (
           <AdminUsersView />
         ) : activeTab === 'saved' ? (
