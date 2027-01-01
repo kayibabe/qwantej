@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarDays, Radio } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChevronDown, Radio } from 'lucide-react';
 import type { Acca80Match, Acca80RuleStat, Acca80ScreenResponse } from '../../types/analytics.ts';
 import type { SettlementStatus } from '../../types/fixtures.ts';
 import { apiFetch } from '../../utils/api.ts';
@@ -41,6 +41,7 @@ function RuleRow({ r }: { r: Acca80RuleStat }) {
 
 function MatchCard({ match, dateIso }: { match: Acca80Match; dateIso: string }) {
   const { openFixture } = useMatchDetail();
+  const [open, setOpen] = useState(false);
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -54,36 +55,72 @@ function MatchCard({ match, dateIso }: { match: Acca80Match; dateIso: string }) 
             {match.score ? <span className="font-semibold text-slate-700">FT {match.score}</span> : <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-600">{match.status}</span>}
           </div>
         </div>
-        <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-right">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Picks</p>
-          <p className="text-lg font-bold tabular-nums text-slate-900">{match.picks.length}</p>
+        <div className="flex items-center gap-2">
+          <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-right">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Picks</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{match.picks.length}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-label={open ? `Hide details for ${match.homeTeam} vs ${match.awayTeam}` : `Show details for ${match.homeTeam} vs ${match.awayTeam}`}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            title={open ? 'Hide details' : 'Show details'}
+          >
+            <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
         </div>
       </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {match.picks.map((p) => (
-          <div key={p.fixtureId + ':' + p.selectionKey + ':' + p.marketId} className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900">{p.selectionLabel}</p>
-                <p className="mt-0.5 text-xs text-slate-500">Rule window {p.ruleMinOdds.toFixed(2)}-{p.ruleMaxOdds.toFixed(2)} · <MarketLabelText label={p.marketType} marketType={p.marketType} /></p>
+
+      {open && (
+        <div className="mt-3 space-y-3">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm sm:grid-cols-4">
+            <div className="min-w-0">
+              <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Match</dt>
+              <dd className="mt-0.5 truncate font-medium text-slate-800" title={`${match.homeTeam} vs ${match.awayTeam}`}>{match.homeTeam} vs {match.awayTeam}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Competition</dt>
+              <dd className="mt-0.5 truncate font-medium text-slate-800" title={`${match.competition}${match.country ? ` · ${match.country}` : ''}`}>{match.competition}{match.country ? ` · ${match.country}` : ''}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Kickoff</dt>
+              <dd className="mt-0.5 font-medium text-slate-800 tabular-nums">{match.matchDate} · {match.kickoffTime}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Status</dt>
+              <dd className="mt-0.5 font-medium text-slate-800">{match.score ? `FT ${match.score}` : match.status}</dd>
+            </div>
+          </dl>
+
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {match.picks.map((p) => (
+              <div key={p.fixtureId + ':' + p.selectionKey + ':' + p.marketId} className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900">{p.selectionLabel}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">Rule window {p.ruleMinOdds.toFixed(2)}-{p.ruleMaxOdds.toFixed(2)} · <MarketLabelText label={p.marketType} marketType={p.marketType} /></p>
+                  </div>
+                  <span className="shrink-0 rounded bg-white border border-emerald-200 px-1.5 py-0.5 text-sm font-bold tabular-nums text-emerald-800">{fmtOdds(p.odds)}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
+                  <span>Hist. hit <span className="font-semibold text-slate-800">{fmtPercent(p.historicalHitRate, 1)}</span></span>
+                  <span>Sample <span className="font-semibold text-slate-800">{fmtCount(p.historicalPicks)}</span></span>
+                  <span>Hist. ROI <span className={`font-semibold ${pnlTone(p.historicalRoi)}`}>{fmtSignedPercent(p.historicalRoi, 1)}</span></span>
+                </div>
+                <div className="mt-2 rounded-md border border-slate-200 bg-white px-2.5 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_STYLES[p.status]}`}>{p.status}</span>
+                    <span className="text-xs text-slate-600">Return (1u): <span className={`font-semibold ${p.payoutPerUnit === null ? 'text-slate-500' : p.payoutPerUnit > 1 ? 'text-emerald-700' : p.payoutPerUnit === 1 ? 'text-amber-700' : 'text-red-700'}`}>{p.payoutPerUnit === null ? '-' : p.payoutPerUnit.toFixed(2)}</span></span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{p.resultDetail}</p>
+                </div>
               </div>
-              <span className="shrink-0 rounded bg-white border border-emerald-200 px-1.5 py-0.5 text-sm font-bold tabular-nums text-emerald-800">{fmtOdds(p.odds)}</span>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
-              <span>Hist. hit <span className="font-semibold text-slate-800">{fmtPercent(p.historicalHitRate, 1)}</span></span>
-              <span>Sample <span className="font-semibold text-slate-800">{fmtCount(p.historicalPicks)}</span></span>
-              <span>Hist. ROI <span className={`font-semibold ${pnlTone(p.historicalRoi)}`}>{fmtSignedPercent(p.historicalRoi, 1)}</span></span>
-            </div>
-            <div className="mt-2 rounded-md border border-slate-200 bg-white px-2.5 py-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_STYLES[p.status]}`}>{p.status}</span>
-                <span className="text-xs text-slate-600">Return (1u): <span className={`font-semibold ${p.payoutPerUnit === null ? 'text-slate-500' : p.payoutPerUnit > 1 ? 'text-emerald-700' : p.payoutPerUnit === 1 ? 'text-amber-700' : 'text-red-700'}`}>{p.payoutPerUnit === null ? '—' : p.payoutPerUnit.toFixed(2)}</span></span>
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{p.resultDetail}</p>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
