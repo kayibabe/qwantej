@@ -26,7 +26,6 @@ import {
 import type { ServerArchiveSyncState } from '../hooks/useTicketArchiveSync.ts';
 import { SavedPerformanceView } from './SavedPerformanceView.tsx';
 import { SavedMatchDetailDialog } from './SavedMatchDetailDialog.tsx';
-import { ShadowLedgerPanel } from './ShadowLedgerPanel.tsx';
 import { SlipDateGroups } from './tickets/SlipDateGroups.tsx';
 import { usePendingResultRefresh } from './tickets/usePendingResultRefresh.ts';
 import { DataStatus } from './ui/DataStatus.tsx';
@@ -579,8 +578,6 @@ export function SavedSlipsView({
                 hasCurrentTicket={hasCurrentTicket}
                 onSelectMatch={handleSelectMatch}
               />
-
-              <ShadowLedgerPanel className="flex-1" />
             </>
           )}
         </>

@@ -15,7 +15,7 @@ test('the sidebar groups discovery feeds before tickets and results', () => {
   );
   assert.deepEqual(
     NAV_GROUPS[0].items.map((item) => item.label),
-    ['Matchday Slate', 'Qualifying Reads', 'AI Desk']
+    ['Matchday Slate', 'AI Desk']
   );
   assert.deepEqual(
     NAV_GROUPS[1].items.map((item) => item.label),
@@ -23,7 +23,15 @@ test('the sidebar groups discovery feeds before tickets and results', () => {
   );
   assert.deepEqual(
     NAV_GROUPS[2].items.map((item) => item.label),
-    ['Formula Research', 'Picks Research', 'Picks to review', 'Card board', 'Users']
+    ['Users']
+  );
+  assert.deepEqual(
+    NAV_GROUPS[2].subGroups?.map((group) => group.label),
+    ['Research']
+  );
+  assert.deepEqual(
+    NAV_GROUPS[2].subGroups?.[0].items.map((item) => item.label),
+    ['Formula Research', 'Qualifying Reads', 'Picks Research', 'Picks to review', 'Card board']
   );
 });
 
@@ -32,6 +40,7 @@ test('Admin tools are visible only to admins', () => {
     const groups = navigationForRole(role);
     assert.equal(groups.some((group) => group.id === 'admin'), false);
     assert.equal(isTabAccessible(role, 'formula-research'), false);
+    assert.equal(isTabAccessible(role, 'positive-reads'), false);
     assert.equal(isTabAccessible(role, 'admin-rulebook-research'), false);
     assert.equal(isTabAccessible(role, 'admin-picks-review'), false);
     assert.equal(isTabAccessible(role, 'admin-card-board'), false);
@@ -41,6 +50,7 @@ test('Admin tools are visible only to admins', () => {
   const adminGroup = adminGroups.find((group) => group.id === 'admin');
   assert.ok(adminGroup);
   assert.equal(adminGroup.items.every((item) => !item.locked), true);
+  assert.equal(isTabAccessible('admin', 'positive-reads'), true);
   assert.equal(isTabAccessible('admin', 'admin-rulebook-research'), true);
   assert.equal(isTabAccessible('admin', 'admin-picks-review'), true);
   assert.equal(isTabAccessible('admin', 'admin-card-board'), true);
@@ -55,7 +65,7 @@ test('Free sidebar hides Pro destinations instead of listing them', () => {
   assert.ok(picks);
   assert.deepEqual(
     picks.items.map((item) => item.id),
-    ['slate', 'positive-reads']
+    ['slate']
   );
   const tickets = groups.find((group) => group.id === 'tickets');
   assert.ok(tickets);
@@ -70,6 +80,10 @@ test('Free sidebar hides Pro destinations instead of listing them', () => {
   assert.equal(isTabAccessible('free', 'acca'), true);
   assert.equal(isTabAccessible('free', 'roi-research'), false);
   assert.equal(isTabAccessible('pro', 'roi-research'), true);
+  // Qualifying Reads is an admin research tool.
+  assert.equal(isTabAccessible('free', 'positive-reads'), false);
+  assert.equal(isTabAccessible('pro', 'positive-reads'), false);
+  assert.equal(isTabAccessible('admin', 'positive-reads'), true);
 });
 
 test('legacy research deep link exposes a full gate item to locked views', () => {
@@ -97,13 +111,24 @@ test('Pro unlocks every non-admin destination', () => {
 test('Admin unlocks every shipped destination', () => {
   const groups = navigationForRole('admin');
   assert.ok(
-    groups.every((group) => group.items.every((item) => !item.locked)),
+    groups.every(
+      (group) =>
+        group.items.every((item) => !item.locked) &&
+        (group.subGroups ?? []).every((subGroup) =>
+          subGroup.items.every((item) => !item.locked)
+        )
+    ),
     'admin should have no locked items'
   );
   assert.equal(lockedNavItems('admin').length, 0);
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
       assert.equal(isTabAccessible('admin', item.id), true);
+    }
+    for (const subGroup of group.subGroups ?? []) {
+      for (const item of subGroup.items) {
+        assert.equal(isTabAccessible('admin', item.id), true);
+      }
     }
   }
 });
@@ -112,6 +137,11 @@ test('every tab has a sidebar entry', () => {
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
       assert.equal(findNavItem(item.id)?.label, item.label);
+    }
+    for (const subGroup of group.subGroups ?? []) {
+      for (const item of subGroup.items) {
+        assert.equal(findNavItem(item.id)?.label, item.label);
+      }
     }
   }
 });

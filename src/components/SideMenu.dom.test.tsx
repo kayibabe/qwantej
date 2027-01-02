@@ -97,7 +97,7 @@ test('Free users do not see Pro pages in the sidebar', async () => {
     groupButtons(container, 'Picks').map((button) =>
       button.textContent?.replace(/\d+$/, '').trim()
     ),
-    ['Matchday Slate', 'Qualifying Reads']
+    ['Matchday Slate']
   );
   assert.deepEqual(
     groupButtons(container, 'Tickets').map((button) =>
@@ -106,13 +106,14 @@ test('Free users do not see Pro pages in the sidebar', async () => {
     ['Saved Tickets', 'Analytics']
   );
   assert.doesNotMatch(container.textContent ?? '', /AI Desk/);
+  assert.doesNotMatch(container.textContent ?? '', /Qualifying Reads/);
   assert.doesNotMatch(container.textContent ?? '', /Unlock Pro tools/);
 });
 
 test('clicking an unlocked item navigates and closes the menu', async () => {
   const container = await renderMenu('free');
-  await click(itemButton(container, 'Picks', 'Qualifying Reads'));
-  assert.deepEqual(selected, ['positive-reads']);
+  await click(itemButton(container, 'Tickets', 'Saved Tickets'));
+  assert.deepEqual(selected, ['saved']);
   assert.equal(closes, 1);
 });
 

@@ -1,8 +1,10 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   Bookmark,
   CalendarDays,
   ChartColumn,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   CreditCard,
   FlaskConical,
@@ -84,6 +86,7 @@ export function SideMenu({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   // App passes a fresh onClose each render; the hook keeps the modal effect
   // from re-running (and stealing focus) while the menu stays open.
+  const [openSubGroups, setOpenSubGroups] = useState<Record<string, boolean>>({});
 
   const groups = navigationForRole(role);
 
@@ -111,57 +114,118 @@ export function SideMenu({
             >
               {group.label}
             </p>
-            <nav aria-label={`${group.label} navigation`} className="space-y-1">
-              {group.items.map((item) => {
-                const isActive = activeTab === item.id;
-                const Icon = TAB_ICONS[item.id];
-                return (
+            {group.subGroups?.map((subGroup) => {
+              const key = `${group.id}:${subGroup.id}`;
+              const isOpen = openSubGroups[key] ?? false;
+              return (
+                <div key={subGroup.id} className="pb-2">
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => handleSelect(item)}
-                    aria-current={isActive ? 'page' : undefined}
-                    title={item.description}
-                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-                      isActive
-                        ? 'bg-emerald-50 font-semibold text-emerald-800'
-                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    }`}
+                    onClick={() =>
+                      setOpenSubGroups((current) => ({ ...current, [key]: !isOpen }))
+                    }
+                    aria-expanded={isOpen}
+                    aria-controls={`${key}-nav`}
+                    title={subGroup.description}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 pb-1 pt-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-400 transition-colors hover:bg-slate-50 hover:text-slate-600 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
                   >
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        isActive ? 'text-emerald-700' : 'text-slate-600'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 truncate">{item.label}</span>
-                    {item.id === 'saved' && savedCount > 0 && (
-                      <span
-                        className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                          isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {savedCount}
-                      </span>
+                    {isOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     )}
-                    {item.id === 'slate' && ticketLegCount > 0 && (
-                      <span
-                        title={`${ticketLegCount} legs on the current ticket`}
-                        className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                          isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {ticketLegCount}
-                      </span>
-                    )}
+                    <span className="min-w-0 truncate">{subGroup.label}</span>
                   </button>
-                );
-              })}
-            </nav>
+                  {isOpen && (
+                    <nav
+                      id={`${key}-nav`}
+                      aria-label={`${subGroup.label} navigation`}
+                      className="mt-1 space-y-1"
+                    >
+                      {subGroup.items.map((item) => {
+                        const isActive = activeTab === item.id;
+                        const Icon = TAB_ICONS[item.id];
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleSelect(item)}
+                            aria-current={isActive ? 'page' : undefined}
+                            title={item.description}
+                            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                              isActive
+                                ? 'bg-emerald-50 font-semibold text-emerald-800'
+                                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                            }`}
+                          >
+                            <Icon
+                              className={`h-4 w-4 shrink-0 ${
+                                isActive ? 'text-emerald-700' : 'text-slate-600'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 truncate">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </nav>
+                  )}
+                </div>
+              );
+            })}
+            {group.items.length > 0 && (
+              <nav aria-label={`${group.label} navigation`} className="space-y-1">
+                {group.items.map((item) => {
+                  const isActive = activeTab === item.id;
+                  const Icon = TAB_ICONS[item.id];
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelect(item)}
+                      aria-current={isActive ? 'page' : undefined}
+                      title={item.description}
+                      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                        isActive
+                          ? 'bg-emerald-50 font-semibold text-emerald-800'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${
+                          isActive ? 'text-emerald-700' : 'text-slate-600'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 truncate">{item.label}</span>
+                      {item.id === 'saved' && savedCount > 0 && (
+                        <span
+                          className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                            isActive
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {savedCount}
+                        </span>
+                      )}
+                      {item.id === 'slate' && ticketLegCount > 0 && (
+                        <span
+                          title={`${ticketLegCount} legs on the current ticket`}
+                          className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                            isActive
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {ticketLegCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
           </div>
         ))}
       </div>

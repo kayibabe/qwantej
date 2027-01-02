@@ -54,6 +54,13 @@ export interface NavItem {
   minRole?: UserRole;
 }
 
+export interface NavSubGroup {
+  id: string;
+  label: string;
+  description: string;
+  items: readonly NavItem[];
+}
+
 export interface NavGroup {
   id: NavGroupId;
   label: string;
@@ -61,6 +68,8 @@ export interface NavGroup {
   /** Admin-only groups sit below a divider and never render for other plans. */
   adminOnly?: boolean;
   items: readonly NavItem[];
+  /** Optional nested sub-sections rendered inside the group. */
+  subGroups?: readonly NavSubGroup[];
 }
 
 export interface ResolvedNavItem extends NavItem {
@@ -68,8 +77,13 @@ export interface ResolvedNavItem extends NavItem {
   locked: boolean;
 }
 
-export interface ResolvedNavGroup extends Omit<NavGroup, 'items'> {
+export interface ResolvedNavSubGroup extends Omit<NavSubGroup, 'items'> {
   items: readonly ResolvedNavItem[];
+}
+
+export interface ResolvedNavGroup extends Omit<NavGroup, 'items' | 'subGroups'> {
+  items: readonly ResolvedNavItem[];
+  subGroups?: readonly ResolvedNavSubGroup[];
 }
 
 /**
@@ -86,11 +100,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         id: 'slate',
         label: 'Matchday Slate',
         description: "Today's fixtures, picks and ticket builder in one place.",
-      },
-      {
-        id: 'positive-reads',
-        label: 'Qualifying Reads',
-        description: "Today's qualifying picks with a positive track record.",
       },
       {
         id: 'ai',
@@ -124,39 +133,55 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     adminOnly: true,
     items: [
       {
-        id: 'formula-research',
-        label: 'Formula Research',
-        description:
-          'Daily matches that pass the universal model-pick formula (positive EV, positive edge, acceptable confidence).',
-        minRole: 'admin',
-      },
-      {
-        id: 'admin-rulebook-research',
-        label: 'Picks Research',
-        description:
-          'Admin-only shadow copy of the Picks page with price-aware agent vetoes, profit truth and promotion checks.',
-        minRole: 'admin',
-      },
-      {
-        id: 'admin-picks-review',
-        label: 'Picks to review',
-        description:
-          'Review assessed picks and their edges before promotion or demotion.',
-        minRole: 'admin',
-      },
-      {
-        id: 'admin-card-board',
-        label: 'Card board',
-        description:
-          'Card-board fixture view (moved here temporarily for admin review).',
-        minRole: 'admin',
-      },
-      {
         id: 'admin-users',
         label: 'Users',
         description:
           'Create, edit, remove and re-plan user accounts (Free, Pro or Admin).',
         minRole: 'admin',
+      },
+    ],
+    subGroups: [
+      {
+        id: 'research',
+        label: 'Research',
+        description: 'Research and review tools.',
+        items: [
+          {
+            id: 'formula-research',
+            label: 'Formula Research',
+            description:
+              'Daily matches that pass the universal model-pick formula (positive EV, positive edge, acceptable confidence).',
+            minRole: 'admin',
+          },
+          {
+            id: 'positive-reads',
+            label: 'Qualifying Reads',
+            description:
+              "Today's qualifying picks with a positive track record (research evidence, not a recommendation).",
+            minRole: 'admin',
+          },
+          {
+            id: 'admin-rulebook-research',
+            label: 'Picks Research',
+            description:
+              'Admin-only shadow copy of the Picks page with price-aware agent vetoes, profit truth and promotion checks.',
+            minRole: 'admin',
+          },
+          {
+            id: 'admin-picks-review',
+            label: 'Picks to review',
+            description:
+              'Review assessed picks and their edges before promotion or demotion.',
+            minRole: 'admin',
+          },
+          {
+            id: 'admin-card-board',
+            label: 'Card board',
+            description:
+              'Card-board fixture view (moved here temporarily for admin review).',
+            minRole: 'admin',
+          },
+        ],
       },
     ],
   },
@@ -172,14 +197,24 @@ export function canAccess(role: UserRole, item: Pick<NavItem, 'minRole'>): boole
  * removed entirely for everyone else. Direct deep links stay gated through
  * `isTabAccessible`.
  */
+function resolveItems(role: UserRole, items: readonly NavItem[]): readonly ResolvedNavItem[] {
+  return items
+    .filter((item) => canAccess(role, item))
+    .map((item) => ({ ...item, locked: false }));
+}
+
 export function navigationForRole(role: UserRole): readonly ResolvedNavGroup[] {
   return NAV_GROUPS.filter(
     (group) => !group.adminOnly || role === 'admin'
   ).map((group) => ({
     ...group,
-    items: group.items
-      .filter((item) => canAccess(role, item))
-      .map((item) => ({ ...item, locked: false })),
+    items: resolveItems(role, group.items),
+    subGroups: group.subGroups
+      ?.map((subGroup) => ({
+        ...subGroup,
+        items: resolveItems(role, subGroup.items),
+      }))
+      .filter((subGroup) => subGroup.items.length > 0),
   }));
 }
 
@@ -187,11 +222,17 @@ export function navigationForRole(role: UserRole): readonly ResolvedNavGroup[] {
 export function lockedNavItems(role: UserRole): readonly ResolvedNavItem[] {
   return NAV_GROUPS.filter(
     (group) => !group.adminOnly || role === 'admin'
-  ).flatMap((group) =>
-    group.items
+  ).flatMap((group) => {
+    const direct = group.items
       .filter((item) => !canAccess(role, item))
-      .map((item) => ({ ...item, locked: true }))
-  );
+      .map((item) => ({ ...item, locked: true }));
+    const nested = (group.subGroups ?? []).flatMap((subGroup) =>
+      subGroup.items
+        .filter((item) => !canAccess(role, item))
+        .map((item) => ({ ...item, locked: true }))
+    );
+    return [...direct, ...nested];
+  });
 }
 
 /**
@@ -218,6 +259,10 @@ export function findNavItem(tab: ActiveTab): NavItem | undefined {
   for (const group of NAV_GROUPS) {
     const item = group.items.find((entry) => entry.id === tab);
     if (item) return item;
+    for (const subGroup of group.subGroups ?? []) {
+      const nested = subGroup.items.find((entry) => entry.id === tab);
+      if (nested) return nested;
+    }
   }
   return LEGACY_NAV_ITEMS[tab];
 }
