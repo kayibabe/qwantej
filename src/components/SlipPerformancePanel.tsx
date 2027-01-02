@@ -10,6 +10,7 @@ import { DataCard } from './ui/DataCard.tsx';
 import { EquityCurve } from './performance/EquityCurve.tsx';
 import { PerformanceDetail } from './performance/PerformanceDetail.tsx';
 import { PerformanceMetrics } from './performance/PerformanceMetrics.tsx';
+import { PerformanceStakeControl } from './performance/PerformanceStakeControl.tsx';
 import { SlipDailyTable } from './performance/SlipDailyTable.tsx';
 import { SlipMarketTypesTable } from './performance/SlipMarketTypesTable.tsx';
 import { SlipOddsBandsTable } from './performance/SlipOddsBandsTable.tsx';
@@ -23,6 +24,10 @@ interface SlipPerformancePanelProps {
   marketTypes: MarketTypePerformance[];
   todayDate: string;
   selectedDate: string;
+  stakeInput: string;
+  effectiveStake: number;
+  onStakeInputChange: (value: string) => void;
+  onStakeInputBlur: () => void;
 }
 
 /**
@@ -36,6 +41,10 @@ export function SlipPerformancePanel({
   marketTypes,
   todayDate,
   selectedDate,
+  stakeInput,
+  effectiveStake,
+  onStakeInputChange,
+  onStakeInputBlur,
 }: SlipPerformancePanelProps) {
   const settled = analytics.won + analytics.lost + analytics.voided;
   const lastEquity = analytics.equity[analytics.equity.length - 1]?.value ?? 0;
@@ -59,6 +68,13 @@ export function SlipPerformancePanel({
       </div>
 
       <DataStatus source="Settled archive" mode="Saved tickets" />
+
+      <PerformanceStakeControl
+        value={stakeInput}
+        effectiveStake={effectiveStake}
+        onChange={onStakeInputChange}
+        onBlur={onStakeInputBlur}
+      />
 
       <PerformanceMetrics analytics={analytics} />
       <PerformanceDetail analytics={analytics} />

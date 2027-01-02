@@ -5,7 +5,6 @@ import type {
   AccaStrategy,
   DailySlateResponse,
   Fixture,
-  MarketOption,
 } from '../../types/fixtures.ts';
 import type { UserRole } from '../../types/user.ts';
 import { canAccess } from '../../types/navigation.ts';
@@ -31,7 +30,7 @@ interface MatchdayDeskProps {
   /** Shared slate filters, also read by the card board. */
   filters: SlateFilterState;
   onFiltersChange: (next: SlateFilterState) => void;
-  /** Current access tier; the Rulebook picks research tab is Pro-only. */
+  /** Current access tier; rule-based picks are Pro-only. */
   role?: UserRole;
   activeSection: SlateDeskSection;
   onSectionChange: (id: SlateDeskSection) => void;
@@ -41,12 +40,8 @@ interface MatchdayDeskProps {
     'resultCount' | 'totalCount' | 'showRecapture'
   >;
   selectedLegs: AccaLeg[];
-  onToggleMarket: (fixture: Fixture, market: MarketOption) => void;
-  onClearLegs: () => void;
-  /** The rich card board, kept as an alternate read of the Fixtures page. */
-  boardView: ReactNode;
-  /** The audited shortlist, kept as an alternate read of the Picks page. */
-  shortlistView: ReactNode;
+  /** Optional alternate read of the Fixtures page; the Card board lives in Admin. */
+  boardView?: ReactNode;
   /** The existing accumulator builder / save surface. */
   ticketView: ReactNode;
   /** Opens the global analytics page for the tracked archive record. */
@@ -70,7 +65,7 @@ function SlateSummaryStrip({
   scoredPicks: ReturnType<typeof buildScoredPickRows>;
   selectedCount: number;
   onOpenFixtures: () => void;
-  onOpenPicks: () => void;
+  onOpenPicks?: () => void;
   onOpenAnalytics: () => void;
 }) {
   const overview = useMemo(() => slateOverview(slate.fixtures), [slate.fixtures]);
@@ -104,19 +99,31 @@ function SlateSummaryStrip({
           {overview.leagues === 1 ? 'league' : 'leagues'}
         </span>
       </button>
-      <button
-        type="button"
-        onClick={onOpenPicks}
-        className="text-left cursor-pointer hover:text-emerald-800"
-      >
-        <span className="font-mono font-bold tabular-nums text-slate-900">
-          {fmtCount(positiveCount)}
-        </span>{' '}
-        <span className="text-slate-600">positive-edge</span>
-        <span className="ml-1 text-xs text-slate-500">
-          · {fmtCount(strongCount)} strong
+      {onOpenPicks ? (
+        <button
+          type="button"
+          onClick={onOpenPicks}
+          className="text-left cursor-pointer hover:text-emerald-800"
+        >
+          <span className="font-mono font-bold tabular-nums text-slate-900">
+            {fmtCount(positiveCount)}
+          </span>{' '}
+          <span className="text-slate-600">positive-edge</span>
+          <span className="ml-1 text-xs text-slate-500">
+            · {fmtCount(strongCount)} strong
+          </span>
+        </button>
+      ) : (
+        <span>
+          <span className="font-mono font-bold tabular-nums text-slate-900">
+            {fmtCount(positiveCount)}
+          </span>{' '}
+          <span className="text-slate-600">positive-edge</span>
+          <span className="ml-1 text-xs text-slate-500">
+            · {fmtCount(strongCount)} strong
+          </span>
         </span>
-      </button>
+      )}
       <span className="text-slate-600">
         <span className="font-mono font-bold tabular-nums text-slate-900">
           {fmtCount(selectedCount)}
@@ -144,21 +151,28 @@ export function MatchdayDesk({
   onSectionChange,
   slateHeaderProps,
   selectedLegs,
-  onToggleMarket: _onToggleMarket,
-  onClearLegs: _onClearLegs,
   boardView,
-  shortlistView: _shortlistView,
   ticketView,
   onOpenAnalytics,
 }: MatchdayDeskProps) {
   const canUseRulebookPicks = canAccess(role, { minRole: 'pro' });
+  const visibleSections = useMemo(
+    () =>
+      SLATE_DESK_SECTIONS.filter(
+        (section) => section.id !== 'picks' || canUseRulebookPicks
+      ),
+    [canUseRulebookPicks]
+  );
+  const effectiveSection: SlateDeskSection =
+    activeSection === 'picks' && !canUseRulebookPicks
+      ? 'fixtures'
+      : activeSection;
 
   const scoredPicks = useMemo(
     () => buildScoredPickRows(slate.fixtures),
     [slate.fixtures]
   );
-  // The register stays on positive edges; the Picks page has the full assessed
-  // set so it can show the other side of a line on request.
+  // The register stays on positive edges; the summary strip counts them too.
   const positivePicks = useMemo(
     () => scoredPicks.filter((row) => (row.edgePts ?? 0) > 0),
     [scoredPicks]
@@ -175,7 +189,7 @@ export function MatchdayDesk({
   const openFixtureDetail = (fixture: Fixture) => openFixture?.(fixture);
 
   const renderSection = () => {
-    switch (activeSection) {
+    switch (effectiveSection) {
       case 'fixtures':
         return (
           <FixtureRegisterView
@@ -190,23 +204,11 @@ export function MatchdayDesk({
           />
         );
       case 'picks':
-        return (
+        return canUseRulebookPicks ? (
           <div className="space-y-4">
-            {canUseRulebookPicks ? (
-              <RulebookPicksPanel dateIso={slate.date} fixtures={slate.fixtures} />
-            ) : (
-              <section
-                aria-label="Picks to review"
-                className="rounded-xl border border-slate-200 bg-white px-4 py-6"
-              >
-                <p className="text-sm font-semibold text-slate-900">Picks to review moved to Admin</p>
-                <p className="mt-1 text-sm text-slate-600">
-                  The picks review list is now in the Admin submenu for monitoring before promotion or demotion.
-                </p>
-              </section>
-            )}
+            <RulebookPicksPanel dateIso={slate.date} fixtures={slate.fixtures} />
           </div>
-        );
+        ) : null;
       case 'ticket':
         return (
           <section aria-label="Ticket page" className="w-full space-y-6">
@@ -222,19 +224,21 @@ export function MatchdayDesk({
     <div className="space-y-4">
       {/* The Ticket tab is its own focused surface; the picking counts above
           the tabs would only repeat what the builder already shows. */}
-      {activeSection !== 'ticket' && (
+      {effectiveSection !== 'ticket' && (
         <SlateSummaryStrip
           slate={slate}
           scoredPicks={scoredPicks}
           selectedCount={selectedLegs.length}
           onOpenFixtures={() => onSectionChange('fixtures')}
-          onOpenPicks={() => onSectionChange('picks')}
+          onOpenPicks={
+            canUseRulebookPicks ? () => onSectionChange('picks') : undefined
+          }
           onOpenAnalytics={onOpenAnalytics}
         />
       )}
       <TabNav
-        items={SLATE_DESK_SECTIONS}
-        activeId={activeSection}
+        items={visibleSections}
+        activeId={effectiveSection}
         onSelect={onSectionChange}
         label="Slate pages"
         showLabel={false}

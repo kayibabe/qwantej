@@ -58,9 +58,9 @@ interface ScoredPicksViewProps {
   /** Shared slate filters: the same store the card board reads and writes. */
   filters: SlateFilterState;
   onFiltersChange: (next: SlateFilterState) => void;
-  selectedLegs: AccaLeg[];
-  onToggleMarket: (fixture: Fixture, market: MarketOption) => void;
-  onOpenTicket: () => void;
+  selectedLegs?: AccaLeg[];
+  onToggleMarket?: (fixture: Fixture, market: MarketOption) => void;
+  onOpenTicket?: () => void;
   onClearLegs?: () => void;
   /** Opens the full match-detail stack for one fixture. */
   onOpenFixture?: (fixture: Fixture) => void;
@@ -68,6 +68,16 @@ interface ScoredPicksViewProps {
   shortlistView?: ReactNode;
   /** Analysis-derived strategy tickets, kept as another Picks view. */
   strategyView?: ReactNode;
+  /** Initial view mode; the Picks page opens on Top picks, Admin review on the full list. */
+  defaultMode?: PickMode;
+  /** Admin review: hides ticket controls and locks the view to the pick list. */
+  readOnly?: boolean;
+  /** Header overrides for pages that embed the review list. */
+  eyebrow?: ReactNode;
+  title?: ReactNode;
+  description?: ReactNode;
+  /** Extra header actions, such as the Admin review strategy selector. */
+  headerActions?: ReactNode;
 }
 
 type PickMode = 'top' | 'scored' | 'shortlist' | 'strategy';
@@ -108,17 +118,23 @@ export function ScoredPicksView({
   familyRecords,
   filters,
   onFiltersChange,
-  selectedLegs,
+  selectedLegs = [],
   onToggleMarket,
   onOpenTicket,
   onClearLegs,
   onOpenFixture,
   shortlistView,
   strategyView,
+  defaultMode = 'top',
+  readOnly = false,
+  eyebrow = 'Picks',
+  title,
+  description,
+  headerActions,
 }: ScoredPicksViewProps) {
   const [edgeFilter, setEdgeFilter] = useState<EdgeFilter>(0);
   const [search, setSearch] = useState('');
-  const [mode, setMode] = useState<PickMode>('top');
+  const [mode, setMode] = useState<PickMode>(defaultMode);
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_SIZE);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {}
@@ -441,7 +457,7 @@ export function ScoredPicksView({
           type="checkbox"
           checked={checked}
           disabled={reason !== null}
-          onChange={() => onToggleMarket(row.fixture, row.market)}
+          onChange={() => onToggleMarket?.(row.fixture, row.market)}
           aria-label={`${row.fixture.homeTeam} v ${row.fixture.awayTeam}: ${row.selectionLabel}`}
           className="h-4 w-4 rounded border-slate-300 accent-emerald-700 disabled:opacity-40"
         />
@@ -458,13 +474,14 @@ export function ScoredPicksView({
   return (
     <section aria-label="Picks to review" className="space-y-4">
       <PageHeader
-        eyebrow="Picks"
-        title={mode === 'top' ? "Today's top picks" : 'Picks to review'}
-        description={mode === 'top' ? 'The best value picks for this matchday, ranked by edge and confidence. Clear ratings, plain-language reasons, and one tap to add to your ticket.' : "Every assessed pick with model win % against market fair %. Strong picks clear the model's edge and probability floors. Tick legs to build an acca."}
+        eyebrow={eyebrow}
+        title={title ?? (mode === 'top' ? "Today's top picks" : 'Picks to review')}
+        description={description ?? (mode === 'top' ? 'The best value picks for this matchday, ranked by edge and confidence. Clear ratings, plain-language reasons, and one tap to add to your ticket.' : "Every assessed pick with model win % against market fair %. Strong picks clear the model's edge and probability floors. Tick legs to build an acca.")}
         meta={
           <span className="font-mono tabular-nums">
             {fmtCount(positiveCount)} positive-edge · {fmtCount(qualified)}{' '}
-            strong · {fmtCount(selectedLegs.length)} in ticket
+            strong
+            {readOnly ? '' : ` · ${fmtCount(selectedLegs.length)} in ticket`}
             {mode !== 'top' && edgeFilter === ALL_ASSESSED
               ? ` · all ${fmtCount(rows.length)} assessed shown`
               : ''}
@@ -472,8 +489,9 @@ export function ScoredPicksView({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {headerActions}
             <OddsFormatToggle />
-            {mode === 'scored' && (
+            {!readOnly && mode === 'scored' && (
               <button
                 type="button"
                 onClick={() =>
@@ -487,55 +505,57 @@ export function ScoredPicksView({
                 {grouped ? 'Flat list' : 'Group by match'}
               </button>
             )}
-            <div
-              role="group"
-              aria-label="Picks view"
-              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-            >
-              {(
-                [
-                  { id: 'top', label: 'Top picks', node: true },
-                  { id: 'scored', label: 'Pick list', node: true },
-                  {
-                    id: 'shortlist',
-                    label: 'Shortlist view',
-                    node: Boolean(shortlistView),
-                  },
-                  {
-                    id: 'strategy',
-                    label: 'Strategy tickets',
-                    node: Boolean(strategyView),
-                  },
-                ] as const
-              )
-                .filter((item) => item.node)
-                .map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={mode === item.id}
-                    onClick={() => setMode(item.id as PickMode)}
-                    className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                      mode === item.id
-                        ? 'bg-white text-emerald-800 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-            </div>
+            {!readOnly && (
+              <div
+                role="group"
+                aria-label="Picks view"
+                className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+              >
+                {(
+                  [
+                    { id: 'top', label: 'Top picks', node: true },
+                    { id: 'scored', label: 'Pick list', node: true },
+                    {
+                      id: 'shortlist',
+                      label: 'Shortlist view',
+                      node: Boolean(shortlistView),
+                    },
+                    {
+                      id: 'strategy',
+                      label: 'Strategy tickets',
+                      node: Boolean(strategyView),
+                    },
+                  ] as const
+                )
+                  .filter((item) => item.node)
+                  .map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={mode === item.id}
+                      onClick={() => setMode(item.id as PickMode)}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        mode === item.id
+                          ? 'bg-white text-emerald-800 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+              </div>
+            )}
           </div>
         }
       />
 
-      {mode === 'top' ? (
+      {mode === 'top' && !readOnly ? (
         <TopPicksView
           rows={rows}
           selectedLegs={selectedLegs}
-          onToggleMarket={onToggleMarket}
+          onToggleMarket={onToggleMarket ?? (() => {})}
           onOpenFixture={onOpenFixture}
-          onOpenTicket={onOpenTicket}
+          onOpenTicket={onOpenTicket ?? (() => {})}
           onClearLegs={onClearLegs}
         />
       ) : mode === 'strategy' && strategyView ? (
@@ -1022,7 +1042,7 @@ export function ScoredPicksView({
                           showConfidence
                           familyByType={familyByType}
                           onOpenFixture={onOpenFixture}
-                          renderLeading={renderLeading}
+                          renderLeading={readOnly ? undefined : renderLeading}
                         />
                       )}
                     </section>
@@ -1038,7 +1058,7 @@ export function ScoredPicksView({
               showConfidence
               familyByType={familyByType}
               onOpenFixture={onOpenFixture}
-              renderLeading={renderLeading}
+              renderLeading={readOnly ? undefined : renderLeading}
               empty={emptyMessage}
             />
           )}
@@ -1057,7 +1077,7 @@ export function ScoredPicksView({
             onShowAll={() => setVisibleLimit(totalUnits)}
           />
 
-          {selectedLegs.length > 0 && (
+          {!readOnly && selectedLegs.length > 0 && onOpenTicket && (
             <div className="sticky bottom-3 z-20 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
               <div className="flex flex-wrap items-center gap-2.5 text-sm">
                 <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-bold text-white">

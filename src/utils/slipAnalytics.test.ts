@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ODDS_BANDS,
+  applyFlatStake,
   buildDailyPerformance,
   buildMarketTypePerformance,
   buildOddsBandPerformance,
@@ -347,4 +348,40 @@ test('per-slip P&L only counts decided slips', () => {
     0
   );
   assert.equal(slipNetPnl(makeRow({ id: 'o', status: 'Live', stake: 10 })), 0);
+});
+
+test('flat stake reprices every slip without changing odds or record', () => {
+  const flat = applyFlatStake(mixedRows, 5000);
+
+  assert.deepEqual(
+    flat.map((row) => [row.status, row.stake, row.settledReturn]),
+    [
+      ['Win', 5000, 10000],
+      ['Lost', 5000, 0],
+      ['Void', 5000, 5000],
+      ['Live', 5000, 0],
+      ['Pending', 5000, 0],
+    ]
+  );
+  assert.deepEqual(
+    flat.map((row) => row.effectiveOdds),
+    mixedRows.map((row) => row.effectiveOdds)
+  );
+
+  const analytics = buildSlipAnalytics(flat);
+  assert.equal(analytics.settledStake, 10000);
+  assert.equal(analytics.voidedStake, 5000);
+  assert.equal(analytics.totalStaked, 25000);
+  assert.equal(analytics.returns, 15000);
+  assert.equal(analytics.netPnl, 0);
+  assert.equal(analytics.roi, 0);
+  assert.equal(analytics.avgStake, 5000);
+  assert.equal(analytics.won, 1);
+  assert.equal(analytics.lost, 1);
+});
+
+test('flat stake ignores invalid amounts', () => {
+  assert.equal(applyFlatStake(mixedRows, 0), mixedRows);
+  assert.equal(applyFlatStake(mixedRows, -100), mixedRows);
+  assert.equal(applyFlatStake(mixedRows, Number.NaN), mixedRows);
 });

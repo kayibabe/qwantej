@@ -10,14 +10,15 @@ const { SavedSlipsView } = await import('./SavedSlipsView.tsx');
 const { serializeTicketBackup, mergeTicketArchives } = await import(
   '../utils/ticketBackup.ts'
 );
-const { makeLeg, makeTicket } = await import('../utils/testFactories.ts');
+const { makeFixture, makeLeg, makeTicket } = await import('../utils/testFactories.ts');
 import type { TicketMergeResult } from '../utils/ticketBackup.ts';
-import type { SavedTicket } from '../types/fixtures.ts';
+import type { Fixture, SavedTicket } from '../types/fixtures.ts';
 
 type Root = ReturnType<typeof createRoot>;
 let mounted: { container: HTMLElement; root: Root } | null = null;
 
 afterEach(async () => {
+  window.localStorage.removeItem('qwantej:performance-stake');
   if (!mounted) return;
   const { container, root } = mounted;
   mounted = null;
@@ -36,6 +37,8 @@ function deferred<T>() {
 async function renderView(
   options: {
     tickets?: SavedTicket[];
+    fixtures?: Fixture[];
+    activeSection?: string;
     onImportTickets?: (tickets: SavedTicket[]) => TicketMergeResult;
     onSyncToServer?: () => Promise<void>;
   } = {}
@@ -54,12 +57,12 @@ async function renderView(
     root.render(
       h(SavedSlipsView, {
         savedTickets: tickets,
-        fixtures: [],
+        fixtures: options.fixtures ?? [],
         fixtureSnapshots: {},
         todayDate: '2026-12-30',
         selectedDate: '2026-12-30',
         hasCurrentTicket: false,
-        activeSection: 'slips',
+        activeSection: options.activeSection ?? 'slips',
         storageWarning: null,
         serverSync: {
           status: 'synced',
@@ -166,4 +169,48 @@ test('the server sync action invokes the archive sync handler', async () => {
     await pending.promise;
   });
   assert.match(container.textContent ?? '', /Server backup: 0 tickets archived/);
+});
+
+test('performance uses the manual flat stake and defaults it to 5,000', async () => {
+  const fixture = makeFixture({
+    id: 'f-perf',
+    status: 'Finished',
+    score: { home: 2, away: 0, halftimeHome: 1, halftimeAway: 0 },
+    matchDateIso: '2026-11-18',
+  });
+  const ticket = makeTicket({
+    id: 'slip-perf',
+    stake: 100,
+    dateIso: '2026-11-18',
+    legs: [
+      makeLeg('f-perf', 'f-perf-1x2-h', 2, { marketLabel: 'Home FC Win' }),
+    ],
+  });
+  const container = await renderView({
+    tickets: [ticket],
+    fixtures: [fixture],
+    activeSection: 'performance',
+  });
+
+  const input = container.querySelector<HTMLInputElement>(
+    '#performance-stake-input'
+  );
+  assert.ok(input, 'expected the performance stake input');
+  assert.equal(input.value, '5000');
+  assert.match(container.textContent ?? '', /\+MK 5,000\.00/);
+
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )?.set;
+    setter?.call(input, '2000');
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+
+  assert.match(container.textContent ?? '', /\+MK 2,000\.00/);
+  assert.equal(
+    window.localStorage.getItem('qwantej:performance-stake'),
+    '2000'
+  );
 });

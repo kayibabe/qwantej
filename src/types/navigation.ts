@@ -10,8 +10,10 @@ export type ActiveTab =
   | 'analytics'
   | 'ai'
   | 'formula-research'
+  | 'admin-rulebook-research'
   | 'admin-users'
-  | 'admin-picks-review';
+  | 'admin-picks-review'
+  | 'admin-card-board';
 
 export const ACTIVE_TABS: readonly ActiveTab[] = [
   'slate',
@@ -22,8 +24,10 @@ export const ACTIVE_TABS: readonly ActiveTab[] = [
   'analytics',
   'ai',
   'formula-research',
+  'admin-rulebook-research',
   'admin-users',
   'admin-picks-review',
+  'admin-card-board',
 ];
 
 export type NavGroupId = 'picks' | 'tickets' | 'admin';
@@ -127,10 +131,24 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         minRole: 'admin',
       },
       {
+        id: 'admin-rulebook-research',
+        label: 'Picks Research',
+        description:
+          'Admin-only shadow copy of the Picks page with price-aware agent vetoes, profit truth and promotion checks.',
+        minRole: 'admin',
+      },
+      {
         id: 'admin-picks-review',
         label: 'Picks to review',
         description:
           'Review assessed picks and their edges before promotion or demotion.',
+        minRole: 'admin',
+      },
+      {
+        id: 'admin-card-board',
+        label: 'Card board',
+        description:
+          'Card-board fixture view (moved here temporarily for admin review).',
         minRole: 'admin',
       },
       {

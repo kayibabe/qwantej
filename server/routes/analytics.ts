@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { requireAuth, requirePlan } from '../lib/auth.ts';
+import { requireAdmin, requireAuth, requirePlan } from '../lib/auth.ts';
 import {
   buildRoiAccaTicket,
   getAcca80Screen,
@@ -14,6 +14,9 @@ import {
   getQualifiedPicks,
   getRoiRegistry,
   getRulebookScreen,
+  getRulebookResearch,
+  saveRulebookResearchSnapshot,
+  reviewRulebookResearchPromotion,
   getSlateFilterPerformance,
   getTicketAnalytics,
   refreshAnalytics,
@@ -59,6 +62,23 @@ analyticsRouter.post('/acca-80-screen', requirePlan('pro'), async (req: Request,
 
 analyticsRouter.post('/rulebook', requirePlan('pro'), async (req: Request, res: Response) => {
   const result = await getRulebookScreen(req.body);
+  res.status(result.status).json(result.body);
+});
+
+// Admin-only shadow copy of the Picks page. Kept behind admin auth so daily
+// users never see experimental gates or the forward shadow ledger.
+analyticsRouter.post('/rulebook-research', requireAdmin, async (req: Request, res: Response) => {
+  const result = await getRulebookResearch(req.body);
+  res.status(result.status).json(result.body);
+});
+
+analyticsRouter.post('/rulebook-research/snapshot', requireAdmin, async (req: Request, res: Response) => {
+  const result = await saveRulebookResearchSnapshot(req.body);
+  res.status(result.status).json(result.body);
+});
+
+analyticsRouter.post('/rulebook-research/review', requireAdmin, async (req: Request, res: Response) => {
+  const result = await reviewRulebookResearchPromotion(req.body);
   res.status(result.status).json(result.body);
 });
 

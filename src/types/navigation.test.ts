@@ -23,7 +23,7 @@ test('the sidebar groups discovery feeds before tickets and results', () => {
   );
   assert.deepEqual(
     NAV_GROUPS[2].items.map((item) => item.label),
-    ['Formula Research', 'Picks to review', 'Users']
+    ['Formula Research', 'Picks Research', 'Picks to review', 'Card board', 'Users']
   );
 });
 
@@ -32,14 +32,18 @@ test('Admin tools are visible only to admins', () => {
     const groups = navigationForRole(role);
     assert.equal(groups.some((group) => group.id === 'admin'), false);
     assert.equal(isTabAccessible(role, 'formula-research'), false);
+    assert.equal(isTabAccessible(role, 'admin-rulebook-research'), false);
     assert.equal(isTabAccessible(role, 'admin-picks-review'), false);
+    assert.equal(isTabAccessible(role, 'admin-card-board'), false);
     assert.equal(isTabAccessible(role, 'admin-users'), false);
   }
   const adminGroups = navigationForRole('admin');
   const adminGroup = adminGroups.find((group) => group.id === 'admin');
   assert.ok(adminGroup);
   assert.equal(adminGroup.items.every((item) => !item.locked), true);
+  assert.equal(isTabAccessible('admin', 'admin-rulebook-research'), true);
   assert.equal(isTabAccessible('admin', 'admin-picks-review'), true);
+  assert.equal(isTabAccessible('admin', 'admin-card-board'), true);
   assert.equal(isTabAccessible('admin', 'admin-users'), true);
 });
 

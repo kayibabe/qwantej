@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
-import type { AccaLeg, DailySlateResponse, Fixture, MarketOption } from '../../types/fixtures.ts';
+import type { AccaStrategy, DailySlateResponse } from '../../types/fixtures.ts';
 import type { PickAnalyticsResponse } from '../../types/analytics.ts';
 import { apiFetch } from '../../utils/api.ts';
 import {
@@ -7,9 +7,12 @@ import {
   summariseFamilyRecords,
 } from '../../utils/slateDesk.ts';
 import { DEFAULT_SLATE_FILTER_STATE, type SlateFilterState } from '../../utils/slateFilterState.ts';
+import { STRATEGY_LABELS } from '../../utils/strategy.ts';
 import { ScoredPicksView } from '../slate/ScoredPicksView.tsx';
 import { InlineLoading } from '../ui/States.tsx';
 import { useMatchDetail } from '../fixtures/MatchDetailProvider.tsx';
+
+const STRATEGIES = Object.keys(STRATEGY_LABELS) as AccaStrategy[];
 
 interface Props {
   selectedDate: string;
@@ -21,6 +24,7 @@ export function AdminPicksReviewView({ selectedDate }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<SlateFilterState>(DEFAULT_SLATE_FILTER_STATE);
+  const [strategy, setStrategy] = useState<AccaStrategy>('balanced');
   const { openFixture } = useMatchDetail();
 
   useEffect(() => {
@@ -54,7 +58,7 @@ export function AdminPicksReviewView({ selectedDate }: Props) {
     apiFetch<PickAnalyticsResponse>('/api/analytics/picks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ strategy: 'balanced' }),
+      body: JSON.stringify({ strategy }),
     })
       .then((data) => {
         if (cancelled) return;
@@ -66,7 +70,7 @@ export function AdminPicksReviewView({ selectedDate }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [selectedDate]);
+  }, [strategy]);
 
   const rows = useMemo(() => buildScoredPickRows(slate?.fixtures ?? []), [slate]);
   const familyRecords = useMemo(
@@ -74,20 +78,8 @@ export function AdminPicksReviewView({ selectedDate }: Props) {
     [analytics]
   );
 
-  const noopToggle = (_fixture: Fixture, _market: MarketOption) => {};
-  const noopTicket = () => {};
-  const selectedLegs: AccaLeg[] = [];
-
   return (
     <div className="space-y-4">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Admin / Picks review</p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Picks to review</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Monitor assessed picks and their model edges before promotion or demotion. Date: <span className="font-mono">{selectedDate}</span>
-        </p>
-      </div>
-
       {loading && <InlineLoading label="Loading slate for review…" />}
       {error && (
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>
@@ -98,10 +90,33 @@ export function AdminPicksReviewView({ selectedDate }: Props) {
           familyRecords={familyRecords}
           filters={filters}
           onFiltersChange={setFilters}
-          selectedLegs={selectedLegs}
-          onToggleMarket={noopToggle}
-          onOpenTicket={noopTicket}
           onOpenFixture={(fixture) => openFixture?.(fixture)}
+          readOnly
+          defaultMode="scored"
+          eyebrow="Admin / Picks review"
+          title="Picks to review"
+          description={
+            <>
+              Monitor assessed picks and their model edges before promotion or demotion. Date:{' '}
+              <span className="font-mono">{selectedDate}</span>
+            </>
+          }
+          headerActions={
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <span>Strategy</span>
+              <select
+                value={strategy}
+                onChange={(event) => setStrategy(event.target.value as AccaStrategy)}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm font-normal text-slate-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              >
+                {STRATEGIES.map((id) => (
+                  <option key={id} value={id}>
+                    {STRATEGY_LABELS[id]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          }
         />
       )}
     </div>

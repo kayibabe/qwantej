@@ -148,7 +148,7 @@ export function RulebookView({ selectedDate, refreshKey }: Props) {
         });
         if (!cancelled) setData(result);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load the rulebook screen.');
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load the daily stats screen.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -163,18 +163,18 @@ export function RulebookView({ selectedDate, refreshKey }: Props) {
   const settledReturn = settledPicks.reduce((s, p) => s + (p.payoutPerUnit ?? 0), 0);
   const settledRoi = settledPicks.length > 0 ? ((settledReturn - settledPicks.length) / settledPicks.length) * 100 : null;
 
-  if (loading && !data) return <LoadingState label="Loading rulebook..." count={5} />;
-  if (error && !data) return <ErrorState title="Could not load rulebook" description={error} onRetry={() => setReload((n) => n + 1)} />;
+  if (loading && !data) return <LoadingState label="Loading daily stats screen..." count={5} />;
+  if (error && !data) return <ErrorState title="Could not load daily stats screen" description={error} onRetry={() => setReload((n) => n + 1)} />;
   if (!data) return null;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Qualified Acca Rulebook</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Daily stats screen</p>
           <h2 className="mt-1 text-xl font-bold text-slate-900">Merged screen + monitor</h2>
           <p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-600">
-            80% acca odds windows + locked-rules xG/league guards, qualified by hit-rate history (reviewed day excluded). Shows break-even vs hit rate so frequency is not confused with edge.
+            80% acca odds windows + fixed-rules xG/league guards, qualified by hit-rate history (reviewed day excluded). Shows break-even vs hit rate so frequency is not confused with edge.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -216,7 +216,7 @@ export function RulebookView({ selectedDate, refreshKey }: Props) {
 
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         <div className="border-b border-slate-200 px-4 py-3">
-          <h3 className="text-sm font-bold text-slate-900">Rulebook ({data.rulebookVersion})</h3>
+          <h3 className="text-sm font-bold text-slate-900">Daily stats screen ({data.rulebookVersion})</h3>
           <p className="text-xs text-slate-500">Qualified on history excluding {data.excludedDateIso}. BE = break-even hit rate at avg odds.</p>
         </div>
         <div className="overflow-x-auto">

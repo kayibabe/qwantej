@@ -38,9 +38,27 @@ import {
   DEFAULT_HIT_RATE_CRITERIA,
   loadHitRateSamples,
 } from '../lib/hitRateScreen.ts';
-import { getLockedRulesMonitor, getLockedRulesForSlateDate } from '../lib/lockedRulesMonitor.ts';
+import {
+  getLockedRulesMonitor,
+  getLockedRulesForSlateDate,
+} from '../lib/lockedRulesMonitor.ts';
 import { buildAcca80ScreenResponse } from '../lib/acca80Screen.ts';
 import { buildRulebookScreenResponse } from '../lib/rulebook.ts';
+import {
+  buildPromotionReadiness,
+  buildRulebookResearchReport,
+} from '../lib/rulebookResearch.ts';
+import {
+  PromotionGateError,
+  readShadowSummary,
+  recordPromotionReview,
+  saveShadowSnapshot,
+} from '../lib/rulebookResearchStore.ts';
+import { closingQuotesBySelection } from '../lib/ticketLedger.ts';
+import type {
+  ResearchReviewResponse,
+  RulebookResearchReport,
+} from '../../src/types/rulebookResearch.ts';
 import { computeTicketAnalytics } from '../lib/ticketAnalytics.ts';
 import { computeCombinationRoi } from '../lib/combinationRoi.ts';
 import { computeGradeFilter } from '../lib/gradeFilter.ts';
@@ -645,6 +663,106 @@ export function createResearchHandlers(getSlate: SlateLoader) {
     }
   }
 
+  /**
+   * Admin-only shadow copy of the Picks page. It runs the price-aware agent
+   * gates and promotion checks away from daily users; nothing here feeds the
+   * Matchday Slate, Pro pick surfaces or ticket builders.
+   */
+  async function computeRulebookResearchReport(body: unknown): Promise<RulebookResearchReport> {
+    const source = asRecord(body);
+    const force = source.force === true;
+    const live = source.live === true;
+    const requestedDate = asDateIso(source.dateIso);
+    const archiveDates = await listArchivedSlateDates();
+    const availableDates = archiveDates.slice(0, 30);
+    const dateIso = requestedDate ?? availableDates[0] ?? getTodayIsoDate();
+    const archivedFixtures = live ? null : (await readArchivedSlate(dateIso))?.fixtures ?? [];
+    const fixtures = live ? (await getSlate(dateIso, force)).fixtures : archivedFixtures ?? [];
+    const rulebook = await buildRulebookScreenResponse({
+      dateIso,
+      source: live ? 'live' : 'archive',
+      fixtures,
+      force,
+    });
+    const lockedDay = await getLockedRulesForSlateDate({ dateIso, fixtures });
+    const fixedRulesLifetime = await getLockedRulesMonitor({ includeLegs: false });
+    const shadow = await readShadowSummary();
+    const closingQuotes = await closingQuotesBySelection().catch(
+      () => new Map<string, { closingOdds: number; closingPricedAt?: string }>()
+    );
+    return buildRulebookResearchReport({
+      dateIso,
+      rulebook,
+      lockedDay,
+      fixedRulesLifetime,
+      shadow,
+      fixtures,
+      closingQuotes,
+    });
+  }
+
+  async function getRulebookResearch(
+    body: unknown
+  ): Promise<ApiResult<RulebookResearchReport | ErrorBody>> {
+    try {
+      return ok(await computeRulebookResearchReport(body));
+    } catch (error) {
+      console.error('Error building rulebook research report:', error);
+      return fail(500, errorMessage(error, 'Could not build the picks research report.'));
+    }
+  }
+
+  async function saveRulebookResearchSnapshot(
+    body: unknown
+  ): Promise<ApiResult<RulebookResearchReport | ErrorBody>> {
+    try {
+      const report = await computeRulebookResearchReport(body);
+      const shadow = await saveShadowSnapshot(report);
+      return ok({
+        ...report,
+        shadow,
+        promotion: buildPromotionReadiness(shadow),
+      });
+    } catch (error) {
+      console.error('Error saving rulebook research snapshot:', error);
+      return fail(500, errorMessage(error, 'Could not save the shadow snapshot.'));
+    }
+  }
+
+  /** Appends a manual hold/approve/reject decision to the research audit trail. */
+  async function reviewRulebookResearchPromotion(
+    body: unknown
+  ): Promise<ApiResult<ResearchReviewResponse | ErrorBody>> {
+    const source = asRecord(body);
+    const decision =
+      source.decision === 'hold' || source.decision === 'approve' || source.decision === 'reject'
+        ? source.decision
+        : null;
+    if (!decision) {
+      return fail(400, 'Decision must be hold, approve or reject.');
+    }
+    const note = typeof source.note === 'string' ? source.note.trim() : '';
+    if (note.length > 500) {
+      return fail(400, 'Review note must be 500 characters or fewer.');
+    }
+    const dateIso = asDateIso(source.dateIso);
+    try {
+      return ok(
+        await recordPromotionReview({
+          decision,
+          note: note || null,
+          dateIso,
+        })
+      );
+    } catch (error) {
+      if (error instanceof PromotionGateError) {
+        return fail(409, error.message);
+      }
+      console.error('Error recording promotion review:', error);
+      return fail(500, errorMessage(error, 'Could not record the promotion review.'));
+    }
+  }
+
   return {
     getPickRecords,
     getPickAnalytics,
@@ -654,6 +772,9 @@ export function createResearchHandlers(getSlate: SlateLoader) {
     getLockedRulesMonitorResult,
     getAcca80Screen,
     getRulebookScreen,
+    getRulebookResearch,
+    saveRulebookResearchSnapshot,
+    reviewRulebookResearchPromotion,
     getCombinationRoi,
     getGradeFilter,
     getPositiveReadMatches,

@@ -28,9 +28,6 @@ import type { SlateDeskSection } from './utils/slateDesk.ts';
 
 // Secondary views are loaded on demand so the matchday slate stays the small,
 // immediate entry point. Shared types and slate helpers remain in the shell.
-const PickGuideView = lazy(() =>
-  import('./components/PickGuideView.tsx').then((m) => ({ default: m.PickGuideView }))
-);
 const SavedSlipsView = lazy(() =>
   import('./components/SavedSlipsView.tsx').then((m) => ({ default: m.SavedSlipsView }))
 );
@@ -48,6 +45,9 @@ const AiView = lazy(() =>
 );
 const FormulaResearchView = lazy(() =>
   import('./components/admin/FormulaResearchView.tsx').then((m) => ({ default: m.FormulaResearchView }))
+);
+const RulebookResearchView = lazy(() =>
+  import('./components/admin/RulebookResearchView.tsx').then((m) => ({ default: m.RulebookResearchView }))
 );
 const AdminUsersView = lazy(() =>
   import('./components/admin/AdminUsersView.tsx').then((m) => ({ default: m.AdminUsersView }))
@@ -978,16 +978,6 @@ export default function App() {
     );
   };
 
-  /** Pick Selection's audited shortlist enters the same slip as slate picks. */
-  const handleApplyPickGuideLegs = (legs: AccaLeg[]) => {
-    if (legs.length === 0) return;
-    setMarketTier(null);
-    resetSlipProvenance('slate');
-    setSelectedLegs(guardLegs(legs));
-    navigate('slate');
-    selectSection('ticket');
-  };
-
   /**
    * AI-desk picks are research selections, like Positive Reads. They fold into
    * the slip without the recommendation cap; one leg per fixture still holds.
@@ -1406,6 +1396,7 @@ export default function App() {
   const lockedItem = isTabAccessible(role, activeTab)
     ? undefined
     : findNavItem(activeTab);
+  const lockedItemIsAdminOnly = lockedItem?.minRole === 'admin';
 
   // Research and archive views fetch their own data and can still be useful
   // while the matchday slate is loading or failed. Slate-driven views cannot.
@@ -1416,7 +1407,8 @@ export default function App() {
     activeTab === 'roi-research' ||
     activeTab === 'saved' ||
     activeTab === 'admin-users' ||
-    activeTab === 'admin-picks-review';
+    activeTab === 'admin-picks-review' ||
+    activeTab === 'admin-rulebook-research';
 
   // The desk has three working pages: Fixtures, Picks and Ticket. Legacy
   // Legacy section links (dashboard/board/picks/ticket aliases) are mapped
@@ -1578,21 +1570,25 @@ export default function App() {
         <Suspense fallback={<LoadingState label="Loading view…" count={5} />}>
           {lockedItem && (
             <section
-              aria-label="Pro feature"
+              aria-label={lockedItemIsAdminOnly ? 'Admin-only feature' : 'Pro feature'}
               className="mx-auto max-w-2xl space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-6"
             >
               <div className="text-center">
                 <span className="inline-block rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
-                  Pro feature
+                  {lockedItemIsAdminOnly ? 'Admin only' : 'Pro feature'}
                 </span>
                 <h1 className="mt-3 text-xl font-semibold text-slate-900">
-                  {lockedItem.label} is part of Pro
+                  {lockedItemIsAdminOnly
+                    ? `${lockedItem.label} is admin-only`
+                    : `${lockedItem.label} is part of Pro`}
                 </h1>
                 <p className="mt-2 text-sm text-slate-600">
-                  {lockedItem.description}
+                  {lockedItemIsAdminOnly
+                    ? 'This research page is hidden from Free and Pro accounts.'
+                    : lockedItem.description}
                 </p>
               </div>
-              <BillingPanel />
+              {!lockedItemIsAdminOnly && <BillingPanel />}
               <div className="text-center">
                 <button
                   type="button"
@@ -1783,8 +1779,48 @@ export default function App() {
           />
         ) : activeTab === 'formula-research' ? (
           <FormulaResearchView selectedDate={selectedDate} />
+        ) : activeTab === 'admin-rulebook-research' ? (
+          <RulebookResearchView selectedDate={selectedDate} />
         ) : activeTab === 'admin-picks-review' ? (
           <AdminPicksReviewView selectedDate={selectedDate} />
+        ) : activeTab === 'admin-card-board' ? (
+          viewSlate ? (
+            <div className="space-y-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Admin / Card board</p>
+                <h1 className="mt-1 text-2xl font-bold text-slate-900">Card board</h1>
+                <p className="mt-1 text-sm text-slate-600">Card-board fixture view (moved here for admin review).</p>
+              </div>
+              <section aria-label="Matchday board" className="w-full min-w-0">
+                <FixtureBoard
+                  fixtures={viewSlate.fixtures}
+                  selectedDate={selectedDate}
+                  todayDate={todayDate}
+                  dataProvider={viewSlate.dataProvider || 'API-Football Pro'}
+                  slateSource={viewSlate.slateSource}
+                  capturedAt={viewSlate.capturedAt}
+                  isFetchingDate={isLoading}
+                  isRecapturing={isRecapturing}
+                  onRecapturePrices={handleRecapturePrices}
+                  selectedLegs={selectedLegs}
+                  strategy={strategy}
+                  frameworkSlate={viewSlate.framework}
+                  refereeSummaries={viewSlate.refereeSummaries}
+                  onToggleMarket={handleToggleMarket}
+                  deepAnalyses={deepAnalyses}
+                  analyzingIds={analyzingIds}
+                  analysisErrors={analysisErrors}
+                  onRequestDeepAnalysis={handleRequestDeepAnalysis}
+                  filters={filters}
+                  onFiltersChange={handleFiltersChange}
+                  activePreset={filterPreset}
+                  onPresetChange={(id) =>
+                    applyFilterPreset(id === 'custom' ? 'default' : id)
+                  }
+                />
+              </section>
+            </div>
+          ) : null
         ) : activeTab === 'admin-users' ? (
           <AdminUsersView />
         ) : activeTab === 'saved' ? (
@@ -1830,51 +1866,10 @@ export default function App() {
                   onRecapturePrices: handleRecapturePrices,
                 }}
                 selectedLegs={selectedLegs}
-                onToggleMarket={handleToggleMarket}
-                onClearLegs={handleClearLegs}
                 onOpenAnalytics={() => {
                   navigate('analytics');
                   selectSection('settled');
                 }}
-                boardView={
-                  <section aria-label="Matchday board" className="w-full min-w-0">
-                    <FixtureBoard
-                      fixtures={viewSlate.fixtures}
-                      selectedDate={selectedDate}
-                      todayDate={todayDate}
-                      dataProvider={viewSlate.dataProvider || 'API-Football Pro'}
-                      slateSource={viewSlate.slateSource}
-                      capturedAt={viewSlate.capturedAt}
-                      isFetchingDate={isLoading}
-                      isRecapturing={isRecapturing}
-                      onRecapturePrices={handleRecapturePrices}
-                      selectedLegs={selectedLegs}
-                      strategy={strategy}
-                      frameworkSlate={viewSlate.framework}
-                      refereeSummaries={viewSlate.refereeSummaries}
-                      onToggleMarket={handleToggleMarket}
-                      deepAnalyses={deepAnalyses}
-                      analyzingIds={analyzingIds}
-                      analysisErrors={analysisErrors}
-                      onRequestDeepAnalysis={handleRequestDeepAnalysis}
-                      filters={filters}
-                      onFiltersChange={handleFiltersChange}
-                      activePreset={filterPreset}
-                      onPresetChange={(id) =>
-                        applyFilterPreset(id === 'custom' ? 'default' : id)
-                      }
-                    />
-                  </section>
-                }
-                shortlistView={
-                  <PickGuideView
-                    fixtures={viewSlate.fixtures}
-                    strategy={strategy}
-                    slateGuard={viewSlate.ticketGuard}
-                    onGoToSlate={() => selectSection('fixtures')}
-                    onApplyLegs={handleApplyPickGuideLegs}
-                  />
-                }
                 ticketView={
                   <AccaTicketSlip
                     legs={selectedLegs}

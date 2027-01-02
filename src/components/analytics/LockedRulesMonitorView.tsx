@@ -195,7 +195,7 @@ export function LockedRulesMonitorView({ refreshKey }: Props) {
           setSelectedDate((prev) => prev && result.days.some((d) => d.dateIso === prev) ? prev : (result.days[0]?.dateIso ?? null));
         }
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load locked-rules monitor.');
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load fixed-rules monitor.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -238,16 +238,16 @@ export function LockedRulesMonitorView({ refreshKey }: Props) {
       }));
   }, [legs]);
 
-  if (loading && !data) return <LoadingState label="Loading locked-rules monitor..." count={5} />;
-  if (error && !data) return <ErrorState title="Could not load locked-rules monitor" description={error} />;
-  if (!data) return <EmptyState title="No data" description="No locked-rules data available for this range." />;
+  if (loading && !data) return <LoadingState label="Loading fixed-rules monitor..." count={5} />;
+  if (error && !data) return <ErrorState title="Could not load fixed-rules monitor" description={error} />;
+  if (!data) return <EmptyState title="No data" description="No fixed-rules data available for this range." />;
 
   return (
-    <section aria-label="Locked rules monitor" className="space-y-6">
+    <section aria-label="Fixed rules monitor" className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Daily monitor</p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Locked rules</h2>
+          <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Fixed rules</h2>
           <p className="mt-1 max-w-3xl text-sm text-slate-600">
             Tracks our fixed picks (Over 1.5 Goals and Under 4.5 Goals, with expected-goals checks, no 1st/2nd-half markets, and no risky leagues). Main thing to watch: profit and value, not just win rate. Rule version: <span className="font-semibold text-slate-800">{data.ruleVersion}</span>.
           </p>
@@ -309,7 +309,7 @@ export function LockedRulesMonitorView({ refreshKey }: Props) {
                 </tr>
               ))}
               {data.days.length === 0 && (
-                <tr><td colSpan={7} className="px-3 py-6 text-center text-sm text-slate-500">No settled locked-rule picks in this range.</td></tr>
+                <tr><td colSpan={7} className="px-3 py-6 text-center text-sm text-slate-500">No settled fixed-rule picks in this range.</td></tr>
               )}
             </tbody>
           </table>

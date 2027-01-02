@@ -1,11 +1,12 @@
 ﻿import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { apiFetch } from '../../utils/api.ts';
 import { fmtCount, fmtOdds, fmtPercent, fmtSignedPercent } from '../../utils/format.ts';
 import { pnlTone } from '../../utils/uiTone.ts';
 import { MarketLabelText } from '../ui/MarketLabel.tsx';
 import { InlineLoading } from '../ui/States.tsx';
 import { useMatchDetail } from '../fixtures/MatchDetailProvider.tsx';
-import type { Fixture, SettlementStatus } from '../../types/fixtures.ts';
+import type { Fixture, MarketType, SettlementStatus } from '../../types/fixtures.ts';
 import type { RulebookMatch, RulebookScreenResponse } from '../../types/analytics.ts';
 
 interface LockedRuleLeg {
@@ -53,58 +54,199 @@ function statusBadge(status: SettlementStatus) {
   return <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${STATUS_STYLES[status]}`}>{status}</span>;
 }
 
-function LockedRulesBlock({ legs, version, fixtures }: { legs: LockedRuleLeg[]; version: string; fixtures: Fixture[] }) {
+function isSettledStatus(status: SettlementStatus): boolean {
+  return status !== 'Pending' && status !== 'Live';
+}
+
+function isWinStatus(status: SettlementStatus): boolean {
+  return status === 'Win' || status === 'Half Win';
+}
+
+function isLossStatus(status: SettlementStatus): boolean {
+  return status === 'Lost' || status === 'Half Loss';
+}
+
+interface PickSetStats {
+  settled: number;
+  wins: number;
+  losses: number;
+  hit: number | null;
+  roi: number | null;
+}
+
+interface PickOutcome {
+  status: SettlementStatus;
+  /** Return for a 1-unit stake once settled; null while pending. */
+  returnPerUnit?: number | null;
+}
+
+function summarisePicks(picks: PickOutcome[]): PickSetStats {
+  const settled = picks.filter((pick) => isSettledStatus(pick.status));
+  const wins = picks.filter((pick) => isWinStatus(pick.status)).length;
+  const losses = picks.filter((pick) => isLossStatus(pick.status)).length;
+  const pnl = settled.reduce(
+    (total, pick) => total + ((pick.returnPerUnit ?? 0) - 1),
+    0
+  );
+  return {
+    settled: settled.length,
+    wins,
+    losses,
+    hit: settled.length > 0 ? (wins / settled.length) * 100 : null,
+    roi: settled.length > 0 ? (pnl / settled.length) * 100 : null,
+  };
+}
+
+/** Shared record line: count, settled W-L, hit rate and ROI. */
+function PickSetSummary({
+  badge,
+  countLabel,
+  stats,
+}: {
+  badge?: string;
+  countLabel: string;
+  stats: PickSetStats;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+      {badge ? (
+        <span className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{badge}</span>
+      ) : null}
+      <span>{countLabel}</span>
+      {stats.settled > 0 && (
+        <>
+          <span>{stats.wins}W-{stats.losses}L</span>
+          <span className="font-semibold text-slate-800">Hit {fmtPercent(stats.hit, 1)}</span>
+          <span className={`font-semibold ${pnlTone(stats.roi)}`}>ROI {fmtSignedPercent(stats.roi, 1)}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Shared match card shell for Fixed rules, Daily stats screen and Merged. */
+function PickCard({
+  competition,
+  homeTeam,
+  awayTeam,
+  kickoffTime,
+  odds,
+  onClick,
+  children,
+}: {
+  competition: string;
+  homeTeam: string;
+  awayTeam: string;
+  kickoffTime?: string;
+  odds?: number;
+  onClick?: () => void;
+  children?: ReactNode;
+}) {
+  const className =
+    'rounded-lg border border-emerald-200 bg-emerald-50/40 px-3 py-2.5 text-left hover:border-emerald-300 hover:bg-emerald-50';
+  const content = (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">{competition}</p>
+          <p className="mt-0.5 text-sm font-semibold text-slate-900 truncate">{homeTeam} <span className="text-slate-400">vs</span> {awayTeam}</p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {odds != null && (
+            <span className="rounded border border-emerald-200 bg-white px-1.5 py-0.5 text-sm font-bold tabular-nums text-emerald-800">{fmtOdds(odds)}</span>
+          )}
+          {kickoffTime ? (
+            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-800">{kickoffTime}</span>
+          ) : null}
+        </div>
+      </div>
+      {children}
+    </>
+  );
+  if (!onClick) return <div className={className}>{content}</div>;
+  return (
+    <button type="button" onClick={onClick} className={`${className} cursor-pointer`}>
+      {content}
+    </button>
+  );
+}
+
+/** Shared pick metadata row: market, hist hit, xG, FT score and status. */
+function PickMetaRow({
+  marketLabel,
+  marketType,
+  histHit,
+  totalXg,
+  score,
+  leading,
+  status,
+  compact = false,
+}: {
+  marketLabel?: string;
+  marketType?: MarketType;
+  histHit?: number | null;
+  totalXg?: number | null;
+  score?: string | null;
+  leading?: ReactNode;
+  status: SettlementStatus;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={`${
+        compact ? 'mt-0.5 text-[11px] text-slate-500' : 'mt-1.5 text-xs text-slate-600'
+      } flex flex-wrap items-center gap-x-2 gap-y-1`}
+    >
+      {leading}
+      {marketLabel ? (
+        <span className="font-medium text-slate-800">
+          <MarketLabelText label={marketLabel} marketType={marketType ?? 'Goals'} />
+        </span>
+      ) : null}
+      {histHit != null ? <span>hist {fmtPercent(histHit, 1)}</span> : null}
+      {totalXg != null ? <span>xG {totalXg.toFixed(2)}</span> : null}
+      {score ? <span className="font-semibold text-slate-700">FT {score}</span> : null}
+      {statusBadge(status)}
+    </div>
+  );
+}
+
+function LockedRulesBlock({ legs, fixtures }: { legs: LockedRuleLeg[]; fixtures: Fixture[] }) {
   const { openFixture } = useMatchDetail();
   const byId = new Map(fixtures.map((f) => [f.id, f]));
   if (legs.length === 0) {
-    return <p className="text-sm text-slate-500">No locked-rule picks for this date (rules: O1.5/U4.5 with xG &amp; league guards, min odds 1.25). Needs archived slate data.</p>;
+    return <p className="text-sm text-slate-500">No fixed-rule picks for this date (rules: O1.5/U4.5 with xG &amp; league guards, min odds 1.25). Needs archived slate data.</p>;
   }
-  const settled = legs.filter((l) => l.settled);
-  const wins = settled.filter((l) => l.won === true).length;
-  const losses = settled.filter((l) => l.won === false).length;
-  const pnl = settled.reduce((a, l) => a + (l.won ? l.odds - 1 : -1), 0);
-  const roi = settled.length > 0 ? (pnl / settled.length) * 100 : null;
-  const hit = settled.length > 0 ? (wins / settled.length) * 100 : null;
+  const rows = legs.map((leg) => ({
+    leg,
+    status: (leg.settled ? (leg.won ? 'Win' : 'Lost') : 'Pending') as SettlementStatus,
+    returnPerUnit: leg.settled ? (leg.won ? leg.odds : 0) : null,
+  }));
+  const stats = summarisePicks(rows);
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-        <span className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{version}</span>
-        <span>{fmtCount(legs.length)} picks</span>
-        {settled.length > 0 && (
-          <>
-            <span>{wins}W-{losses}L</span>
-            <span className="font-semibold text-slate-800">Hit {fmtPercent(hit, 1)}</span>
-            <span className={`font-semibold ${pnlTone(roi)}`}>ROI {fmtSignedPercent(roi, 1)}</span>
-          </>
-        )}
-      </div>
+      <PickSetSummary countLabel={`${fmtCount(legs.length)} picks`} stats={stats} />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {legs.map((leg) => {
-          const status: SettlementStatus = leg.settled ? (leg.won ? 'Win' : 'Lost') : 'Pending';
-          return (
-            <button
-              key={`${leg.fixtureId}:${leg.marketLabel}`}
-              type="button"
-              onClick={() => { const fx = byId.get(leg.fixtureId); if (fx) openFixture?.(fx); }}
-              className="rounded-lg border border-emerald-200 bg-emerald-50/40 px-3 py-2.5 text-left hover:border-emerald-300 hover:bg-emerald-50 cursor-pointer"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">{leg.competition}</p>
-                  <p className="mt-0.5 text-sm font-semibold text-slate-900 truncate">{leg.homeTeam} <span className="text-slate-400">vs</span> {leg.awayTeam}</p>
-                </div>
-                <span className="shrink-0 rounded border border-emerald-200 bg-white px-1.5 py-0.5 text-sm font-bold tabular-nums text-emerald-800">{fmtOdds(leg.odds)}</span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                <span className="font-medium text-slate-800">{leg.marketLabel}</span>
-                <span>xG {leg.totalXg.toFixed(2)}</span>
-                {leg.score ? <span className="font-semibold text-slate-700">FT {leg.score}</span> : null}
-                {statusBadge(status)}
-              </div>
-            </button>
-          );
-        })}
+        {rows.map(({ leg, status }) => (
+          <PickCard
+            key={`${leg.fixtureId}:${leg.marketLabel}`}
+            competition={leg.competition}
+            homeTeam={leg.homeTeam}
+            awayTeam={leg.awayTeam}
+            kickoffTime={leg.kickoffTime}
+            odds={leg.odds}
+            onClick={() => { const fx = byId.get(leg.fixtureId); if (fx) openFixture?.(fx); }}
+          >
+            <PickMetaRow
+              marketLabel={leg.marketLabel}
+              marketType="Goals"
+              totalXg={leg.totalXg}
+              score={leg.score}
+              status={status}
+            />
+          </PickCard>
+        ))}
       </div>
     </div>
   );
@@ -114,55 +256,42 @@ function RulebookBlock({ matches, fixtures }: { matches: RulebookMatch[]; fixtur
   const { openFixture } = useMatchDetail();
   const byId = new Map(fixtures.map((f) => [f.id, f]));
   if (matches.length === 0) {
-    return <p className="text-sm text-slate-500">No rulebook-qualified picks for this date.</p>;
+    return <p className="text-sm text-slate-500">No stats-screen picks for this date.</p>;
   }
   const picks = matches.flatMap((m) => m.picks);
-  const settled = picks.filter((p) => p.status === 'Win' || p.status === 'Lost' || p.status === 'Half Win' || p.status === 'Half Loss' || p.status === 'Void');
-  const wins = picks.filter((p) => p.status === 'Win' || p.status === 'Half Win').length;
-  const losses = picks.filter((p) => p.status === 'Lost' || p.status === 'Half Loss').length;
-  const pnl = settled.reduce((a, p) => a + ((p.payoutPerUnit ?? 0) - 1), 0);
-  const roi = settled.length > 0 ? (pnl / settled.length) * 100 : null;
-  const hit = settled.length > 0 ? (wins / settled.length) * 100 : null;
+  const stats = summarisePicks(
+    picks.map((p) => ({ status: p.status, returnPerUnit: p.payoutPerUnit }))
+  );
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-        <span className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">rb-2026-12-31-v2</span>
-        <span>{fmtCount(picks.length)} picks / {fmtCount(matches.length)} matches</span>
-        {settled.length > 0 && (
-          <>
-            <span>{wins}W-{losses}L</span>
-            <span className="font-semibold text-slate-800">Hit {fmtPercent(hit, 1)}</span>
-            <span className={`font-semibold ${pnlTone(roi)}`}>ROI {fmtSignedPercent(roi, 1)}</span>
-          </>
-        )}
-      </div>
+      <PickSetSummary
+        countLabel={`${fmtCount(picks.length)} picks / ${fmtCount(matches.length)} matches`}
+        stats={stats}
+      />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {matches.map((match) => {
           const p = match.picks[0];
           if (!p) return null;
           return (
-            <button
+            <PickCard
               key={`${match.fixtureId}:${p.selectionKey}`}
-              type="button"
+              competition={match.competition}
+              homeTeam={match.homeTeam}
+              awayTeam={match.awayTeam}
+              kickoffTime={match.kickoffTime}
+              odds={p.odds}
               onClick={() => { const fx = byId.get(match.fixtureId); if (fx) openFixture?.(fx); }}
-              className="rounded-lg border border-emerald-200 bg-emerald-50/40 px-3 py-2.5 text-left hover:border-emerald-300 hover:bg-emerald-50 cursor-pointer"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">{match.competition}</p>
-                  <p className="mt-0.5 text-sm font-semibold text-slate-900 truncate">{match.homeTeam} <span className="text-slate-400">vs</span> {match.awayTeam}</p>
-                </div>
-                <span className="shrink-0 rounded border border-emerald-200 bg-white px-1.5 py-0.5 text-sm font-bold tabular-nums text-emerald-800">{fmtOdds(p.odds)}</span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                <span className="font-medium text-slate-800"><MarketLabelText label={p.selectionLabel} marketType={p.marketType} /></span>
-                <span>hist {fmtPercent(p.historicalHitRate, 1)}</span>
-                <span className={pnlTone(p.historicalRoi)}>ROI {fmtSignedPercent(p.historicalRoi, 1)}</span>
-                {match.score ? <span className="font-semibold text-slate-700">FT {match.score}</span> : null}
-                {statusBadge(p.status)}
-              </div>
-            </button>
+              <PickMetaRow
+                marketLabel={p.selectionLabel}
+                marketType={p.marketType}
+                histHit={p.historicalHitRate}
+                totalXg={p.context?.totalXg ?? null}
+                score={match.score}
+                status={p.status}
+              />
+            </PickCard>
           );
         })}
       </div>
@@ -181,13 +310,13 @@ interface MergedPick {
   score: string | null;
   selectionKey: string;
   selectionLabel: string;
-  marketType: string;
+  marketType: MarketType;
   odds: number;
   status: SettlementStatus;
   payoutPerUnit: number | null;
-  sources: Array<'Locked v1' | 'Rulebook v2'>;
+  sources: Array<'Fixed rules' | 'Daily stats screen'>;
   histHit: number | null;
-  histRoi: number | null;
+  totalXg: number | null;
 }
 
 interface MergedMatch {
@@ -241,9 +370,9 @@ function mergeRulebookPicks(lockedLegs: LockedRuleLeg[], matches: RulebookMatch[
       odds: leg.odds,
       status,
       payoutPerUnit: leg.settled ? (leg.won ? Math.round(leg.odds * 100) / 100 : 0) : null,
-      sources: ['Locked v1'],
+      sources: ['Fixed rules'],
       histHit: null,
-      histRoi: null,
+      totalXg: leg.totalXg ?? null,
     });
   }
 
@@ -261,9 +390,9 @@ function mergeRulebookPicks(lockedLegs: LockedRuleLeg[], matches: RulebookMatch[
       const key = `${m.fixtureId}:${p.selectionKey}`;
       const existing = match.picks.find((x) => x.key === key);
       if (existing) {
-        if (!existing.sources.includes('Rulebook v2')) existing.sources.push('Rulebook v2');
+        if (!existing.sources.includes('Daily stats screen')) existing.sources.push('Daily stats screen');
         existing.histHit = existing.histHit ?? p.historicalHitRate;
-        existing.histRoi = existing.histRoi ?? p.historicalRoi;
+        existing.totalXg = existing.totalXg ?? p.context?.totalXg ?? null;
         if (existing.status === 'Pending') existing.status = p.status;
         if (existing.payoutPerUnit == null) existing.payoutPerUnit = p.payoutPerUnit;
         continue;
@@ -283,9 +412,9 @@ function mergeRulebookPicks(lockedLegs: LockedRuleLeg[], matches: RulebookMatch[
         odds: p.odds,
         status: p.status,
         payoutPerUnit: p.payoutPerUnit,
-        sources: ['Rulebook v2'],
+        sources: ['Daily stats screen'],
         histHit: p.historicalHitRate,
-        histRoi: p.historicalRoi,
+        totalXg: p.context?.totalXg ?? null,
       });
     }
   }
@@ -302,61 +431,54 @@ function MergedBlock({ matches, fixtures }: { matches: MergedMatch[]; fixtures: 
   if (picks.length === 0) {
     return <p className="text-sm text-slate-500">No merged picks for this date.</p>;
   }
-  const settled = picks.filter((p) => p.status === 'Win' || p.status === 'Lost' || p.status === 'Half Win' || p.status === 'Half Loss' || p.status === 'Void');
-  const wins = picks.filter((p) => p.status === 'Win' || p.status === 'Half Win').length;
-  const losses = picks.filter((p) => p.status === 'Lost' || p.status === 'Half Loss').length;
-  const pnl = settled.reduce((a, p) => a + ((p.payoutPerUnit ?? 0) - 1), 0);
-  const roi = settled.length > 0 ? (pnl / settled.length) * 100 : null;
-  const hit = settled.length > 0 ? (wins / settled.length) * 100 : null;
+  const stats = summarisePicks(
+    picks.map((p) => ({ status: p.status, returnPerUnit: p.payoutPerUnit }))
+  );
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-        <span className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">Merged</span>
-        <span>{fmtCount(picks.length)} unique picks / {fmtCount(matches.length)} matches</span>
-        {settled.length > 0 && (
-          <>
-            <span>{wins}W-{losses}L</span>
-            <span className="font-semibold text-slate-800">Hit {fmtPercent(hit, 1)}</span>
-            <span className={`font-semibold ${pnlTone(roi)}`}>ROI {fmtSignedPercent(roi, 1)}</span>
-          </>
-        )}
-      </div>
+      <PickSetSummary
+        badge="Merged"
+        countLabel={`${fmtCount(picks.length)} unique picks / ${fmtCount(matches.length)} matches`}
+        stats={stats}
+      />
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {matches.map((match) => (
-          <button
+          <PickCard
             key={match.fixtureId}
-            type="button"
+            competition={match.competition}
+            homeTeam={match.homeTeam}
+            awayTeam={match.awayTeam}
+            kickoffTime={match.kickoffTime}
             onClick={() => { const fx = byId.get(match.fixtureId); if (fx) openFixture?.(fx); }}
-            className="rounded-lg border border-emerald-200 bg-emerald-50/40 px-3 py-2.5 text-left hover:border-emerald-300 hover:bg-emerald-50 cursor-pointer"
           >
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">{match.competition}</p>
-              <p className="mt-0.5 text-sm font-semibold text-slate-900 truncate">{match.homeTeam} <span className="text-slate-400">vs</span> {match.awayTeam}</p>
+            {match.score ? (
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-                <span>{match.kickoffTime}</span>
-                {match.score ? <span className="font-semibold text-slate-700">FT {match.score}</span> : null}
+                <span className="font-semibold text-slate-700">FT {match.score}</span>
               </div>
-            </div>
+            ) : null}
             <div className="mt-2 space-y-1.5">
               {match.picks.map((p) => (
                 <div key={p.key} className="rounded-md border border-white/80 bg-white/80 px-2 py-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-800 truncate">{p.selectionLabel}</p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
-                        <span>{p.sources.join(' + ')}</span>
-                        {p.histHit != null ? <span>hist {fmtPercent(p.histHit, 1)}</span> : null}
-                        {p.histRoi != null ? <span className={pnlTone(p.histRoi)}>ROI {fmtSignedPercent(p.histRoi, 1)}</span> : null}
-                        {statusBadge(p.status)}
-                      </div>
+                      <p className="text-xs font-semibold text-slate-800 truncate">
+                        <MarketLabelText label={p.selectionLabel} marketType={p.marketType} />
+                      </p>
+                      <PickMetaRow
+                        compact
+                        leading={<span>{p.sources.join(' + ')}</span>}
+                        histHit={p.histHit}
+                        totalXg={p.totalXg}
+                        status={p.status}
+                      />
                     </div>
                     <span className="shrink-0 rounded border border-emerald-200 bg-white px-1.5 py-0.5 text-xs font-bold tabular-nums text-emerald-800">{fmtOdds(p.odds)}</span>
                   </div>
                 </div>
               ))}
             </div>
-          </button>
+          </PickCard>
         ))}
       </div>
     </div>
@@ -366,7 +488,7 @@ function MergedBlock({ matches, fixtures }: { matches: MergedMatch[]; fixtures: 
 type RulebookTab = 'locked' | 'rulebook' | 'merged';
 
 export function RulebookPicksPanel({ dateIso, fixtures = [] }: Props) {
-  const [tab, setTab] = useState<RulebookTab>('locked');
+  const [tab, setTab] = useState<RulebookTab>('rulebook');
   const [loading, setLoading] = useState(false);
   const [rulebook, setRulebook] = useState<RulebookScreenResponse | null>(null);
   const [locked, setLocked] = useState<LockedRulesMonitorResponse | null>(null);
@@ -395,7 +517,7 @@ export function RulebookPicksPanel({ dateIso, fixtures = [] }: Props) {
         setLocked(lr && Array.isArray(lr.legs) ? lr : null);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load rulebook picks.');
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load rule-based picks.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -426,16 +548,16 @@ export function RulebookPicksPanel({ dateIso, fixtures = [] }: Props) {
   const total = mergedPickCount;
 
   return (
-    <section aria-label="Rulebook picks" className="rounded-xl border border-slate-200 bg-white px-4 py-4 space-y-4">
+    <section aria-label="Rule-based picks" className="rounded-xl border border-slate-200 bg-white px-4 py-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-900">Rulebook picks for this slate</p>
-          <p className="text-xs text-slate-500">Locked rules v1 (fixed, context-guarded) + Rulebook v2 day screen (qualified, one-per-match).</p>
+          <p className="text-sm font-semibold text-slate-900">Rule-based picks for this slate</p>
+          <p className="text-xs text-slate-500">Two checks: fixed safety rules and a daily stats screen (one pick per match).</p>
         </div>
         {!loading && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{fmtCount(total)} picks</span>}
       </div>
 
-      {loading && <InlineLoading label="Loading rulebook picks..." />}
+      {loading && <InlineLoading label="Loading picks..." />}
       {error && <p className="text-sm text-red-700">{error}</p>}
       {!loading && !error && (
         <>
@@ -460,39 +582,50 @@ export function RulebookPicksPanel({ dateIso, fixtures = [] }: Props) {
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Rulebook pick sets">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Pick sets">
             <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'locked'}
-              onClick={() => setTab('locked')}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold border cursor-pointer transition-colors ${tab === 'locked' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
-            >
-              Locked rules v1 <span className={`ml-1 text-xs ${tab === 'locked' ? 'text-emerald-100' : 'text-slate-500'}`}>({fmtCount(lockedLegs.length)})</span>
-            </button>
-            <button
+              id="pick-set-tab-rulebook"
               type="button"
               role="tab"
               aria-selected={tab === 'rulebook'}
+              aria-controls="pick-set-panel"
               onClick={() => setTab('rulebook')}
               className={`rounded-lg px-3 py-1.5 text-sm font-semibold border cursor-pointer transition-colors ${tab === 'rulebook' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
             >
-              Rulebook v2 (day screen) <span className={`ml-1 text-xs ${tab === 'rulebook' ? 'text-emerald-100' : 'text-slate-500'}`}>({fmtCount(rulebookMatches.length)})</span>
+              Daily stats screen <span className={`ml-1 text-xs ${tab === 'rulebook' ? 'text-emerald-100' : 'text-slate-500'}`}>({fmtCount(rulebookMatches.length)})</span>
             </button>
             <button
+              id="pick-set-tab-locked"
+              type="button"
+              role="tab"
+              aria-selected={tab === 'locked'}
+              aria-controls="pick-set-panel"
+              onClick={() => setTab('locked')}
+              className={`rounded-lg px-3 py-1.5 text-sm font-semibold border cursor-pointer transition-colors ${tab === 'locked' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
+            >
+              Fixed rules <span className={`ml-1 text-xs ${tab === 'locked' ? 'text-emerald-100' : 'text-slate-500'}`}>({fmtCount(lockedLegs.length)})</span>
+            </button>
+            <button
+              id="pick-set-tab-merged"
               type="button"
               role="tab"
               aria-selected={tab === 'merged'}
+              aria-controls="pick-set-panel"
               onClick={() => setTab('merged')}
               className={`rounded-lg px-3 py-1.5 text-sm font-semibold border cursor-pointer transition-colors ${tab === 'merged' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
             >
-              Merged <span className={`ml-1 text-xs ${tab === 'merged' ? 'text-emerald-100' : 'text-slate-500'}`}>({fmtCount(mergedPickCount)})</span>
+              Merged (Fixed rules &amp; Daily stats screen) <span className={`ml-1 text-xs ${tab === 'merged' ? 'text-emerald-100' : 'text-slate-500'}`}>({fmtCount(mergedPickCount)})</span>
             </button>
           </div>
 
-          <div role="tabpanel">
+          <div
+            id="pick-set-panel"
+            role="tabpanel"
+            aria-labelledby={`pick-set-tab-${tab}`}
+            tabIndex={0}
+          >
             {tab === 'locked' ? (
-              <LockedRulesBlock legs={lockedLegs} version={locked?.ruleVersion ?? 'v1-2026-12-31'} fixtures={fixtures} />
+              <LockedRulesBlock legs={lockedLegs} fixtures={fixtures} />
             ) : tab === 'rulebook' ? (
               <RulebookBlock matches={rulebookMatches} fixtures={fixtures} />
             ) : (
@@ -502,10 +635,10 @@ export function RulebookPicksPanel({ dateIso, fixtures = [] }: Props) {
 
           <p className="text-[11px] text-slate-500">
             {tab === 'locked'
-              ? 'Fixed contract (O1.5/U4.5, xG + league guards, min odds 1.25). Frequency/context signal, not guaranteed edge.'
+              ? 'Fixed rules (O1.5/U4.5, xG + league guards, min odds 1.25). Based on past hit rates and match context — not a guaranteed outcome.'
               : tab === 'rulebook'
-                ? 'Rulebook v2 excludes the reviewed day from historical qualification; one leg per match; context/xG guards applied. Frequency/context signal, not guaranteed edge.'
-                : 'Merged view: unique picks only (deduped by match + market). One match may show multiple different markets; same market is never listed twice. Source shows which system(s) flagged it.'}
+                ? 'Daily stats screen: qualified from past results (the reviewed day is excluded), one pick per match, with context/xG guards. Based on hit rates — not a guaranteed outcome.'
+                : 'Merged view: unique picks only (deduped by match + market). One match may show multiple different markets; same market is never listed twice. Source shows which check(s) flagged it.'}
           </p>
         </>
       )}

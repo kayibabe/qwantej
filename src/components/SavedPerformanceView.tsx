@@ -1,8 +1,21 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { SavedTicket } from '../types/fixtures.ts';
 import type { SlipOrigin } from '../utils/ticketNaming.ts';
 import { SLIP_ORIGIN_LABELS, originFromTicketName } from '../utils/ticketNaming.ts';
 import type { SlipActivityData } from '../utils/slipActivity.ts';
+import {
+  applyFlatStake,
+  buildDailyPerformance,
+  buildOddsBandPerformance,
+  buildSlipAnalytics,
+  slipNetPnl,
+} from '../utils/slipAnalytics.ts';
+import {
+  PERFORMANCE_STAKE_DEFAULT,
+  loadPerformanceStake,
+  parsePerformanceStake,
+  savePerformanceStake,
+} from '../utils/performanceStake.ts';
 import { fmtSignedPercent, fmtUnits } from '../utils/format.ts';
 import { pnlTone } from '../utils/uiTone.ts';
 import { DataCard } from './ui/DataCard.tsx';
@@ -39,7 +52,48 @@ export function SavedPerformanceView({
   selectedDate,
   onGoToSlate,
 }: SavedPerformanceViewProps) {
-  const { settlements, analytics, daily, oddsBands, marketTypes } = activity;
+  const { settlements, performanceRows, marketTypes } = activity;
+  const [stakeInput, setStakeInput] = useState(() =>
+    String(loadPerformanceStake())
+  );
+  const effectiveStake =
+    parsePerformanceStake(stakeInput) ?? PERFORMANCE_STAKE_DEFAULT;
+
+  // Performance always uses the manually entered flat stake (default 5,000),
+  // independent of any per-ticket stake stored in the archive.
+  const performanceRowsAtStake = useMemo(
+    () => applyFlatStake(performanceRows, effectiveStake),
+    [performanceRows, effectiveStake]
+  );
+  const analytics = useMemo(
+    () => buildSlipAnalytics(performanceRowsAtStake),
+    [performanceRowsAtStake]
+  );
+  const daily = useMemo(
+    () => buildDailyPerformance(performanceRowsAtStake),
+    [performanceRowsAtStake]
+  );
+  const oddsBands = useMemo(
+    () => buildOddsBandPerformance(performanceRowsAtStake),
+    [performanceRowsAtStake]
+  );
+  const performanceRowsById = useMemo(
+    () => new Map(performanceRowsAtStake.map((row) => [row.id, row])),
+    [performanceRowsAtStake]
+  );
+
+  const handleStakeInputChange = (value: string) => {
+    setStakeInput(value);
+    const parsed = parsePerformanceStake(value);
+    if (parsed !== null) savePerformanceStake(parsed);
+  };
+
+  const handleStakeInputBlur = () => {
+    if (parsePerformanceStake(stakeInput) === null) {
+      setStakeInput(String(PERFORMANCE_STAKE_DEFAULT));
+      savePerformanceStake(PERFORMANCE_STAKE_DEFAULT);
+    }
+  };
 
   const recent = useMemo(
     () =>
@@ -59,20 +113,19 @@ export function SavedPerformanceView({
       const origin = (originFromTicketName(ticket.name) ?? 'manual') as SlipOrigin;
       const row = rows.get(origin) ?? { origin, saved: 0, settled: 0, wins: 0, profitUnits: 0, staked: 0 };
       row.saved += 1;
-      const entry = settlements.get(ticket.id);
-      if (entry && entry.settlement.status !== 'Pending') {
+      const entry = performanceRowsById.get(ticket.id);
+      if (entry && entry.status !== 'Pending') {
         row.settled += 1;
-        if (entry.settlement.status === 'Win') row.wins += 1;
-        if (entry.settlement.status === 'Win' || entry.settlement.status === 'Lost') {
-          const stake = ticket.stake ?? 0;
-          row.staked += stake;
-          row.profitUnits += entry.settlement.settledReturn - stake;
+        if (entry.status === 'Win') row.wins += 1;
+        if (entry.status === 'Win' || entry.status === 'Lost') {
+          row.staked += entry.stake;
+          row.profitUnits += slipNetPnl(entry);
         }
       }
       rows.set(origin, row);
     }
     return [...rows.values()].sort((a, b) => b.saved - a.saved);
-  }, [savedTickets, settlements]);
+  }, [savedTickets, performanceRowsById]);
 
   if (savedTickets.length === 0) {
     return (
@@ -101,6 +154,10 @@ export function SavedPerformanceView({
         marketTypes={marketTypes}
         todayDate={todayDate}
         selectedDate={selectedDate}
+        stakeInput={stakeInput}
+        effectiveStake={effectiveStake}
+        onStakeInputChange={handleStakeInputChange}
+        onStakeInputBlur={handleStakeInputBlur}
       />
 
       <DataCard

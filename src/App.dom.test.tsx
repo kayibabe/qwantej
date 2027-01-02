@@ -656,6 +656,9 @@ beforeEach(() => {
     }
     requests.push({ path, date, marketTier });
 
+    if (path.includes('/api/auth/me')) {
+      return jsonResponse({ user: null, authEnabled: false });
+    }
     if (path.includes('/api/fixtures/today')) {
       if (marketTier === 'conservative' || marketTier === 'balanced') {
         return jsonResponse(marketSlateFor(date ?? 'unknown', marketTier));
@@ -763,16 +766,16 @@ test('the desk has Fixtures, Picks and Ticket tabs; the ticket keeps its own tab
   );
   assert.equal(findSlipPanel(container), null);
 
-  // Picks to review moved to the Admin submenu; the slate Picks section now
-  // points there for non-rulebook users.
+  // Picks review moved to the Admin submenu; the slate Picks tab now carries
+  // the rule-based picks for Pro/Admin users.
   await click(requireButton(container, 'Picks'));
   await waitFor(
-    () => container.querySelector('section[aria-label="Picks to review"]') !== null,
+    () => container.querySelector('section[aria-label="Rule-based picks"]') !== null,
     'the Picks page'
   );
   assert.match(
-    container.querySelector('section[aria-label="Picks to review"]')?.textContent ?? '',
-    /Admin submenu/
+    container.querySelector('section[aria-label="Rule-based picks"]')?.textContent ?? '',
+    /Rule-based picks for this slate/
   );
 
   const slateNav = container.querySelector('nav[aria-label="Slate pages"]')!;
@@ -782,7 +785,7 @@ test('the desk has Fixtures, Picks and Ticket tabs; the ticket keeps its own tab
   await click(ticketTab);
   await waitFor(() => findSlipPanel(container) !== null, 'the ticket page');
   assert.equal(
-    container.querySelector('section[aria-label="Picks to review"]'),
+    container.querySelector('section[aria-label="Rule-based picks"]'),
     null,
     'the ticket replaces the desk pages instead of consuming their sidebar'
   );
@@ -803,8 +806,8 @@ test('legacy slate section links land on their consolidated desk tabs', async ()
   const cases: ReadonlyArray<[string, string, string]> = [
     ['dashboard', 'Fixtures', 'section[aria-label="Fixture register"]'],
     ['board', 'Fixtures', 'section[aria-label="Fixture register"]'],
-    ['pick-shortlist', 'Picks', 'section[aria-label="Picks to review"]'],
-    ['analysis-strategy', 'Picks', 'section[aria-label="Picks to review"]'],
+    ['pick-shortlist', 'Picks', 'section[aria-label="Rule-based picks"]'],
+    ['analysis-strategy', 'Picks', 'section[aria-label="Rule-based picks"]'],
     ['accumulator-ticket', 'Ticket', 'section[aria-label="Ticket page"]'],
   ];
 

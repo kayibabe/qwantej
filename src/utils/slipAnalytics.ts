@@ -156,6 +156,28 @@ export function slipNetPnl(row: SlipSettlementInput): number {
   return 0;
 }
 
+/**
+ * Reprices settled rows at one flat stake per ticket for the performance page.
+ * Effective odds (including void adjustments) stay untouched, so only the money
+ * metrics scale; ROI, hit rate and record are unchanged.
+ */
+export function applyFlatStake(
+  rows: SlipSettlementInput[],
+  stake: number
+): SlipSettlementInput[] {
+  if (!Number.isFinite(stake) || stake <= 0) return rows;
+  return rows.map((row) => ({
+    ...row,
+    stake,
+    settledReturn:
+      row.status === 'Win'
+        ? round2(stake * row.effectiveOdds)
+        : row.status === 'Void'
+          ? stake
+          : 0,
+  }));
+}
+
 const byCreatedAt = (a: SlipSettlementInput, b: SlipSettlementInput): number =>
   a.createdAt.localeCompare(b.createdAt);
 
